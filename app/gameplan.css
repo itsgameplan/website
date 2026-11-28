@@ -842,6 +842,8 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 /* footer: small admin login link */
 .gp-footer-login { display: inline-flex; align-items: center; gap: 6px; opacity: .55; transition: opacity .2s; }
 .gp-footer-login:hover, .gp-footer-login:focus-visible { opacity: 1; }
+/* the text is tiny (10px): pad the clickable area without moving the layout, so it is easy to hit */
+.gp-footer-actions .gp-footer-login { padding: 10px 12px; margin: -10px -12px; cursor: pointer; }
 
 /* ===== Performance: touch devices and small screens skip animated blur filters (fade + slide stay) ===== */
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {

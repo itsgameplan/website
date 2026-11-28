@@ -1,13 +1,18 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { adminSession } from "@/lib/admins";
 
 /**
  * GET /admin/enter — the footer's sign-in link. Checks the session on the server before any page
  * renders: signed-in admins go straight to the panel, everyone else to the sign-in page.
+ *
+ * The Location is a relative path on purpose: behind the host's proxy (Render), req.url is the
+ * internal address (localhost:10000), so an absolute URL built from it sends visitors there.
+ * Browsers resolve a relative Location against the address they actually requested.
  */
 export async function GET(req: NextRequest) {
   const session = await adminSession(req.headers);
-  const res = NextResponse.redirect(new URL(session ? "/admin" : "/admin/login", req.url), 303);
-  res.headers.set("Cache-Control", "private, no-store");
-  return res;
+  return new Response(null, {
+    status: 303,
+    headers: { Location: session ? "/admin" : "/admin/login", "Cache-Control": "private, no-store" },
+  });
 }
