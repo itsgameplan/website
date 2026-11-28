@@ -1,0 +1,259 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CalendarClock, ExternalLink, ImagePlus, MonitorPlay, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
+import type { Demo, DemoGuest } from "@/lib/demos";
+import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+
+const fmt = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+/** ISO → value for <input type="datetime-local"> in the admin's own time zone */
+const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : "");
+const DAY = 24 * 60 * 60 * 1000;
+
+function guestStatus(g: DemoGuest, now = Date.now()) {
+  if (now < new Date(g.startsAt).getTime()) return { key: "scheduled", label: "Scheduled" };
+  if (now >= new Date(g.endsAt).getTime()) return { key: "expired", label: "Expired" };
+  return { key: "active", label: "Active" };
+}
+
+type Cred = { title: string; email: string; password: string };
+
+/** Demos: links (with a cover image) shown as cards, each with its own guests and their access windows. */
+export function DemosPanel() {
+  const [demos, setDemos] = useState<Demo[] | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [cred, setCred] = useState<Cred | null>(null);
+
+  const load = useCallback(() => {
+    api<{ demos: Demo[] }>("/api/admin/demos")
+      .then((b) => { setDemos(b.demos); setError(""); })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(load, [load]);
+
+  const removeDemo = async (d: Demo) => {
+    const guests = d.guests.length ? ` and its ${d.guests.length} guest${d.guests.length === 1 ? "" : "s"}` : "";
+    if (!window.confirm(`Remove "${d.title}"${guests}? This can't be undone.`)) return;
+    try { await api(`/api/admin/demos/${d.id}`, { method: "DELETE" }); load(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not remove the demo."); }
+  };
+
+  const guestLoginUrl = typeof window === "undefined" ? "/en/demo" : `${window.location.origin}/en/demo`;
+
+  return (
+    <section className="ga-pad">
+      <div className="ga-head">
+        <div>
+          <h1>Demos</h1>
+          <p className="ga-muted">Links to demos for guests. Each guest gets their own login and a time window; they sign in from Access Demo on the website.</p>
+        </div>
+        <div className="ga-head-actions">
+          <button type="button" className="ga-btn ga-btn-ghost" onClick={() => { setLoading(true); load(); }} aria-label="Refresh"><RefreshCw size={15} className={loading ? "ga-spin" : ""} />Refresh</button>
+          {!adding && <button type="button" className="ga-btn ga-btn-primary" onClick={() => setAdding(true)}><Plus size={15} />New demo</button>}
+        </div>
+      </div>
+
+      {adding && <NewDemoForm onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+      {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
+      {error && <p className="ga-error" role="alert">{error}</p>}
+
+      {demos && demos.length === 0 && !adding && (
+        <div className="ga-empty">
+          <MonitorPlay size={28} aria-hidden="true" />
+          <p>No demos yet.</p>
+          <button type="button" className="ga-btn ga-btn-primary" onClick={() => setAdding(true)}><Plus size={15} />Add the first demo</button>
+        </div>
+      )}
+
+      <div className="ga-demo-grid" aria-busy={loading}>
+        {demos?.map((d) => <DemoCard key={d.id} demo={d} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+      </div>
+    </section>
+  );
+}
+
+function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const pick = (file?: File) => {
+    if (preview) URL.revokeObjectURL(preview);
+    if (file && file.size > 5 * 1024 * 1024) { setError("The image must be 5 MB or smaller."); if (fileRef.current) fileRef.current.value = ""; setPreview(null); return; }
+    setError("");
+    setPreview(file ? URL.createObjectURL(file) : null);
+  };
+
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await api("/api/admin/demos", { method: "POST", body: new FormData(e.currentTarget) });
+      onSaved();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not save the demo."); setBusy(false); }
+  };
+
+  return (
+    <form className="ga-card ga-form ga-new-demo" onSubmit={submit}>
+      <h2>New demo</h2>
+      <div className="ga-new-demo-grid">
+        <label className="ga-drop">
+          {preview
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={preview} alt="Cover preview" />
+            : <span className="ga-drop-empty"><ImagePlus size={22} aria-hidden="true" />Cover image<span className="ga-muted ga-small">PNG, JPG, WebP · up to 5 MB · optional</span></span>}
+          <input ref={fileRef} type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => pick(e.target.files?.[0])} />
+        </label>
+        <div className="ga-form">
+          <label><span>Title</span><input name="title" required maxLength={160} placeholder="Stadium ticketing prototype" /></label>
+          <label><span>Demo link</span><input name="url" type="url" required placeholder="https://demo.example.com" /></label>
+          <label><span>Description <em className="ga-muted">optional, shown to guests</em></span><textarea name="description" rows={3} maxLength={600} /></label>
+        </div>
+      </div>
+      {error && <p className="ga-error" role="alert">{error}</p>}
+      <div className="ga-actions">
+        <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><Plus size={15} />{busy ? "Saving…" : "Save demo"}</button>
+        <button type="button" className="ga-btn ga-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function DemoCard({ demo, onRemove, onChanged, onCredentials, onError }: {
+  demo: Demo; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+}) {
+  const [addingGuest, setAddingGuest] = useState(false);
+  const active = demo.guests.filter((g) => guestStatus(g).key === "active").length;
+  return (
+    <article className="ga-demo">
+      <div className="ga-demo-cover">
+        {demo.imageUrl
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={demo.imageUrl} alt="" />
+          : <MonitorPlay size={30} aria-hidden="true" />}
+      </div>
+      <div className="ga-demo-body">
+        <div className="ga-demo-title">
+          <h2>{demo.title}</h2>
+          <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Remove ${demo.title}`} title="Remove demo"><Trash2 size={15} /></button>
+        </div>
+        <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
+        {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}
+
+        <div className="ga-guests">
+          <div className="ga-guests-head">
+            <span className="ga-label">Guests</span>
+            <span className="ga-muted ga-small">{demo.guests.length ? `${active} of ${demo.guests.length} active now` : "None yet"}</span>
+          </div>
+          <ul className="ga-guest-list">
+            {demo.guests.map((g) => <GuestRow key={g.id} guest={g} onChanged={onChanged} onCredentials={onCredentials} onError={onError} />)}
+          </ul>
+          {addingGuest
+            ? <GuestForm demoId={demo.id} onCancel={() => setAddingGuest(false)} onSaved={(c) => { setAddingGuest(false); onCredentials(c); onChanged(); }} />
+            : <button type="button" className="ga-btn ga-btn-ghost ga-add-guest" onClick={() => setAddingGuest(true)}><UserPlus size={14} />Add guest</button>}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function WindowInputs({ start, end, setStart, setEnd }: { start: string; end: string; setStart: (v: string) => void; setEnd: (v: string) => void }) {
+  return (
+    <div className="ga-form-row">
+      <label><span>Access from</span><input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
+      <label><span>Access until</span><input type="datetime-local" value={end} min={start} onChange={(e) => setEnd(e.target.value)} required /></label>
+    </div>
+  );
+}
+
+function GuestForm({ demoId, onCancel, onSaved }: { demoId: number; onCancel: () => void; onSaved: (c: Cred) => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [start, setStart] = useState(() => toLocalInput(new Date()));
+  const [end, setEnd] = useState(() => toLocalInput(new Date(Date.now() + 7 * DAY)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      const b = await api<{ guest: DemoGuest; password: string }>(`/api/admin/demos/${demoId}/guests`,
+        jsonInit("POST", { name, email, startsAt: fromLocalInput(start), endsAt: fromLocalInput(end) }));
+      onSaved({ title: `${b.guest.name} can open this demo from ${fmt(b.guest.startsAt)} to ${fmt(b.guest.endsAt)}`, email: b.guest.email, password: b.password });
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not add the guest."); setBusy(false); }
+  };
+
+  return (
+    <form className="ga-form ga-guest-form" onSubmit={submit}>
+      <div className="ga-form-row">
+        <label><span>Guest name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
+        <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+      </div>
+      <WindowInputs start={start} end={end} setStart={setStart} setEnd={setEnd} />
+      {error && <p className="ga-error" role="alert">{error}</p>}
+      <div className="ga-actions">
+        <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={14} />{busy ? "Adding…" : "Add guest"}</button>
+        <button type="button" className="ga-btn ga-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function GuestRow({ guest, onChanged, onCredentials, onError }: { guest: DemoGuest; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [start, setStart] = useState(() => toLocalInput(new Date(guest.startsAt)));
+  const [end, setEnd] = useState(() => toLocalInput(new Date(guest.endsAt)));
+  const [busy, setBusy] = useState(false);
+  const status = guestStatus(guest);
+
+  const saveWindow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try { await api(`/api/admin/guests/${guest.id}`, jsonInit("PATCH", { startsAt: fromLocalInput(start), endsAt: fromLocalInput(end) })); setEditing(false); onChanged(); }
+    catch (err) { onError(err instanceof Error ? err.message : "Could not update the guest."); }
+    setBusy(false);
+  };
+  const newPassword = async () => {
+    if (!window.confirm(`Give ${guest.name} a new password? The old one stops working.`)) return;
+    try {
+      const b = await api<{ password: string }>(`/api/admin/guests/${guest.id}`, jsonInit("PATCH", { resetPassword: true }));
+      onCredentials({ title: `New password for ${guest.name}`, email: guest.email, password: b.password! });
+    } catch (err) { onError(err instanceof Error ? err.message : "Could not reset the password."); }
+  };
+  const remove = async () => {
+    if (!window.confirm(`Remove ${guest.name} (${guest.email}) from this demo? They lose access straight away.`)) return;
+    try { await api(`/api/admin/guests/${guest.id}`, { method: "DELETE" }); onChanged(); }
+    catch (err) { onError(err instanceof Error ? err.message : "Could not remove the guest."); }
+  };
+
+  return (
+    <li className="ga-guest">
+      <div className="ga-guest-row">
+        <span className="ga-row-main">
+          <strong>{guest.name}</strong>
+          <span className="ga-muted ga-small">{guest.email}</span>
+          <span className="ga-small ga-guest-window"><CalendarClock size={12} aria-hidden="true" />{fmt(guest.startsAt)} → {fmt(guest.endsAt)}</span>
+        </span>
+        <span className={`ga-status ga-status-${status.key}`}>{status.label}</span>
+      </div>
+      <div className="ga-guest-actions">
+        <button type="button" className="ga-link-btn" onClick={() => setEditing(!editing)}>{editing ? <X size={12} /> : <CalendarClock size={12} />}{editing ? "Close" : "Change dates"}</button>
+        <button type="button" className="ga-link-btn" onClick={newPassword}><RotateCcw size={12} />New password</button>
+        <button type="button" className="ga-link-btn ga-link-danger" onClick={remove}><Trash2 size={12} />Remove</button>
+      </div>
+      {editing && (
+        <form className="ga-form ga-guest-form" onSubmit={saveWindow}>
+          <WindowInputs start={start} end={end} setStart={setStart} setEnd={setEnd} />
+          <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}>{busy ? "Saving…" : "Save dates"}</button></div>
+        </form>
+      )}
+    </li>
+  );
+}

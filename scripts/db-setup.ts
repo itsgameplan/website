@@ -2,7 +2,7 @@
  * One-off database setup: `npm run db:setup` (reads .env.local if present).
  *
  *  1. creates / updates Better Auth's tables (user, session, account, verification)
- *  2. creates the form_message table
+ *  2. creates the form_message, demo and demo_guest tables
  *  3. creates the admin from ADMIN_EMAIL + ADMIN_PASSWORD (and ADMIN_NAME), or resets that
  *     admin's password if the account already exists
  *
@@ -18,8 +18,9 @@ async function main() {
   const { auth } = await import("@/lib/auth");
   const { pool } = await import("@/lib/db");
   const { MESSAGES_SCHEMA } = await import("@/lib/messages");
+  const { DEMOS_SCHEMA } = await import("@/lib/demos-schema");
   try {
-    await setup(getMigrations, auth, pool, MESSAGES_SCHEMA);
+    await setup(getMigrations, auth, pool, MESSAGES_SCHEMA + DEMOS_SCHEMA);
   } finally {
     await pool.end();
   }
@@ -39,7 +40,7 @@ async function setup(
   } else console.log("✓ auth tables up to date");
 
   await pool.query(MESSAGES_SCHEMA);
-  console.log("✓ form_message table ready");
+  console.log("✓ form_message, demo and demo_guest tables ready");
 
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD;
