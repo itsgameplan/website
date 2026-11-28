@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { SmoothScroll } from "@/components/ui/smooth-scroll";
-import { CrosshairCursor } from "@/components/ui/crosshair-cursor";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { programs } from "@/i18n/programs";
 import type { Chapter, Dictionary, Locale } from "@/i18n/translations";
@@ -21,10 +20,9 @@ export function PageShell({ locale, t, page, children }: { locale: Locale; t: Di
   return (
     <div className={`gp-site gp-page gp-page-${page} ${locale === "ar" ? "gp-ar" : ""}`}>
       <SmoothScroll />
-      <CrosshairCursor tapLabel={t.tap} />
       <div className="gp-page-backdrop" aria-hidden="true"><span /><span /><span /></div>
       <header className="gp-header">
-        <a className="gp-logo" href={`/${locale}`} aria-label={t.backToTop} data-cursor={p.home}>
+        <a className="gp-logo" href={`/${locale}`} aria-label={t.backToTop}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/gameplan-logo-white.png" alt="Gameplan" />
         </a>

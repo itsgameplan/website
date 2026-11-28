@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, KeyRound, Menu, Volume2, VolumeX, X } from "lucide-react";
 import { SmoothScroll } from "@/components/ui/smooth-scroll";
 import dynamic from "next/dynamic";
-import { CrosshairCursor } from "@/components/ui/crosshair-cursor";
 import { HeroSection } from "@/components/sections/hero-section";
 import { BuiltSection } from "@/components/sections/built-section";
 import { AdviseSection } from "@/components/sections/advise-section";
@@ -76,9 +75,8 @@ export function GameplanHome({ locale, t }: { locale: Locale; t: Dictionary }) {
 
   return <div className={`gp-site ${locale === "ar" ? "gp-ar" : ""}`}>
     <SmoothScroll />
-    <CrosshairCursor tapLabel={t.tap} />
     <header className="gp-header">
-      <button className="gp-logo" onClick={() => navClick("home")} aria-label={t.backToTop} data-cursor={t.top}>
+      <button className="gp-logo" onClick={() => navClick("home")} aria-label={t.backToTop}>
         <img src="/gameplan-logo-white.png" alt="Gameplan" onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.nextElementSibling?.classList.add("gp-logo-fallback-show"); }} />
         <span className="gp-logo-fallback">GAMEPLAN<span className="gp-logo-dot">.</span></span>
       </button>
