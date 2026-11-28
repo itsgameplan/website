@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, LogOut, Mail, RefreshCw, Search, Sparkles } from "lucide-react";
-import { authClient } from "@/lib/auth-client";
+import { ChevronDown, ChevronLeft, ChevronRight, Download, Mail, RefreshCw, Search, Sparkles } from "lucide-react";
 import type { FormMessage, MessageKind } from "@/lib/messages";
 
 type Result = { messages: FormMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number> };
@@ -16,7 +15,7 @@ const fmtDate = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** All form messages from the site, newest first: filter by form, search, page through, expand to read. */
-export function MessagesPanel({ user }: { user: { name: string; email: string } }) {
+export function MessagesPanel() {
   const router = useRouter();
   const [kind, setKind] = useState<MessageKind | "all">("all");
   const [query, setQuery] = useState("");
@@ -87,23 +86,11 @@ export function MessagesPanel({ user }: { user: { name: string; email: string } 
   const refresh = useCallback(() => { setLoading(true); setReloadKey((k) => k + 1); }, []);
   const pickKind = (k: MessageKind | "all") => { setLoading(true); setKind(k); setPage(1); setOpen(null); };
   const goPage = (p: number) => { setLoading(true); setPage(p); setOpen(null); };
-  const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
 
   const allCount = data ? Object.values(data.byKind).reduce((a, b) => a + b, 0) : 0;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
-    <main className="ga-shell">
-      <header className="ga-top">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/gameplan-logo-white.png" alt="Gameplan" width={120} height={30} />
-        <span className="ga-top-title">Admin</span>
-        <div className="ga-top-user">
-          <span className="ga-muted">{user.email}</span>
-          <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
-        </div>
-      </header>
-
       <section className="ga-pad">
         <div className="ga-head">
           <div>
@@ -199,6 +186,5 @@ export function MessagesPanel({ user }: { user: { name: string; email: string } 
           </nav>
         )}
       </section>
-    </main>
   );
 }

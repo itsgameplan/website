@@ -165,7 +165,7 @@ export function VenturePage({ locale, t }: { locale: Locale; t: Dictionary }) {
           <div className="gp-page-proof">
             {c.proof.map((w, i) => (
               <Reveal key={w.name} delay={i * 80}>
-                <a href={`/${locale}#${w.chapter}`} data-cursor={t.view}>
+                <a href={`/${locale}#${w.chapter}`}>
                   <strong className="gp-display">{w.name}</strong>
                   <span>{w.desc}{w.tags && <span className="gp-tags">{w.tags.map((tg) => <span key={tg}>{tg}</span>)}</span>}</span>
                   <ArrowUpRight size={18} />

@@ -1,0 +1,148 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { KeyRound, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
+import { authClient } from "@/lib/auth-client";
+import type { AdminMember } from "@/lib/admins";
+import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+
+type Me = { id: string; name: string; email: string };
+type Tab = "members" | "password";
+
+const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+
+/** Settings: your own password, and the team of admins. */
+export function SettingsPanel({ me }: { me: Me }) {
+  const [tab, setTab] = useState<Tab>("members");
+  return (
+    <section className="ga-pad">
+      <div className="ga-head">
+        <div>
+          <h1>Settings</h1>
+          <p className="ga-muted">Manage who can sign in to this panel, and your own password.</p>
+        </div>
+      </div>
+      <div className="ga-tabs ga-subtabs" role="tablist" aria-label="Settings">
+        <button type="button" role="tab" aria-selected={tab === "members"} className={`ga-tab ${tab === "members" ? "is-on" : ""}`} onClick={() => setTab("members")}><Users size={14} />Members</button>
+        <button type="button" role="tab" aria-selected={tab === "password"} className={`ga-tab ${tab === "password" ? "is-on" : ""}`} onClick={() => setTab("password")}><KeyRound size={14} />Change password</button>
+      </div>
+      {tab === "members" ? <Members me={me} /> : <ChangePassword />}
+    </section>
+  );
+}
+
+function ChangePassword() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNote(null);
+    if (next.length < 10) return setNote({ ok: false, text: "The new password must be at least 10 characters." });
+    if (next !== confirm) return setNote({ ok: false, text: "The two new passwords don't match." });
+    setBusy(true);
+    const { error } = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true });
+    setBusy(false);
+    if (error) return setNote({ ok: false, text: error.status === 429 ? "Too many attempts. Wait a minute and try again." : error.message?.toLowerCase().includes("password") ? "Your current password is wrong." : error.message || "Could not change the password." });
+    setCurrent(""); setNext(""); setConfirm("");
+    setNote({ ok: true, text: "Password changed. Other devices signed in with your account have been signed out." });
+  };
+
+  return (
+    <form className="ga-card ga-form" onSubmit={submit}>
+      <h2>Change your password</h2>
+      <label><span>Current password</span><input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required /></label>
+      <div className="ga-form-row">
+        <label><span>New password</span><input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={10} required /></label>
+        <label><span>Repeat new password</span><input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" minLength={10} required /></label>
+      </div>
+      <p className="ga-muted ga-small">At least 10 characters.</p>
+      {note && <p className={note.ok ? "ga-note" : "ga-error"} role="status">{note.text}</p>}
+      <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><KeyRound size={15} />{busy ? "Saving…" : "Change password"}</button></div>
+    </form>
+  );
+}
+
+function Members({ me }: { me: Me }) {
+  const [members, setMembers] = useState<AdminMember[] | null>(null);
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
+
+  const load = useCallback(() => {
+    api<{ members: AdminMember[] }>("/api/admin/members").then((b) => { setMembers(b.members); setError(""); }).catch((e) => setError(e.message));
+  }, []);
+  useEffect(load, [load]);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      const b = await api<{ member: AdminMember; password: string }>("/api/admin/members", jsonInit("POST", { name, email }));
+      setCred({ title: `${b.member.name} can now sign in`, email: b.member.email, password: b.password });
+      setName(""); setEmail("");
+      load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not add the admin."); }
+    setBusy(false);
+  };
+
+  const reset = async (m: AdminMember) => {
+    if (!window.confirm(`Give ${m.name} a new random password? Their current password stops working and they're signed out.`)) return;
+    try {
+      const b = await api<{ password: string }>(`/api/admin/members/${m.id}`, jsonInit("PATCH", { resetPassword: true }));
+      setCred({ title: `New password for ${m.name}`, email: m.email, password: b.password });
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not reset the password."); }
+  };
+
+  const remove = async (m: AdminMember) => {
+    if (!window.confirm(`Remove ${m.name} (${m.email})? They will no longer be able to sign in.`)) return;
+    try { await api(`/api/admin/members/${m.id}`, { method: "DELETE" }); load(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not remove the admin."); }
+  };
+
+  const loginUrl = typeof window === "undefined" ? "/admin/login" : `${window.location.origin}/admin/login`;
+
+  return (
+    <div className="ga-stack">
+      <form className="ga-card ga-form" onSubmit={add}>
+        <h2>Add a new member</h2>
+        <p className="ga-muted">They get full access to this panel, with a random first password. Ask them to change it under Settings → Change password.</p>
+        <div className="ga-form-row">
+          <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
+          <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        </div>
+        <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={15} />{busy ? "Adding…" : "Add member"}</button></div>
+      </form>
+
+      {cred && <CredentialsBox {...cred} loginUrl={loginUrl} onClose={() => setCred(null)} />}
+      {error && <p className="ga-error" role="alert">{error}</p>}
+
+      <div className="ga-card">
+        <h2>Members {members && <span className="ga-count">{members.length}</span>}</h2>
+        {!members && !error && <p className="ga-muted">Loading…</p>}
+        <ul className="ga-rows">
+          {members?.map((m) => (
+            <li key={m.id}>
+              <span className="ga-avatar" aria-hidden="true">{m.name.slice(0, 1).toUpperCase()}</span>
+              <span className="ga-row-main">
+                <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
+                <span className="ga-muted">{m.email} · added {fmtDate(m.createdAt)}</span>
+              </span>
+              {m.id !== me.id && (
+                <span className="ga-row-actions">
+                  <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>
+                  <button type="button" className="ga-btn ga-btn-danger" onClick={() => remove(m)} aria-label={`Remove ${m.name}`}><Trash2 size={14} />Remove</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}

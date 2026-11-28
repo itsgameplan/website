@@ -17,7 +17,7 @@ export function ProcessSection({ t, locale }: { t: Dictionary; locale: Locale })
           <div className="gp-doors">
             {doors.map((d, i) => (
               <Reveal key={d.n} delay={200 + i * 120}>
-                <a className={`gp-door gp-door-${d.tone}`} href={d.href} data-cursor={t.doorEnter}>
+                <a className={`gp-door gp-door-${d.tone}`} href={d.href}>
                   <span className="gp-door-frame" aria-hidden="true" />
                   <span className="gp-door-leaf">
                     <span className="gp-door-label gp-mono">{t.doorLabel} {d.n}</span>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowUpRight, ArrowUp, LogIn } from "lucide-react";
 import { chapters, type Chapter, type Dictionary, type Locale } from "@/i18n/translations";
 import { CONTACT_EMAIL, pagePath } from "@/lib/site-links";
@@ -52,7 +51,9 @@ export function SiteFooter({ t, locale, onNavigate, onReplay, langHref }: {
           <a href={langHref ?? (locale === "en" ? "/ar" : "/en")} hrefLang={locale === "en" ? "ar" : "en"}>{locale === "en" ? "العربية" : "English"}</a>
           <button onClick={() => onNavigate("home")}>{t.footerTop}<ArrowUp size={13}/></button>
           <button onClick={onReplay}>{t.replay} ↺</button>
-          <Link className="gp-footer-login" href="/admin/login" rel="nofollow" prefetch={false}>{t.footerLogin}<LogIn size={12} aria-hidden="true" /></Link>
+          {/* a plain link (not <Link>) to a route handler that checks the session first: signed in → /admin, else → /admin/login */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a className="gp-footer-login" href="/admin/enter" rel="nofollow">{t.footerLogin}<LogIn size={12} aria-hidden="true" /></a>
         </div>
       </div>
 

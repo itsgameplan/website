@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Menu, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUpRight, KeyRound, Menu, Volume2, VolumeX, X } from "lucide-react";
 import { SmoothScroll } from "@/components/ui/smooth-scroll";
 import dynamic from "next/dynamic";
-import { CrosshairCursor } from "@/components/ui/crosshair-cursor";
 import { HeroSection } from "@/components/sections/hero-section";
 import { BuiltSection } from "@/components/sections/built-section";
 import { AdviseSection } from "@/components/sections/advise-section";
@@ -16,6 +15,7 @@ import { ProcessSection } from "@/components/sections/process-section";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { chapters, type Chapter, type Dictionary, type Locale } from "@/i18n/translations";
 import { programs } from "@/i18n/programs";
+import { demoAccess } from "@/i18n/demo-access";
 import { pagePath, type NavPage } from "@/lib/site-links";
 import { LangLabel } from "@/components/ui/lang-label";
 
@@ -75,14 +75,14 @@ export function GameplanHome({ locale, t }: { locale: Locale; t: Dictionary }) {
 
   return <div className={`gp-site ${locale === "ar" ? "gp-ar" : ""}`}>
     <SmoothScroll />
-    <CrosshairCursor tapLabel={t.tap} />
     <header className="gp-header">
-      <button className="gp-logo" onClick={() => navClick("home")} aria-label={t.backToTop} data-cursor={t.top}>
+      <button className="gp-logo" onClick={() => navClick("home")} aria-label={t.backToTop}>
         <img src="/gameplan-logo-white.png" alt="Gameplan" onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.nextElementSibling?.classList.add("gp-logo-fallback-show"); }} />
         <span className="gp-logo-fallback">GAMEPLAN<span className="gp-logo-dot">.</span></span>
       </button>
       <nav className="gp-nav" aria-label={t.primaryNavigation}>
         {NAV_PAGES.map((k) => <a key={k} className="gp-nav-link gp-nav-page" href={pagePath(locale, k)}>{programs[locale].nav[k]}</a>)}
+        <a className="gp-nav-link gp-nav-demo gp-nav-demo-home" href={pagePath(locale, "demo")}><KeyRound size={13} aria-hidden="true" />{demoAccess[locale].nav}</a>
         <button className="gp-nav-link gp-skip" onClick={() => navClick("process")}>({t.skip})</button>
         <button className="gp-nav-link" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-controls="gp-chapter-menu">
           ({t.menu}) {menuOpen ? <X size={14}/> : <Menu size={14}/>}
@@ -97,6 +97,7 @@ export function GameplanHome({ locale, t }: { locale: Locale; t: Dictionary }) {
       {menuOpen && <div id="gp-chapter-menu" className="gp-menu">
         {chapters.map((id, index) => <button key={id} onClick={() => navClick(id)}><span>0{index + 1}</span>{t[id]}<ArrowUpRight size={18}/></button>)}
         {NAV_PAGES.map((k) => <a key={k} className="gp-menu-page" href={pagePath(locale, k)}><span>→</span>{programs[locale].nav[k]}<ArrowUpRight size={18}/></a>)}
+        <a className="gp-menu-page" href={pagePath(locale, "demo")}><span>→</span>{demoAccess[locale].nav}<ArrowUpRight size={18}/></a>
       </div>}
     </header>
 

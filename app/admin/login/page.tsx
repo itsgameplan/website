@@ -21,7 +21,7 @@ export default function LoginPage() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/gameplan-logo-white.png" alt="Gameplan" width={148} height={37} className="ga-login-logo" />
         <h1>Admin sign in</h1>
-        <p className="ga-muted">Messages from the website forms.</p>
+        <p className="ga-muted">Messages, demos and the admin team.</p>
         <Suspense fallback={<div className="ga-login-form ga-skeleton" aria-busy="true" />}>
           <LoginGate />
         </Suspense>

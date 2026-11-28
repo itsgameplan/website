@@ -5,6 +5,7 @@ import { dictionaries, hasLocale, locales } from "@/i18n/translations";
 import "../globals.css";
 import "../gameplan.css";
 import "../pages.css";
+import "../demo.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
