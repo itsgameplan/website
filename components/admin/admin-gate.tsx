@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { adminSession } from "@/lib/admins";
+import { isAdmin, requireUser, type AppUser } from "@/lib/permissions";
 import { AdminFrame } from "@/components/admin/admin-frame";
 
-/** Only signed-in admins get past this; everyone else goes to the sign-in page. */
-export async function AdminGate({ children }: { children: (user: { id: string; name: string; email: string }) => ReactNode }) {
-  const session = await adminSession();
-  if (!session) redirect("/admin/login");
-  const user = { id: session.user.id, name: session.user.name, email: session.user.email };
+/** All workspace pages require an active staff role; legacy pages also require admin. */
+export async function AdminGate({ children, adminOnly = false }: { children: (user: AppUser) => ReactNode; adminOnly?: boolean }) {
+  const user = await requireUser().catch(() => null);
+  if (!user) redirect("/admin/login");
+  if (adminOnly && !isAdmin(user)) redirect("/admin/dashboard");
   return <AdminFrame user={user}>{children(user)}</AdminFrame>;
 }
 

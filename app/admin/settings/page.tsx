@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Settings" };
 export default function SettingsPage() {
   return (
     <Suspense fallback={<AdminLoading />}>
-      <AdminGate>{(user) => <SettingsPanel me={user} />}</AdminGate>
+      <AdminGate adminOnly>{(user) => <SettingsPanel me={user} />}</AdminGate>
     </Suspense>
   );
 }

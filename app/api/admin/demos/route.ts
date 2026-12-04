@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { adminSession } from "@/lib/admins";
 import { cleanUrl, createDemo, listDemos, MAX_IMAGE_BYTES } from "@/lib/demos";
 import { failure, noStore, str, unauthorized } from "../http";
+import { assertSameOrigin } from "@/lib/permissions";
 
 /** GET: every demo with its guests. POST multipart {title, url, description?, image?}: a new demo. */
 export async function GET(req: NextRequest) {
@@ -13,6 +14,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!(await adminSession(req.headers))) return unauthorized();
+  try { assertSameOrigin(req); } catch (err) { return failure(err, "api/admin/demos", "Invalid request."); }
   if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 64 * 1024) {
     return NextResponse.json({ error: "The image must be 5 MB or smaller." }, { status: 413 });
   }

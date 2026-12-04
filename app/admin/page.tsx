@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Messages" };
 export default function AdminPage() {
   return (
     <Suspense fallback={<AdminLoading />}>
-      <AdminGate>{() => <MessagesPanel />}</AdminGate>
+      <AdminGate adminOnly>{() => <MessagesPanel />}</AdminGate>
     </Suspense>
   );
 }

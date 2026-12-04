@@ -21,7 +21,7 @@ export function LoginForm() {
       return;
     }
     // full load so the server renders the panel with the new session cookie
-    window.location.assign("/admin");
+    window.location.assign("/admin/enter");
   };
 
   return (

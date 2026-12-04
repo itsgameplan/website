@@ -1,0 +1,75 @@
+# Gameplan workspace
+
+Internal project management lives at `/admin/dashboard`. Existing Messages, Demos, and Settings remain admin-only. Project and finance records use PostgreSQL. Documents use the private `assets` object-storage bucket.
+
+## Deploy
+
+Apply the additive migration before deploying this code. It creates role, project, collaboration, and finance tables. It backfills existing Better Auth users as `ADMIN`; an existing user matching `ADMIN_EMAIL` becomes `OWNER`. It never resets passwords or seeds revenue. Create a database backup or Neon restore point first.
+
+Windows PowerShell, with the target branch connection variables in `.env.local`:
+
+```powershell
+npm.cmd run db:migrate
+npm.cmd run build
+```
+
+Linux or macOS, with the target branch connection variables set in the environment:
+
+```sh
+npm run db:migrate
+npm run build
+```
+
+Run against a nonproduction branch first. For staging and production, set `DATABASE_URL` to the target pooled URL and `DATABASE_URL_UNPOOLED` to its direct URL. `db:migrate` uses the direct URL when present. Deploy the app after migration. Do not use `db:setup` for workspace deployment: it can reset the seeded admin password when `ADMIN_PASSWORD` is set.
+
+Explicit PowerShell commands for each environment, using placeholders for credentials:
+
+```powershell
+# Local test branch
+$env:DATABASE_URL = '<local pooled URL>'
+$env:DATABASE_URL_UNPOOLED = '<local direct URL>'
+npm.cmd run db:migrate
+
+# Staging branch
+$env:DATABASE_URL = '<staging pooled URL>'
+$env:DATABASE_URL_UNPOOLED = '<staging direct URL>'
+npm.cmd run db:migrate
+
+# Production branch, after staging verification and backup
+$env:DATABASE_URL = '<production pooled URL>'
+$env:DATABASE_URL_UNPOOLED = '<production direct URL>'
+npm.cmd run db:migrate
+```
+
+Existing variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, and object-storage `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`. Optional: `DATABASE_URL_UNPOOLED` for migrations and `ADMIN_EMAIL` to identify the first owner. No new secret variables were added.
+
+## Roles
+
+| Role | Projects | Team and tasks | Finance | Accounts and legacy admin tools |
+| --- | --- | --- | --- | --- |
+| OWNER, ADMIN | All | Manage all | Read and edit all | Manage |
+| PROJECT_MANAGER | Assigned; may create | Edit where `can_edit` is granted | Read only where `can_view_finance` is granted | No |
+| MEMBER | Assigned | Comment, upload and assign documents, update own task status | No | No |
+| FINANCE | Assigned | Comment and document access | Read and edit assigned; report covers assigned | No |
+
+Server routes enforce project membership and finance permission. Legacy admin and message routes require an admin role. Removing a member disables access and retains historical user attribution.
+
+## Money and progress
+
+Money is stored as integer minor units: `10000000` represents 100,000.00 EGP. Finance forms accept whole currency units, so enter `80000` for 80,000.00 EGP. Contract value is a reference amount, never added to fee totals or collections. Active development and additional fees, triggered bonus and cancellation fees, and active monthly recurring fees are separate categories. MRR is the active monthly rate. Due and outstanding use charges due by the current date. Collected is signed payment total after reversals. Recurring charges are generated for elapsed cycles only, with a unique fee and billing-period key. Reports group totals by currency and never sum EGP with USD.
+
+The per-project financial summary is rebuilt inside every finance mutation transaction and refreshed on finance reads after a date change. Contract, fee, charge, and payment rows remain sources of truth. Use **Generate due recurring charges** in a project's Financials tab; rerunning it is safe.
+
+Project progress equals completed task weight divided by total task weight. An empty task list displays **No tasks yet**. Dashboard average covers every accessible, nonarchived project across all statuses; a project without tasks contributes zero to this aggregate. Project status changes only when explicitly edited.
+
+## Use
+
+1. Owner or admin opens Settings and adds a member with a role. First password appears once.
+2. Open Projects to create work with its team, dates, staging URL, and production URL. Open either URL from the project header.
+3. In Tasks & Milestones, add work, assign a teammate, and update status. Assignment creates a notification.
+4. In Discussion, type `@` and select a teammate. Attach a business document if needed. Mentions create notifications.
+5. In Documents, upload files, assign teammates, and open authorized downloads. Download links expire after 60 seconds.
+6. In Financials, enter contract value, add fees, and record payments against charges. Use **Edit** for fee or manual charge amounts. Save contract changes in its form. Reverse and re-record payments to correct settled cash. Trigger conditional fees explicitly.
+7. Dashboard shows project deadlines. Finance shows currency-scoped totals, payment trends, and CSV export.
+
+Uploads allow up to 20 MB and only PDF, Word, Excel, PowerPoint, UTF-8 text, PNG, JPEG, and WebP. Private API responses use `Cache-Control: no-store`. CSV export is limited to 100 projects per request; filter before exporting larger workspaces.

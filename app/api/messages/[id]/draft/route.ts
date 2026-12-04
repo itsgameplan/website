@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/permissions";
 import { getMessage } from "@/lib/messages";
 import { aiConfigured, describeAiError, draftReply, DRAFT_MODEL } from "@/lib/ai";
 
 /** POST /api/messages/:id/draft — admins only: an AI-drafted first reply (Neon AI Gateway). */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
-  const session = await auth.api.getSession({ headers: req.headers });
-  if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (!(await requireAdmin(req.headers).catch(() => null))) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try { assertSameOrigin(req); } catch { return NextResponse.json({ error: "Invalid request origin." }, { status: 403 }); }
   if (!aiConfigured()) return NextResponse.json({ error: "The AI Gateway is not configured (NEON_AI_GATEWAY_* missing)." }, { status: 503 });
 
   const id = Number((await ctx.params).id);

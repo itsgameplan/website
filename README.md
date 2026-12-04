@@ -1,5 +1,7 @@
 # Gameplan Website
 
+Internal workspace setup and use: [docs/workspace.md](docs/workspace.md).
+
 Gameplan's bilingual (English/Arabic) Next.js 16 homepage, with a custom, scroll-linked interactive 3D experience built using Anime.js v4 and Three.js.
 
 ## Setup

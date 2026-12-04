@@ -26,6 +26,8 @@
 .ga-subtabs { margin-bottom: 18px; }
 .ga-form { display: grid; gap: 14px; align-content: start; }
 .ga-form label { display: grid; gap: 6px; font-size: 13px; color: var(--ga-muted); }
+.ga-form select { font: inherit; color: var(--ga-text); background: var(--ga-bg); border: 1px solid var(--ga-line); border-radius: 6px; padding: 10px 12px; width: 100%; }
+.ga-form select:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 1px; }
 .ga-form label em { font-style: normal; font-size: 12px; margin-inline-start: 4px; }
 .ga-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .ga-form .ga-error, .ga-form .ga-note, .ga-form .ga-small { margin: 0; }

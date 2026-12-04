@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { KeyRound, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
+import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 
 type Me = { id: string; name: string; email: string };
@@ -71,6 +72,7 @@ function Members({ me }: { me: Me }) {
   const [error, setError] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<AppRole>("MEMBER");
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
 
@@ -83,9 +85,9 @@ function Members({ me }: { me: Me }) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const b = await api<{ member: AdminMember; password: string }>("/api/admin/members", jsonInit("POST", { name, email }));
+      const b = await api<{ member: AdminMember; password: string }>("/api/admin/members", jsonInit("POST", { name, email, role }));
       setCred({ title: `${b.member.name} can now sign in`, email: b.member.email, password: b.password });
-      setName(""); setEmail("");
+      setName(""); setEmail(""); setRole("MEMBER");
       load();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not add the admin."); }
     setBusy(false);
@@ -111,11 +113,12 @@ function Members({ me }: { me: Me }) {
     <div className="ga-stack">
       <form className="ga-card ga-form" onSubmit={add}>
         <h2>Add a new member</h2>
-        <p className="ga-muted">They get full access to this panel, with a random first password. Ask them to change it under Settings → Change password.</p>
+        <p className="ga-muted">Choose access level. New staff receive a random first password and should change it after signing in.</p>
         <div className="ga-form-row">
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
           <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         </div>
+        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}><option value="MEMBER">Member</option><option value="PROJECT_MANAGER">Project manager</option><option value="FINANCE">Finance</option><option value="ADMIN">Admin</option><option value="OWNER">Owner</option></select></label>
         <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={15} />{busy ? "Adding…" : "Add member"}</button></div>
       </form>
 
@@ -131,7 +134,7 @@ function Members({ me }: { me: Me }) {
               <span className="ga-avatar" aria-hidden="true">{m.name.slice(0, 1).toUpperCase()}</span>
               <span className="ga-row-main">
                 <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
-                <span className="ga-muted">{m.email} · added {fmtDate(m.createdAt)}</span>
+                <span className="ga-muted">{m.email} · {m.role.replaceAll("_", " ")} · added {fmtDate(m.createdAt)}</span>
               </span>
               {m.id !== me.id && (
                 <span className="ga-row-actions">

@@ -1,16 +1,15 @@
 import { Suspense } from "react";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { auth } from "@/lib/auth";
+import { isAdmin, requireUser } from "@/lib/permissions";
 import { LoginForm } from "@/components/admin/login-form";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 /** already signed in? straight to the panel */
 async function LoginGate() {
-  const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
-  if (session) redirect("/admin");
+  const user = await requireUser().catch(() => null);
+  if (user) redirect(isAdmin(user) ? "/admin" : "/admin/dashboard");
   return <LoginForm />;
 }
 
@@ -20,8 +19,8 @@ export default function LoginPage() {
       <div className="ga-login-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/gameplan-logo-white.png" alt="Gameplan" width={148} height={37} className="ga-login-logo" />
-        <h1>Admin sign in</h1>
-        <p className="ga-muted">Messages, demos and the admin team.</p>
+        <h1>Workspace sign in</h1>
+        <p className="ga-muted">Projects, discussions and team updates.</p>
         <Suspense fallback={<div className="ga-login-form ga-skeleton" aria-busy="true" />}>
           <LoginGate />
         </Suspense>

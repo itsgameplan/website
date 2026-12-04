@@ -8,6 +8,7 @@
  *
  * Safe to run again at any time; run it once per environment (local, production).
  */
+export {};
 // Schema changes go over Neon's direct (unpooled) connection when it's available; the app itself
 // keeps using the pooled DATABASE_URL. Set before the db module is imported, so it picks this up.
 if (process.env.DATABASE_URL_UNPOOLED) process.env.DATABASE_URL = process.env.DATABASE_URL_UNPOOLED;

@@ -1,0 +1,39 @@
+/** Additive workspace migration. Unlike db:setup, this never resets passwords. */
+export {};
+if (process.env.DATABASE_URL_UNPOOLED) process.env.DATABASE_URL = process.env.DATABASE_URL_UNPOOLED;
+
+async function main() {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set.");
+  const { pool } = await import("@/lib/db");
+  const { ROLE_SCHEMA } = await import("@/lib/roles-schema");
+  const { PROJECT_SCHEMA } = await import("@/lib/projects-schema");
+  const { COLLABORATION_SCHEMA } = await import("@/lib/collaboration-schema");
+  const { FINANCE_SCHEMA } = await import("@/lib/finance-schema");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const existed = await client.query<{ exists: boolean }>(`SELECT to_regclass('public.app_user_role') IS NOT NULL AS exists`);
+    await client.query(ROLE_SCHEMA);
+    if (!existed.rows[0].exists) {
+      await client.query(`INSERT INTO app_user_role(user_id, role) SELECT id, 'ADMIN' FROM "user"`);
+      const seedEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+      if (seedEmail) await client.query(
+        `UPDATE app_user_role SET role = 'OWNER', updated_at = now()
+         WHERE user_id = (SELECT id FROM "user" WHERE lower(email) = $1 LIMIT 1)`, [seedEmail],
+      );
+    }
+    await client.query(PROJECT_SCHEMA);
+    await client.query(COLLABORATION_SCHEMA);
+    await client.query(FINANCE_SCHEMA);
+    await client.query("COMMIT");
+    console.log("Workspace schema ready.");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+main().catch((error) => { console.error("Migration failed:", error instanceof Error ? error.message : error); process.exitCode = 1; });

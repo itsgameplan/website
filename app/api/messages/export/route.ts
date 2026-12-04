@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { assertSameOrigin, requireAdmin } from "@/lib/permissions";
 import { MESSAGE_KINDS, messagesCsv, type MessageKind } from "@/lib/messages";
 import { assets, ASSETS_BUCKET, storageConfigured } from "@/lib/storage";
 
@@ -10,8 +10,8 @@ const LINK_SECONDS = 15 * 60;
  * `assets` bucket (Neon Object Storage) and returns a presigned download link valid for 15 minutes.
  */
 export async function POST(req: NextRequest) {
-  const session = await auth.api.getSession({ headers: req.headers });
-  if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (!(await requireAdmin(req.headers).catch(() => null))) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try { assertSameOrigin(req); } catch { return NextResponse.json({ error: "Invalid request origin." }, { status: 403 }); }
   if (!storageConfigured()) return NextResponse.json({ error: "Object storage is not configured (AWS_* missing)." }, { status: 503 });
 
   const kindParam = req.nextUrl.searchParams.get("kind");

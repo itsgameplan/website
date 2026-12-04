@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { adminSession } from "@/lib/admins";
+import { isAdmin, requireUser } from "@/lib/permissions";
 
 /**
  * GET /admin/enter — the footer's sign-in link. Checks the session on the server before any page
@@ -10,9 +10,9 @@ import { adminSession } from "@/lib/admins";
  * Browsers resolve a relative Location against the address they actually requested.
  */
 export async function GET(req: NextRequest) {
-  const session = await adminSession(req.headers);
+  const user = await requireUser(req.headers).catch(() => null);
   return new Response(null, {
     status: 303,
-    headers: { Location: session ? "/admin" : "/admin/login", "Cache-Control": "private, no-store" },
+    headers: { Location: user ? (isAdmin(user) ? "/admin" : "/admin/dashboard") : "/admin/login", "Cache-Control": "private, no-store" },
   });
 }

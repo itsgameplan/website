@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { AdminError } from "@/lib/admins";
 import { DemoError } from "@/lib/demos";
+import { PermissionError } from "@/lib/permissions";
 
 export const noStore = { "Cache-Control": "no-store" };
 export const unauthorized = () => NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
 /** Known errors become their own status + message; anything else is logged and becomes a 500. */
 export function failure(err: unknown, where: string, fallback: string) {
-  if (err instanceof AdminError || err instanceof DemoError) return NextResponse.json({ error: err.message }, { status: err.status });
+  if (err instanceof AdminError || err instanceof DemoError || err instanceof PermissionError) return NextResponse.json({ error: err.message }, { status: err.status, headers: noStore });
   console.error(`[${where}]`, err);
   return NextResponse.json({ error: fallback }, { status: 500 });
 }

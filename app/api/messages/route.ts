@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/permissions";
 import { insertMessage, listMessages, MESSAGE_KINDS, parseMessage, type MessageKind } from "@/lib/messages";
 
 /**
@@ -48,8 +48,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const session = await auth.api.getSession({ headers: req.headers });
-  if (!session) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (!(await requireAdmin(req.headers).catch(() => null))) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
 
   const sp = req.nextUrl.searchParams;
   const kindParam = sp.get("kind");

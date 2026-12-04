@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Demos" };
 export default function DemosPage() {
   return (
     <Suspense fallback={<AdminLoading />}>
-      <AdminGate>{() => <DemosPanel />}</AdminGate>
+      <AdminGate adminOnly>{() => <DemosPanel />}</AdminGate>
     </Suspense>
   );
 }
