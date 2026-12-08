@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, MonitorPlay, Search, Settings } from "lucide-react";
-import { Smoke } from "@/components/admin/smoke";
 import { authClient } from "@/lib/auth-client";
 
 const SECTIONS = [
@@ -34,11 +33,6 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
   return (
     <div className="ga-shell">
-      {/* ambient light ribbons behind every page */}
-      <div className="gx-ambient" aria-hidden="true">
-        <Smoke className="gx-smoke-top" d="M-40 360 C 160 350, 300 280, 440 180 S 690 40, 880 -20" />
-        <Smoke className="gx-smoke-corner" d="M-40 60 C 120 120, 220 200, 330 260 S 560 350, 880 380" />
-      </div>
       <header className="ga-top">
         <Link href="/admin/dashboard" className="gx-brand" aria-label="Gameplan workspace home">
           {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -414,12 +414,9 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
 /* ambient smoke ribbons (fixed, behind everything) */
 .gx-ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .gx-smoke { position: absolute; overflow: visible; mix-blend-mode: screen; }
-.gx-smoke-top { width: 62vw; height: 42vh; left: 30vw; top: -6vh; opacity: .85; animation: gx-smoke-drift 22s ease-in-out infinite alternate; }
-.gx-smoke-corner { width: 38vw; height: 46vh; left: -10vw; bottom: -12vh; opacity: .7; transform: rotate(180deg) scaleX(-1); animation: gx-smoke-drift-b 26s ease-in-out infinite alternate; }
 .gx-smoke-wisp { animation: gx-wisp 9s ease-in-out infinite alternate; transform-origin: center; }
 .gx-smoke-core { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: gx-core 2.6s var(--gx-ease) .3s forwards; }
 @keyframes gx-smoke-drift { to { transform: translate(-3vw, 2vh) scale(1.04); } }
-@keyframes gx-smoke-drift-b { to { transform: rotate(180deg) scaleX(-1) translate(-2vw, 2vh); } }
 @keyframes gx-wisp { to { opacity: .25; transform: translateY(-6px) scaleY(1.08); } }
 @keyframes gx-core { to { stroke-dashoffset: 0; } }
 
@@ -584,7 +581,23 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
   .gx-db { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gx-smoke-top, .gx-smoke-corner, .gx-smoke-wisp, .gx-bell-dot, .gx-caught-up > span { animation: none !important; }
+  .gx-smoke-wisp, .gx-bell-dot, .gx-caught-up > span { animation: none !important; }
   .gx-smoke-core { animation: none; stroke-dashoffset: 0; }
   .gx-stat:hover { transform: none; }
+}
+
+/* ── background line: one random line per page, fading up on arrival and dimming on the way out ── */
+.gx-line { position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; will-change: opacity; animation: gx-line-in 2.4s cubic-bezier(.2, .7, .2, 1) .15s forwards; }
+.gx-line.is-leaving, .gx-ambient.is-unloading .gx-line { animation: gx-line-out .9s ease forwards; }
+.gx-line-svg { position: absolute; inset: -4%; width: 108%; height: 108%; overflow: visible; will-change: transform; animation: gx-smoke-drift 24s ease-in-out 2s infinite alternate; }
+.gx-line-glow { opacity: 0; animation: gx-line-glow 2.6s ease .7s forwards; }
+.gx-line-core { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gx-core 2.2s cubic-bezier(.45, .05, .25, 1) .2s forwards; }
+@keyframes gx-line-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gx-line-out { from { opacity: var(--gx-line-from, 1); } to { opacity: 0; } }
+@keyframes gx-line-glow { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .gx-line, .gx-line-svg, .gx-line-glow, .gx-line-core { animation: none !important; }
+  .gx-line, .gx-line-glow { opacity: 1; }
+  .gx-line-core { stroke-dashoffset: 0; }
+  .gx-line.is-leaving, .gx-ambient.is-unloading .gx-line { opacity: 0; }
 }
