@@ -22,8 +22,9 @@ export async function listAdmins(): Promise<AdminMember[]> {
   return rows.map((r) => ({ id: r.id, name: r.name, email: r.email, role: r.role, createdAt: r.createdAt.toISOString() }));
 }
 
-/** Creates a staff account. The first password is returned once. */
-export async function createAdmin(name: string, email: string, role: AppRole = "ADMIN") {
+/** Creates a staff account. The first password is returned once. Only an owner may create another owner. */
+export async function createAdmin(name: string, email: string, role: AppRole = "ADMIN", actor?: { role: AppRole }) {
+  if (role === "OWNER" && actor?.role !== "OWNER") throw new AdminError("Only an owner can add another owner.", 403);
   const ctx = await auth.$context;
   if (await ctx.internalAdapter.findUserByEmail(email)) throw new AdminError("There is already an admin with that email.", 409);
   const password = randomPassword();

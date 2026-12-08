@@ -38,3 +38,11 @@ test("admins change roles within the rules", async () => {
   await assert.rejects(changeRole({ id: "someone-else", role: "OWNER" }, owner2.id, "MEMBER"), /last admin/);
   assert.equal(await roleOf(owner2.id), "OWNER");
 });
+
+test("only owners can add a new owner", async () => {
+  const { createAdmin } = await import("@/lib/admins");
+  await assert.rejects(createAdmin("New Owner", "new-owner@gameplan.example", "OWNER", { role: "ADMIN" }), /Only an owner/);
+  await assert.rejects(createAdmin("New Owner", "new-owner@gameplan.example", "OWNER"), /Only an owner/);
+  const none = await db.pool.query(`SELECT 1 FROM "user" WHERE email='new-owner@gameplan.example'`);
+  assert.equal(none.rowCount, 0);
+});

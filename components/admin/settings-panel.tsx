@@ -8,7 +8,7 @@ import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
-type Me = { id: string; name: string; email: string };
+type Me = { id: string; name: string; email: string; role?: AppRole };
 type Tab = "members" | "password" | "integrations";
 const TABS: Tab[] = ["members", "password", "integrations"];
 
@@ -90,6 +90,9 @@ function Members({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
   const [notice, setNotice] = useState("");
+  // only owners may hand out (or take away) Owner; the server enforces the same rule
+  const iAmOwner = me.role === "OWNER";
+  const assignable = iAmOwner ? ROLE_OPTIONS : ROLE_OPTIONS.filter((o) => o.value !== "OWNER");
 
   const load = useCallback(() => {
     api<{ members: AdminMember[] }>("/api/admin/members").then((b) => { setMembers(b.members); setError(""); }).catch((e) => setError(e.message));
@@ -144,7 +147,7 @@ function Members({ me }: { me: Me }) {
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
           <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         </div>
-        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>{ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>{assignable.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
         <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={15} />{busy ? "Adding…" : "Add member"}</button></div>
       </form>
 
@@ -166,8 +169,9 @@ function Members({ me }: { me: Me }) {
               {m.id !== me.id && (
                 <span className="ga-row-actions">
                   <label className="ga-role-pick">
-                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}>
-                      {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}
+                      disabled={m.role === "OWNER" && !iAmOwner} title={m.role === "OWNER" && !iAmOwner ? "Only an owner can change an owner's role" : undefined}>
+                      {(m.role === "OWNER" ? ROLE_OPTIONS : assignable).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </label>
                   <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>
