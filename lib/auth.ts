@@ -40,6 +40,9 @@ export const auth = betterAuth({
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
+    // Keep a signed copy of the session in a short-lived cookie, so most requests skip the
+    // session table lookup. Sign-out and expiry still apply; a revoked session lasts at most 5 minutes.
+    cookieCache: { enabled: true, maxAge: 5 * 60 },
   },
 
   rateLimit: {

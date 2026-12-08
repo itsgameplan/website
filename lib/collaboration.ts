@@ -132,8 +132,3 @@ export async function assignDocument(projectId: string, documentId: string, assi
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
 }
-
-export async function notifications(userId: string) {
-  const { rows } = await pool.query(`SELECT id,kind,title,href,read_at,created_at FROM project_notification WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [userId]);
-  return rows;
-}

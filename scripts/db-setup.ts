@@ -9,12 +9,15 @@
  * Safe to run again at any time; run it once per environment (local, production).
  */
 export {};
-// Schema changes go over Neon's direct (unpooled) connection when it's available; the app itself
-// keeps using the pooled DATABASE_URL. Set before the db module is imported, so it picks this up.
-if (process.env.DATABASE_URL_UNPOOLED) process.env.DATABASE_URL = process.env.DATABASE_URL_UNPOOLED;
+// Schema changes go over the target's direct (unpooled) connection when it's available; the app itself
+// keeps using the pooled URL. Set before the db module is imported, so it picks this up.
+process.env.DATABASE_USE_DIRECT = "1";
 
 async function main() {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set (put it in .env.local).");
+  const { databaseUrls } = await import("@/lib/database-url");
+  const db = databaseUrls();
+  if (!db.direct) throw new Error(`No database URL for DATABASE_TARGET=${db.target} (see .env.example).`);
+  console.log(`Target database: ${db.target}`);
   const { getMigrations } = await import("better-auth/db/migration");
   const { auth } = await import("@/lib/auth");
   const { pool } = await import("@/lib/db");

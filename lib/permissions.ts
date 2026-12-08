@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
-import { pool } from "@/lib/db";
+import { prisma } from "@/lib/db";
 
 export type AppRole = "OWNER" | "ADMIN" | "PROJECT_MANAGER" | "MEMBER" | "FINANCE";
 export type AppUser = { id: string; name: string; email: string; role: AppRole };
@@ -15,11 +15,9 @@ export const canSeeFinance = (user: AppUser) => isAdmin(user) || user.role === "
 export async function requireUser(reqHeaders?: Headers): Promise<AppUser> {
   const session = await auth.api.getSession({ headers: reqHeaders ?? (await headers()) }).catch(() => null);
   if (!session) throw new PermissionError("Unauthorized.", 401);
-  const { rows } = await pool.query<{ role: AppRole }>(
-    `SELECT role FROM app_user_role WHERE user_id = $1 AND disabled_at IS NULL`, [session.user.id],
-  );
-  if (!rows[0]) throw new PermissionError("Access denied.", 403);
-  return { id: session.user.id, name: session.user.name, email: session.user.email, role: rows[0].role };
+  const row = await prisma.app_user_role.findFirst({ where: { user_id: session.user.id, disabled_at: null }, select: { role: true } });
+  if (!row) throw new PermissionError("Access denied.", 403);
+  return { id: session.user.id, name: session.user.name, email: session.user.email, role: row.role as AppRole };
 }
 
 export async function requireAdmin(reqHeaders?: Headers): Promise<AppUser> {
@@ -29,12 +27,12 @@ export async function requireAdmin(reqHeaders?: Headers): Promise<AppUser> {
 }
 
 async function projectMembership(user: AppUser, projectId: string) {
-  const { rows } = await pool.query<{ can_edit: boolean; can_view_finance: boolean }>(
-    `SELECT can_edit, can_view_finance FROM project_member WHERE project_id = $1 AND user_id = $2`,
-    [projectId, user.id],
-  );
-  if (!rows[0]) throw new PermissionError("Project not found.", 404);
-  return rows[0];
+  const row = await prisma.project_member.findUnique({
+    where: { project_id_user_id: { project_id: BigInt(projectId), user_id: user.id } },
+    select: { can_edit: true, can_view_finance: true },
+  });
+  if (!row) throw new PermissionError("Project not found.", 404);
+  return row;
 }
 
 export async function requireProjectAccess(reqHeaders: Headers | undefined, projectId: string): Promise<AppUser> {

@@ -1,7 +1,16 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
-import { FinancePanel } from "@/components/admin/workspace-panels";
-import { requireFinanceAccess } from "@/lib/permissions";
-async function FinanceContent() { const allowed = await requireFinanceAccess().then(() => true).catch(() => false); if (!allowed) redirect("/admin/dashboard"); return <AdminGate>{(user) => <section className="ga-pad"><FinancePanel user={user} /></section>}</AdminGate>; }
-export default function Page() { return <Suspense fallback={<AdminLoading />}><FinanceContent /></Suspense>; }
+import { FinanceView } from "@/components/admin/views";
+import { canSeeFinance } from "@/lib/permissions";
+
+export const metadata: Metadata = { title: "Finance" };
+
+export default function Page() {
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <AdminGate>{(user) => { if (!canSeeFinance(user)) redirect("/admin/dashboard"); return <FinanceView user={user} />; }}</AdminGate>
+    </Suspense>
+  );
+}

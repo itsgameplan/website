@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/permissions";
-import { createProject, listProjects, ProjectError } from "@/lib/projects";
+import { createProject, ProjectError } from "@/lib/projects";
+import { listProjects } from "@/lib/admin-data";
 import { body, privateHeaders, projectFailure, sameOrigin } from "@/lib/projects-http";
 
 export async function GET(request: Request) {
-  try { const user=await requireUser(request.headers); return NextResponse.json(await listProjects(user.id,user.role,new URL(request.url).searchParams),{headers:privateHeaders}); }
+  try { const user=await requireUser(request.headers); return NextResponse.json(await listProjects(user,new URL(request.url).searchParams),{headers:privateHeaders}); }
   catch(error) { return projectFailure(error); }
 }
 export async function POST(request: Request) {

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { requireFinanceAccess, PermissionError } from "@/lib/permissions";
-import { FinanceError, financeReport } from "@/lib/finance";
+import { FinanceError } from "@/lib/finance";
+import { financeReport, QueryError } from "@/lib/admin-data";
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(report,{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     unstable_rethrow(error);
-    if (error instanceof FinanceError || error instanceof PermissionError) return NextResponse.json({error:error.message},{status:error.status,headers:{"Cache-Control":"no-store"}});
+    if (error instanceof FinanceError || error instanceof QueryError || error instanceof PermissionError) return NextResponse.json({error:error.message},{status:error.status,headers:{"Cache-Control":"no-store"}});
     console.error("[finance-report]",error);
     return NextResponse.json({error:"Could not load finance report."},{status:500,headers:{"Cache-Control":"no-store"}});
   }

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { requireFinanceAccess, PermissionError } from "@/lib/permissions";
-import { FinanceError, financeReport } from "@/lib/finance";
+import { FinanceError } from "@/lib/finance";
+import { financeReport, QueryError } from "@/lib/admin-data";
 import { csvCell } from "@/lib/finance-csv";
 
 export async function GET(req: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
     return new Response(csv,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=gameplan-finance.csv","Cache-Control":"no-store"}});
   } catch(error) {
     unstable_rethrow(error);
-    if(error instanceof FinanceError || error instanceof PermissionError) return NextResponse.json({error:error.message},{status:error.status,headers:{"Cache-Control":"no-store"}});
+    if(error instanceof FinanceError || error instanceof QueryError || error instanceof PermissionError) return NextResponse.json({error:error.message},{status:error.status,headers:{"Cache-Control":"no-store"}});
     console.error("[finance-export]",error);
     return NextResponse.json({error:"Could not export finance report."},{status:500,headers:{"Cache-Control":"no-store"}});
   }

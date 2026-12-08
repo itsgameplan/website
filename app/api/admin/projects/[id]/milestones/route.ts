@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireProjectAccess, requireProjectEdit } from "@/lib/permissions";
-import { addMilestone, getProject, ProjectError } from "@/lib/projects";
+import { addMilestone, ProjectError } from "@/lib/projects";
+import { getProject } from "@/lib/admin-data";
 import { body, privateHeaders, projectFailure, sameOrigin } from "@/lib/projects-http";
 type Context={params:Promise<{id:string}>};
 export async function GET(request:Request,{params}:Context) { try { const {id}=await params; await requireProjectAccess(request.headers,id); return NextResponse.json({milestones:(await getProject(id)).milestones},{headers:privateHeaders}); } catch(error) { return projectFailure(error); } }

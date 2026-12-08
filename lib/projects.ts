@@ -48,52 +48,7 @@ function userIds(value: unknown) {
   if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== "string" || !id || id.length > 255)) throw new ProjectError("Invalid team members.");
   return [...new Set(value)] as string[];
 }
-function toProject(row: Record<string, unknown>) {
-  return { ...row, id: Number(row.id), task_count: Number(row.task_count ?? 0), progress: row.progress == null ? null : Number(row.progress), team: row.team ?? [] };
-}
-const projectSelect = `SELECT p.*, COALESCE(t.task_count,0) task_count, t.progress,
-  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',u.id,'name',u.name,'email',u.email) ORDER BY u.name)
-    FROM project_member pm JOIN "user" u ON u.id=pm.user_id WHERE pm.project_id=p.id),'[]'::jsonb) team
-  FROM project p LEFT JOIN LATERAL (
-    SELECT count(*) task_count,
-      CASE WHEN count(*)=0 THEN NULL ELSE round(100.0*sum(CASE WHEN status='DONE' THEN weight ELSE 0 END)/sum(weight)) END progress
-    FROM project_task WHERE project_id=p.id
-  ) t ON true`;
-
-export async function listProjects(userId: string, role: string, query: URLSearchParams) {
-  const page = Math.max(1, Math.min(100000, Number(query.get("page")) || 1));
-  const pageSize = Math.max(1, Math.min(100, Number(query.get("pageSize")) || 20));
-  const search = (query.get("search") ?? "").trim().slice(0, 160);
-  const status = query.get("status") || null;
-  if (status && !statuses.includes(status as typeof statuses[number])) throw new ProjectError("Invalid project status.");
-  const memberId=query.get("memberId")?.trim() || null;
-  if (memberId && memberId.length>255) throw new ProjectError("Invalid team member.");
-  const dueFrom=date(query.get("dueFrom")), dueTo=date(query.get("dueTo"));
-  if (dueFrom && dueTo && dueTo<dueFrom) throw new ProjectError("Due date range is invalid.");
-  const sort = query.get("sort") ?? "updated";
-  const orders: Record<string,string> = { updated: "p.updated_at DESC", due: "p.due_date ASC NULLS LAST", title: "p.title ASC", status: "p.status ASC" };
-  if (!orders[sort]) throw new ProjectError("Invalid project sort.");
-  const values: unknown[] = [userId, ["OWNER","ADMIN"].includes(role), `%${search}%`, status ?? null, memberId,dueFrom,dueTo,pageSize,(page-1)*pageSize];
-  const where = `WHERE p.archived=false AND ($2::boolean OR EXISTS (SELECT 1 FROM project_member my WHERE my.project_id=p.id AND my.user_id=$1)) AND ($3='%%' OR p.title ILIKE $3 OR p.client_name ILIKE $3 OR p.slug ILIKE $3) AND ($4::text IS NULL OR p.status=$4) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM project_member tm WHERE tm.project_id=p.id AND tm.user_id=$5)) AND ($6::date IS NULL OR p.due_date >= $6) AND ($7::date IS NULL OR p.due_date <= $7)`;
-  const [count, rows] = await Promise.all([
-    pool.query<{ count: string }>(`SELECT count(*) FROM project p ${where}`, values.slice(0,7)),
-    pool.query(`${projectSelect} ${where} ORDER BY ${orders[sort]}, p.id DESC LIMIT $8 OFFSET $9`, values),
-  ]);
-  return { projects: rows.rows.map(toProject), total: Number(count.rows[0].count), page, pageSize };
-}
-
-export async function getProject(id: string) {
-  const valid = projectId(id);
-  const project = await pool.query(`${projectSelect} WHERE p.id=$1 AND p.archived=false`, [valid]);
-  if (!project.rows[0]) throw new ProjectError("Project not found.", 404);
-  const [members, tasks, milestones, activity] = await Promise.all([
-    pool.query(`SELECT u.id,u.name,u.email,pm.can_edit,pm.can_view_finance,pm.joined_at FROM project_member pm JOIN "user" u ON u.id=pm.user_id WHERE pm.project_id=$1 ORDER BY u.name`, [valid]),
-    pool.query(`SELECT t.*,u.name assignee_name FROM project_task t LEFT JOIN "user" u ON u.id=t.assignee_id WHERE t.project_id=$1 ORDER BY t.created_at DESC`, [valid]),
-    pool.query(`SELECT m.*, count(t.id)::int task_count, count(t.id) FILTER (WHERE t.status='DONE')::int done_count FROM project_milestone m LEFT JOIN project_task t ON t.milestone_id=m.id WHERE m.project_id=$1 GROUP BY m.id ORDER BY m.position,m.id`, [valid]),
-    pool.query(`SELECT a.*,u.name actor_name FROM project_activity a LEFT JOIN "user" u ON u.id=a.actor_id WHERE a.project_id=$1 ORDER BY a.created_at DESC LIMIT 50`, [valid]),
-  ]);
-  return { project: toProject(project.rows[0]), members: members.rows, tasks: tasks.rows.map(t => ({...t,id:Number(t.id),project_id:Number(t.project_id),milestone_id:t.milestone_id == null ? null : Number(t.milestone_id)})), milestones: milestones.rows.map(m => ({...m,id:Number(m.id),project_id:Number(m.project_id)})), activity:activity.rows.map(a=>({...a,id:Number(a.id)})) };
-}
+// Reads (listProjects, getProject) live in lib/admin-data.ts on Prisma; this file keeps the transactional writes.
 
 async function log(client: PoolClient, id: string | number, actor: string, action: string, metadata: Record<string,unknown> = {}) {
   await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,$3,$4)`, [id,actor,action,JSON.stringify(metadata)]);

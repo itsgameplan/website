@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/permissions";
-import { insertMessage, listMessages, MESSAGE_KINDS, parseMessage, type MessageKind } from "@/lib/messages";
+import { insertMessage, MESSAGE_KINDS, parseMessage, type MessageKind } from "@/lib/messages";
+import { listMessages } from "@/lib/admin-data";
 
 /**
  * POST /api/messages — public: the site's forms store each submission here.

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Mail, RefreshCw, Search, Sparkles } from "lucide-react";
 import type { FormMessage, MessageKind } from "@/lib/messages";
+import { formatStamp } from "@/lib/format";
+import { CountUp, rise } from "@/components/admin/motion";
 
 type Result = { messages: FormMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number> };
 
@@ -11,21 +13,22 @@ const KIND_LABEL: Record<MessageKind, string> = { venture: "Venture Program", ad
 const TABS: (MessageKind | "all")[] = ["all", "venture", "advisory", "contact"];
 const PAGE_SIZE = 25;
 
-const fmtDate = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const fmtDate = (iso: string) => formatStamp(iso);
 
 /** All form messages from the site, newest first: filter by form, search, page through, expand to read. */
-export function MessagesPanel() {
+export function MessagesPanel({ initial }: { initial?: Result }) {
   const router = useRouter();
   const [kind, setKind] = useState<MessageKind | "all">("all");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<Result | null>(null);
+  const [data, setData] = useState<Result | null>(initial ?? null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [open, setOpen] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // the server rendered page 1 of all forms; skip fetching that same view again on mount
+  const loadedKey = useRef(initial ? "all||1|0" : "");
 
   // search as you type, without a request per keystroke
   useEffect(() => {
@@ -34,6 +37,9 @@ export function MessagesPanel() {
   }, [query]);
 
   useEffect(() => {
+    const key = `${kind}|${search.trim()}|${page}|${reloadKey}`;
+    if (loadedKey.current === key) return;
+    loadedKey.current = key;
     const ctrl = new AbortController();
     const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
     if (kind !== "all") params.set("kind", kind);
@@ -91,9 +97,10 @@ export function MessagesPanel() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
-      <section className="ga-pad">
-        <div className="ga-head">
+      <section className="ga-pad gx-page">
+        <div className="ga-head gx-rise">
           <div>
+            <p className="ga-label">Website inbox</p>
             <h1>Messages</h1>
             <p className="ga-muted">Everything sent through the Contact, Venture Program and Advisory forms, in English and Arabic.</p>
           </div>
@@ -106,7 +113,17 @@ export function MessagesPanel() {
         </div>
         {exportNote && <p className={exportNote.ok ? "ga-note" : "ga-error"} role="status">{exportNote.text}</p>}
 
-        <div className="ga-toolbar">
+        <div className="gx-kpis gx-kpis-4">
+          {TABS.map((t, i) => (
+            <button key={t} type="button" className={`gx-kpi gx-glass gx-rise gx-kpi-btn gx-kind-tile-${t} ${kind === t ? "is-on" : ""}`} style={rise(i)} onClick={() => pickKind(t)} aria-pressed={kind === t}>
+              <span className="gx-kpi-label">{t === "all" ? "All forms" : KIND_LABEL[t]}</span>
+              <strong className="gx-kpi-value"><CountUp value={data ? (t === "all" ? allCount : data.byKind[t]) : 0} /></strong>
+              <small>{t === "all" ? "messages received" : "submissions"}</small>
+            </button>
+          ))}
+        </div>
+
+        <div className="ga-toolbar gx-toolbar gx-glass gx-rise" style={rise(4)}>
           <div className="ga-tabs" role="tablist" aria-label="Form">
             {TABS.map((t) => (
               <button key={t} type="button" role="tab" aria-selected={kind === t} className={`ga-tab ${kind === t ? "is-on" : ""}`} onClick={() => pickKind(t)}>
@@ -123,14 +140,14 @@ export function MessagesPanel() {
 
         {error && <p className="ga-error" role="alert">{error}</p>}
 
-        <div className="ga-list" aria-busy={loading}>
+        <div className="ga-list" aria-busy={loading} key={data?.messages.map((m) => m.id).join(",")}>
           {data && data.messages.length === 0 && !loading && (
             <p className="ga-empty">{search || kind !== "all" ? "No messages match." : "No messages yet. They'll appear here as soon as someone sends a form."}</p>
           )}
-          {data?.messages.map((m) => {
+          {data?.messages.map((m, i) => {
             const isOpen = open === m.id;
             return (
-              <article key={m.id} className={`ga-msg ${isOpen ? "is-open" : ""}`}>
+              <article key={m.id} className={`ga-msg gx-rise ${isOpen ? "is-open" : ""}`} style={rise(i)}>
                 <button type="button" className="ga-msg-row" onClick={() => setOpen(isOpen ? null : m.id)} aria-expanded={isOpen}>
                   <span className={`ga-kind ga-kind-${m.kind}`}>{KIND_LABEL[m.kind]}</span>
                   <span className="ga-msg-who">
