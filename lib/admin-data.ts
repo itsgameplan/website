@@ -176,9 +176,9 @@ export async function dashboardData(user: AppUser) {
       select: { id: true, project_id: true, title: true, status: true, due_at: true, project: { select: { title: true } } },
     }),
     prisma.project_milestone.findMany({
-      where: { project: visible, due_date: { gte: day0, lt: new Date(day0.getTime() + 14 * DAY) } },
+      where: { project: visible, due_date: { gte: day0, lt: new Date(day0.getTime() + 60 * DAY) } },
       orderBy: { due_date: "asc" }, take: 10,
-      select: { id: true, project_id: true, title: true, due_date: true, project: { select: { title: true } } },
+      select: { id: true, project_id: true, title: true, due_date: true, project: { select: { title: true } }, project_task: { select: { status: true } } },
     }),
     prisma.project_activity.findMany({
       where: { project: visible }, orderBy: { created_at: "desc" }, take: 10,
@@ -210,7 +210,8 @@ export async function dashboardData(user: AppUser) {
       byStatus,
     },
     dueTasks: dueTasks.map(task),
-    nextMilestones: nextMilestones.map((m) => ({ id: Number(m.id), project_id: Number(m.project_id), title: m.title, due_date: iso(m.due_date), project_title: m.project.title })),
+    nextMilestones: nextMilestones.map((m) => ({ id: Number(m.id), project_id: Number(m.project_id), title: m.title, due_date: iso(m.due_date), project_title: m.project.title,
+      task_count: m.project_task.length, done_count: m.project_task.filter((t) => t.status === "DONE").length })),
     recentActivity: recentActivity.map((a) => ({ id: Number(a.id), project_id: Number(a.project_id), action: a.action, created_at: a.created_at.toISOString(), project_title: a.project.title, actor_name: a.user?.name ?? null })),
     myTasks: myTasks.map(task),
     activityByDay: Array.from({ length: 14 }, (_, i) => { const k = new Date(since.getTime() + i * DAY).toISOString().slice(0, 10); return { day: k, count: perDay.get(k) ?? 0 }; }),

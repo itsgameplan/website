@@ -6,12 +6,14 @@ import type { AppUser } from "@/lib/permissions";
 import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
 import { majorToMinor } from "@/lib/money-input";
 import {
-  Activity, AlarmClock, ArrowUpRight, BriefcaseBusiness, CalendarClock, CheckCircle2, CircleDollarSign, Clock3, Flag,
-  FolderKanban, LayoutGrid, List, ListTodo, Plus, Repeat, Search, TrendingUp, TriangleAlert, Wallet,
+  Activity, ArrowUpRight, BriefcaseBusiness, CalendarClock, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, CircleCheck,
+  CircleDollarSign, Clock3, Coins, Flag, FolderKanban, FolderOpen, Layers, LayoutGrid, List, ListTodo, Plus, Repeat, Search,
+  Sparkles, TrendingUp, TriangleAlert, UsersRound, Wallet,
 } from "lucide-react";
 import { ProjectIcon, ProjectIconPicker } from "@/components/admin/project-icon";
 import { TaskBoard, type BoardTask } from "@/components/admin/task-board";
 import { CountUp, Ring, Sparkline, rise } from "@/components/admin/motion";
+import { Smoke } from "@/components/admin/smoke";
 import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
 
@@ -25,7 +27,7 @@ type Dashboard = {
   projects: Project[]; total: number;
   summary: { total: number; active: number; completed: number; overdue: number; overall_progress: number; byStatus?: Record<string, number> };
   dueTasks: TaskItem[]; myTasks: TaskItem[];
-  nextMilestones: { id: number; project_id: number; title: string; due_date: string | null; project_title: string }[];
+  nextMilestones: { id: number; project_id: number; title: string; due_date: string | null; project_title: string; task_count?: number; done_count?: number }[];
   recentActivity: { id: number; project_id: number; action: string; created_at: string; project_title: string; actor_name?: string | null }[];
   activityByDay?: { day: string; count: number }[];
 };
@@ -136,106 +138,189 @@ function Kpi({ icon, label, value, note, tone = "", i = 0, children }: { icon: R
   );
 }
 
-function ListCard({ title, icon, empty, children, i = 0, count }: { title: string; icon: ReactNode; empty: string; children: ReactNode[]; i?: number; count?: number }) {
+const STATUS_TONES: Record<string, string> = { PLANNED: "planned", ACTIVE: "active", ON_HOLD: "on_hold", COMPLETED: "completed", CANCELLED: "cancelled" };
+
+/** "3h ago", "2d ago"; dates past a week fall back to the day. */
+function ago(value: string) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(value).getTime()) / 60_000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 24 * 60) return `${Math.round(mins / 60)}h ago`;
+  if (mins < 7 * 24 * 60) return `${Math.round(mins / 1440)}d ago`;
+  return formatDate(value);
+}
+const shortDay = (value: string | null) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "—";
+
+function StatTile({ tone, icon, label, value, chip, i }: { tone: string; icon: ReactNode; label: string; value: number; chip?: ReactNode; i: number }) {
   return (
-    <section className="gx-card gx-glass gx-rise" style={rise(i)}>
-      <header className="gx-card-head"><span className="gx-card-icon">{icon}</span><h2>{title}</h2>{count != null && count > 0 && <span className="ga-count">{count}</span>}</header>
-      {children.length ? <ul className="gx-list">{children}</ul> : <p className="gx-empty-line">{empty}</p>}
-    </section>
+    <article className={`gx-stat gx-stat-${tone} gx-rise gx-shine`} style={rise(i)}>
+      <span className="gx-stat-icon">{icon}</span>
+      <span className="gx-stat-label">{label}</span>
+      <span className="gx-stat-row"><strong><CountUp value={value} /></strong>{chip && <span className="gx-stat-chip">{chip}</span>}</span>
+    </article>
   );
 }
 
-const STATUS_TONES: Record<string, string> = { PLANNED: "planned", ACTIVE: "active", ON_HOLD: "on_hold", COMPLETED: "completed", CANCELLED: "cancelled" };
+function CardHead({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+  return <header className="gx-card-head"><span className="gx-card-icon">{icon}</span><h2>{title}</h2>{children}</header>;
+}
+
+/** Plain next steps worked out from the dashboard data (no AI involved): late work first, then money, then the next milestone. */
+function insightsFor(data: Dashboard, finance: Money[] | null | undefined) {
+  const out: { icon: ReactNode; text: string; href: string }[] = [];
+  const lateTasks = data.dueTasks.filter((t) => t.due_at && dueLabel(t.due_at).tone === "bad");
+  if (lateTasks.length) out.push({ icon: <Clock3 size={18} />, text: `Follow up on ${lateTasks.length} overdue task${lateTasks.length === 1 ? "" : "s"}`, href: `/admin/projects/${lateTasks[0].project_id}?tab=tasks` });
+  if (data.summary.overdue) out.push({ icon: <TriangleAlert size={18} />, text: `Review ${data.summary.overdue} project${data.summary.overdue === 1 ? "" : "s"} past due date`, href: "/admin/projects" });
+  const fin = finance?.[0];
+  if (fin && major(fin.contract_minor) > 0) out.push({ icon: <ChartNoAxesColumn size={18} />, text: "Review budget utilization", href: "/admin/finance" });
+  if (data.nextMilestones[0]) out.push({ icon: <Flag size={18} />, text: `Prepare ${data.nextMilestones[0].title}`, href: `/admin/projects/${data.nextMilestones[0].project_id}?tab=tasks` });
+  if (data.myTasks.length) out.push({ icon: <ListTodo size={18} />, text: `Work through your ${data.myTasks.length} open task${data.myTasks.length === 1 ? "" : "s"}`, href: `/admin/projects/${data.myTasks[0].project_id}?tab=tasks` });
+  return out.slice(0, 3);
+}
+
+const DUE_TONES = ["amber", "green", "violet", "blue"];
 
 export function DashboardPanel({ user, initial, finance }: { user: AppUser; initial?: Dashboard; finance?: Money[] | null }) {
   const { data, error } = useLoad<Dashboard>("/api/admin/dashboard", initial);
-  const s = data?.summary;
-  const byStatus = s?.byStatus ?? {};
-  const statusTotal = Object.values(byStatus).reduce((a, b) => a + b, 0);
-  const activity = data?.activityByDay ?? [];
-  const activityTotal = activity.reduce((a, b) => a + b.count, 0);
   const firstName = user.name.split(/\s+/)[0] || user.name;
+  if (!data) return <section className="ga-pad gx-dash"><ErrorLine message={error} /></section>;
+  const s = data.summary;
+  const byStatus = s.byStatus ?? {};
+  const total = s.total || 0;
+  const pct = (n: number) => (total ? Math.round((100 * n) / total) : 0);
+  const activity = data.activityByDay ?? [];
+  const activityTotal = activity.reduce((a, b) => a + b.count, 0);
+  const insights = insightsFor(data, finance);
+  const fin = finance?.[0];
+  const milestone = data.nextMilestones[0];
+  const milestonePct = milestone?.task_count ? Math.round((100 * (milestone.done_count ?? 0)) / milestone.task_count) : 0;
+
   return (
-    <section className="ga-pad gx-page">
-      <Head eyebrow={<span suppressHydrationWarning>{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</span>} title={<>Welcome back, <span className="gx-grad">{firstName}</span></>} description="Projects, deadlines and the latest movement across your workspace."
-        action={canCreate(user) ? <Link className="ga-btn ga-btn-primary gx-glow" href="/admin/projects/new"><Plus size={15} />New project</Link> : undefined} />
-      <ErrorLine message={error} />
-      {!data ? null : <>
-        <div className="gx-kpis">
-          <Kpi i={0} icon={<BriefcaseBusiness size={18} />} label="Projects" value={s?.total} note="Accessible, not archived" />
-          <Kpi i={1} icon={<Activity size={18} />} label="Active" value={s?.active} tone="gx-tone-blue" note={`${byStatus.PLANNED ?? 0} planned · ${byStatus.ON_HOLD ?? 0} on hold`} />
-          <Kpi i={2} icon={<CheckCircle2 size={18} />} label="Completed" value={s?.completed} tone="gx-tone-green" />
-          <Kpi i={3} icon={<TriangleAlert size={18} />} label="Overdue" value={s?.overdue} tone={s?.overdue ? "gx-tone-red" : ""} note={s?.overdue ? "Past due date, still open" : "Nothing late"} />
-          <Kpi i={4} icon={<TrendingUp size={18} />} label="Average progress" tone="gx-kpi-ring" note="No-task projects count as 0">
-            <Ring value={s?.total ? s.overall_progress : null} size={76} stroke={7} />
-          </Kpi>
+    <section className="ga-pad gx-dash">
+      <div className="gx-dash-main">
+        <header className="gx-hero gx-rise">
+          <div>
+            <p className="gx-eyebrow" suppressHydrationWarning>{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
+            <h1>Welcome back, <span className="gx-grad">{firstName}</span></h1>
+            <p className="ga-muted">Here&apos;s what&apos;s happening across your workspace.</p>
+          </div>
+          {canCreate(user) && <Link className="ga-btn ga-btn-primary gx-glow gx-hero-btn" href="/admin/projects/new"><Plus size={16} />New Project</Link>}
+        </header>
+        <ErrorLine message={error} />
+
+        <div className="gx-stats">
+          <StatTile i={0} tone="amber" icon={<FolderOpen size={22} />} label="Projects" value={total} chip={`${byStatus.PLANNED ?? 0} planned`} />
+          <StatTile i={1} tone="blue" icon={<CircleCheck size={22} />} label="Active" value={s.active} chip={`${pct(s.active)}% of all`} />
+          <StatTile i={2} tone="green" icon={<Layers size={22} />} label="Completed" value={s.completed} chip={`${pct(s.completed)}% of all`} />
+          <StatTile i={3} tone="red" icon={<TriangleAlert size={22} />} label="Overdue" value={s.overdue} chip={s.overdue ? "needs attention" : "on time"} />
         </div>
 
-        <div className="gx-grid-2">
+        <div className="gx-row-2">
+          <section className="gx-card gx-glass gx-rise" style={rise(4)}>
+            <CardHead icon={<Layers size={17} />} title="Portfolio Progress" />
+            <div className="gx-progress-line"><Bar value={total ? s.overall_progress : 0} tone="violet" /><strong><CountUp value={total ? s.overall_progress : 0} format={(n) => `${Math.round(n)}%`} /></strong></div>
+            <ul className="gx-legend gx-legend-row">
+              {[["COMPLETED", "Completed"], ["ACTIVE", "In progress"], ["ON_HOLD", "On hold"], ["PLANNED", "Planned"]].map(([st, label]) => <li key={st}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{label}<strong>{byStatus[st] ?? 0}</strong></li>)}
+            </ul>
+          </section>
           <section className="gx-card gx-glass gx-rise" style={rise(5)}>
-            <header className="gx-card-head"><span className="gx-card-icon"><FolderKanban size={16} /></span><h2>Portfolio status</h2></header>
-            {statusTotal ? <>
-              <div className="gx-stack" role="img" aria-label={STATUSES.map((st) => `${statusLabel(st)} ${byStatus[st] ?? 0}`).join(", ")}>
-                {STATUSES.filter((st) => byStatus[st]).map((st, i) => <span key={st} className={`gx-stack-${STATUS_TONES[st]}`} style={{ flexGrow: byStatus[st], ...rise(i) }} />)}
-              </div>
-              <ul className="gx-legend">{STATUSES.map((st) => <li key={st}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{statusLabel(st)}<strong>{byStatus[st] ?? 0}</strong></li>)}</ul>
-            </> : <p className="gx-empty-line">No projects yet.</p>}
-          </section>
-          <section className="gx-card gx-glass gx-rise" style={rise(6)}>
-            <header className="gx-card-head"><span className="gx-card-icon"><Activity size={16} /></span><h2>Activity</h2><span className="ga-muted ga-small gx-push">last 14 days</span></header>
-            <div className="gx-spark-wrap"><strong className="gx-big"><CountUp value={activityTotal} /></strong><span className="ga-muted ga-small">updates across projects</span></div>
-            <Sparkline values={activity.map((d) => d.count)} label={`Project activity per day, last 14 days: ${activity.map((d) => d.count).join(", ")}`} />
-          </section>
-        </div>
-
-        {finance && finance.length > 0 && (
-          <section className="gx-card gx-glass gx-rise" style={rise(7)}>
-            <header className="gx-card-head"><span className="gx-card-icon"><Wallet size={16} /></span><h2>Financial snapshot</h2><Link href="/admin/finance" className="gx-push gx-link">Open finance <ArrowUpRight size={14} /></Link></header>
-            <div className="gx-fin-snap">
-              {finance.map((t) => {
-                const contract = major(t.contract_minor), collected = major(t.collected_minor);
-                return (
-                  <div key={t.currency} className="gx-fin-cur">
-                    <span className="ga-label">{t.currency}</span>
-                    <dl>
-                      <div><dt>Contracted</dt><dd><CountUp value={contract} format={moneyFmt(t.currency)} /></dd></div>
-                      <div><dt>Collected</dt><dd><CountUp value={collected} format={moneyFmt(t.currency)} /></dd></div>
-                      <div><dt>MRR</dt><dd><CountUp value={major(t.mrr_minor)} format={moneyFmt(t.currency)} /></dd></div>
-                    </dl>
-                    <Bar value={contract ? (100 * collected) / contract : 0} tone="green" />
-                    <small className="ga-muted">{contract ? `${Math.round((100 * collected) / contract)}% of contract value collected` : "No contract value yet"}</small>
-                  </div>
-                );
-              })}
+            <CardHead icon={<Activity size={17} />} title="Activity Overview"><span className="gx-pill-btn gx-push">Last 14 days</span></CardHead>
+            <div className="gx-activity">
+              <div className="gx-spark-wrap"><strong className="gx-big"><CountUp value={activityTotal} /></strong><span className="ga-muted ga-small">actions across projects</span></div>
+              <Sparkline values={activity.map((d) => d.count)} label={`Project activity per day, last 14 days: ${activity.map((d) => d.count).join(", ")}`} />
             </div>
           </section>
-        )}
+        </div>
 
-        <div className="gx-grid-2">
-          <ListCard i={8} title="Due soon" icon={<AlarmClock size={16} />} empty="No tasks due in the next two weeks." count={data.dueTasks.length}>
-            {data.dueTasks.map((t) => <li key={t.id}><Link href={`/admin/projects/${t.project_id}?tab=tasks`}><span className="gx-li-main"><strong>{t.title}</strong><small>{t.project_title}</small></span><Due value={t.due_at} /></Link></li>)}
-          </ListCard>
-          <ListCard i={9} title="Assigned to me" icon={<ListTodo size={16} />} empty="No open tasks assigned to you." count={data.myTasks.length}>
-            {data.myTasks.map((t) => <li key={t.id}><Link href={`/admin/projects/${t.project_id}?tab=tasks`}><span className="gx-li-main"><strong>{t.title}</strong><small>{t.project_title}</small></span>{t.due_at ? <Due value={t.due_at} /> : <span className="ga-muted ga-small">No date</span>}</Link></li>)}
-          </ListCard>
-          <ListCard i={10} title="Next milestones" icon={<Flag size={16} />} empty="No milestones in the next two weeks.">
-            {data.nextMilestones.map((m) => <li key={m.id}><Link href={`/admin/projects/${m.project_id}?tab=tasks`}><span className="gx-li-main"><strong>{m.title}</strong><small>{m.project_title}</small></span><span className="ga-small ga-muted">{formatDate(m.due_date)}</span></Link></li>)}
-          </ListCard>
-          <section className="gx-card gx-glass gx-rise" style={rise(11)}>
-            <header className="gx-card-head"><span className="gx-card-icon"><Clock3 size={16} /></span><h2>Recent activity</h2></header>
-            {data.recentActivity.length ? (
-              <ol className="gx-timeline">
-                {data.recentActivity.map((a) => <li key={a.id}><Link href={`/admin/projects/${a.project_id}?tab=activity`}><strong>{humanize(a.action)}</strong><small>{a.project_title}{a.actor_name ? ` · ${a.actor_name}` : ""} · {formatDate(a.created_at)}</small></Link></li>)}
-              </ol>
-            ) : <p className="gx-empty-line">No project activity yet.</p>}
+        {fin && (() => {
+          const allocated = major(fin.contract_minor), collected = major(fin.collected_minor);
+          const used = allocated ? Math.min(100, Math.round((100 * collected) / allocated)) : 0;
+          return (
+            <section className="gx-card gx-glass gx-rise gx-fin-strip" style={rise(6)}>
+              <CardHead icon={<Coins size={17} />} title="Financial Snapshot"><Link href="/admin/finance" className="gx-push gx-link">Open Finance <ArrowUpRight size={14} /></Link></CardHead>
+              <div className="gx-fin-cells">
+                <div><span>Allocated</span><strong><CountUp value={allocated} format={moneyFmt(fin.currency)} /></strong></div>
+                <div><span>Collected</span><strong><CountUp value={collected} format={moneyFmt(fin.currency)} /></strong></div>
+                <div><span>Remaining</span><strong><CountUp value={Math.max(0, allocated - collected)} format={moneyFmt(fin.currency)} /></strong></div>
+                <div className="gx-fin-util"><Ring value={used} size={70} stroke={7} label={`${used}% of allocated budget collected`} /><span><b>Utilization</b><small>of allocated budget</small></span></div>
+              </div>
+              {finance && finance.length > 1 && <p className="ga-small ga-muted gx-fin-note">Showing {fin.currency}. Other currencies are on the Finance page.</p>}
+            </section>
+          );
+        })()}
+
+        <div className="gx-row-2 gx-row-uneven">
+          <section className="gx-card gx-glass gx-rise" style={rise(7)}>
+            <CardHead icon={<CalendarDays size={17} />} title="Due Soon">{data.dueTasks.length > 0 && <span className="gx-count-pill">{data.dueTasks.length}</span>}</CardHead>
+            {data.dueTasks.length ? (
+              <ul className="gx-due-list">
+                {data.dueTasks.slice(0, 6).map((t, i) => {
+                  const late = t.due_at && dueLabel(t.due_at).tone === "bad";
+                  return (
+                    <li key={t.id} className={`gx-due-tone-${late ? "red" : DUE_TONES[i % DUE_TONES.length]}`}>
+                      <Link href={`/admin/projects/${t.project_id}?tab=tasks`}>
+                        <span className="gx-li-main"><strong>{t.title}</strong><small>{t.project_title}</small></span>
+                        <span className={`gx-date-chip ${late ? "is-late" : ""}`}><CalendarDays size={12} />{shortDay(t.due_at)}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="gx-empty-line">No tasks due in the next two weeks.</p>}
+          </section>
+          <section className="gx-card gx-glass gx-rise gx-milestone-card" style={rise(8)}>
+            <Smoke className="gx-smoke-peak" d="M60 360 C 220 350, 330 250, 470 120 C 520 70, 560 60, 600 110 C 650 180, 720 300, 860 340" />
+            <CardHead icon={<Flag size={17} />} title="Next Milestone" />
+            {milestone ? (
+              <Link href={`/admin/projects/${milestone.project_id}?tab=tasks`} className="gx-milestone-body">
+                <strong className="gx-milestone-title">{milestone.title}</strong>
+                <span className="ga-muted">{milestone.project_title}</span>
+                <span className="gx-progress-line"><Bar value={milestonePct} /><b>{milestone.task_count ? `${milestonePct}%` : "No tasks"}</b></span>
+                <span className="gx-milestone-foot">
+                  <span><CalendarDays size={14} />Due {formatDate(milestone.due_date)}</span>
+                  {(() => { const d = dueLabel(milestone.due_date); const behind = d.tone === "warn" && milestonePct < 75; return <span className={`gx-track ${behind ? "is-risk" : ""}`} suppressHydrationWarning><Check size={13} />{behind ? "At risk" : "On track"}</span>; })()}
+                </span>
+              </Link>
+            ) : <p className="gx-empty-line">No milestones in the next 60 days.</p>}
           </section>
         </div>
 
-        <section className="gx-section gx-rise" style={rise(12)}>
+        <section className="gx-section gx-rise" style={rise(9)}>
           <header className="gx-section-head"><h2>Recently updated projects</h2><Link href="/admin/projects" className="gx-link">All projects <ArrowUpRight size={14} /></Link></header>
-          <ProjectCards projects={data.projects.slice(0, 8)} />
+          <ProjectCards projects={data.projects.slice(0, 6)} />
         </section>
-      </>}
+      </div>
+
+      <aside className="gx-dash-side">
+        <section className="gx-card gx-insights gx-rise" style={rise(2)}>
+          <Smoke className="gx-smoke-insight" hue="violet" d="M300 380 C 420 300, 520 160, 640 90 S 800 20, 880 10" />
+          <CardHead icon={<Sparkles size={18} />} title="Insights"><span className="gx-beta gx-push">Auto</span></CardHead>
+          {insights.length ? <>
+            <p className="gx-insights-lead">{insights.length} {insights.length === 1 ? "step" : "steps"} to keep momentum:</p>
+            <ul className="gx-insight-list">{insights.map((it) => <li key={it.text}><Link href={it.href}><span className="gx-insight-icon">{it.icon}</span>{it.text}<ChevronRight size={16} className="gx-push" /></Link></li>)}</ul>
+          </> : <p className="gx-insights-lead">Everything is on track. Nothing needs a follow-up right now.</p>}
+        </section>
+
+        <section className="gx-card gx-glass gx-rise" style={rise(3)}>
+          <CardHead icon={<Clock3 size={17} />} title="Recent Activity"><Link href={data.recentActivity[0] ? `/admin/projects/${data.recentActivity[0].project_id}?tab=activity` : "/admin/projects"} className="gx-push gx-link">View all <ArrowUpRight size={14} /></Link></CardHead>
+          {data.recentActivity.length ? (
+            <ol className="gx-feed">
+              {data.recentActivity.slice(0, 6).map((a) => (
+                <li key={a.id}><Link href={`/admin/projects/${a.project_id}?tab=activity`}><span className="gx-li-main"><strong>{humanize(a.action)}</strong><small>{a.project_title}{a.actor_name ? ` – by ${a.actor_name}` : ""}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(a.created_at)}</time></Link></li>
+              ))}
+            </ol>
+          ) : <p className="gx-empty-line">No project activity yet.</p>}
+        </section>
+
+        <section className="gx-card gx-glass gx-rise" style={rise(4)}>
+          <CardHead icon={<UsersRound size={17} />} title="Assigned to Me"><span className="gx-count-pill">{data.myTasks.length}</span></CardHead>
+          {data.myTasks.length ? (
+            <ul className="gx-list">{data.myTasks.slice(0, 6).map((t) => <li key={t.id}><Link href={`/admin/projects/${t.project_id}?tab=tasks`}><span className="gx-li-main"><strong>{t.title}</strong><small>{t.project_title}</small></span>{t.due_at ? <Due value={t.due_at} /> : <span className="ga-muted ga-small">No date</span>}</Link></li>)}</ul>
+          ) : (
+            <div className="gx-caught-up"><span><Check size={26} /></span><strong>You&apos;re all caught up!</strong><p className="ga-muted">No open tasks assigned to you.</p></div>
+          )}
+        </section>
+      </aside>
     </section>
   );
 }
