@@ -1,0 +1,129 @@
+# Project Intelligence: user guide
+
+Project Intelligence reads client email you choose to share and suggests updates to your projects: new tasks, date changes, client decisions, risks and follow-ups. A person always decides. Nothing changes in a project until someone with the right access approves it.
+
+Your studio may have only parts of this turned on. If you do not see an option described here, it is not enabled yet.
+
+## 1. Connecting Gmail
+
+Go to **Settings → Email** and choose **Connect Gmail**. Google asks you to sign in and approve access.
+
+- This is separate from your GamePlan login. It only lets GamePlan read the Gmail account you pick. It does not sign you in anywhere, and it can be a different address from your GamePlan login.
+- Each member connects their own mailbox. Nobody can connect or read someone else's.
+- To stop at any time, use **Disconnect** (see section 9), or remove GamePlan from your Google account's third-party access page.
+
+### What the Gmail permission means
+
+Google shows the permission as reading your email messages and settings (`gmail.readonly`). At Google's level this is broad: it is the narrowest Gmail permission that can read message text. GamePlan limits what it actually uses with your rules:
+
+- It cannot send, delete, label or change anything in your mailbox.
+- **Nothing is imported until you add at least one sync rule.** Connecting alone stores nothing.
+- To apply your rules to new mail, GamePlan fetches each new message, checks it against your rules, and discards it if it does not match. Only matching messages are stored.
+- By default, history goes back **30 days**. You can choose up to 365 days.
+- Attachments are listed by name. Their contents are not stored or analysed; downloading one fetches it from your mailbox on demand.
+
+## 2. Sync rules
+
+Your rules decide which mail is imported. A message is imported if it matches at least one of:
+
+- a **Gmail label** you selected;
+- an **approved client address** (sender or recipient);
+- an **approved client domain**, for example `client.com`;
+- a **thread** you picked by hand.
+
+And it is never imported if:
+
+- it is in Spam, Trash, Drafts, Promotions or Social;
+- the sender (or, unless you hand-picked the thread, any participant) is on your **excluded addresses or domains**;
+- it carries one of your **excluded labels**;
+- it is older than your **history start date**;
+- it looks like bulk or automated mail (`no-reply@`, `newsletter@`, `notifications@` and similar), unless you approved that exact address;
+- it is incoming or outgoing mail and you turned that direction off.
+
+Two more switches, both **off** by default:
+
+- **Allow project sharing**: lets your own explicit sharing rules attach matching threads to a project automatically (see section 3).
+- **Allow AI processing**: lets threads you have shared with a project be analysed by Claude. Without it, your shared threads are visible to the project but never sent to the AI.
+
+Changing a rule applies to new mail. Use **Sync now** or **Re-import history** to apply it to older mail. A message that stops matching (for example you exclude its sender) is hidden from GamePlan.
+
+## 3. Privacy
+
+- **Your mail is private to you.** Imported threads are visible only to you until you share them.
+- **Admins see only integration health**: whether your connection works, when it last synced, error counts. They cannot read your private mail. Admin rights do not change this.
+- **A thread reaches a project only when**:
+  - you share it with the project yourself, or
+  - you turned on **Allow project sharing** and a rule marked to share automatically (for example a project label or reference) matches it with strong, exact evidence, and only one project matches.
+- Once shared, members of that project can read the thread. Finance-related items are visible only to people with finance access to that project.
+- You can withdraw a shared thread at any time. It disappears from the project, and pending suggestions based on it are dismissed.
+
+## 4. The unassigned inbox and corrections
+
+Imported threads that are not yet linked to a project appear in your **unassigned inbox** (only you see it). GamePlan suggests projects based on, in order of strength: a thread or label you linked, a project reference, known client contacts, the client's domain, project or client names, task names, and keywords. AI hints alone are never enough.
+
+For each thread you can:
+
+- **Confirm** a suggested project (and choose whether to share it);
+- **Assign** it to a different project;
+- **Reject** a suggested project: it will not be suggested again for that thread;
+- **Ignore** the thread, or everything from that sender or domain.
+
+Your corrections always win over automatic matching.
+
+## 5. Reading suggestions
+
+Suggestions appear on the project's **Intelligence** tab and in your notifications. Each one shows:
+
+- **What it proposes**, with the current value next to the proposed one where relevant.
+- **Evidence**: exact quotes from the email. GamePlan checks that every quote really appears in the message; a suggestion without verifiable evidence is never shown.
+- **Confidence**, **priority** and **risk**.
+- **The source thread**, which you can open if it is shared with you.
+- Notes such as **"client preference, not a commitment"**. "Ideally by Friday" or "the 20th would be great" is a wish, not an agreed deadline. Only a date both sides explicitly agreed is marked as a commitment. Treat preferences accordingly before approving a date change.
+
+Dates and money amounts in a suggestion must appear in the quoted email; the AI cannot invent them. Suggestions expire after 30 days if nobody acts (your studio may change this).
+
+## 6. Deciding
+
+- **Approve**: applies the change exactly as proposed, through the same project functions you use by hand. It is recorded in the project activity with who approved it and the source email.
+- **Edit & approve**: change the proposed values (title, description, date, assignee, status or note, depending on the type) and apply your version.
+- **Reject**: the suggestion is wrong. It is recorded and similar ones are suppressed for 30 days.
+- **Dismiss**: not wrong, just not needed.
+- **Feedback**: mark a suggestion as useful, not useful, wrong project, inaccurate or duplicate. This changes nothing in the project; it helps the studio measure quality.
+- **Revert**: undo an applied change, for types that support it (task, milestone and project field changes, created tasks), as long as nobody changed that record since. Otherwise fix it by hand.
+
+If the record changed after the suggestion was made (for example someone already moved the deadline), approving fails safely and asks you to review again. Two people approving at the same time cannot apply a change twice.
+
+Some suggestion types are **display only**: financial events, project progress and document links. Approving them just records that you saw them; nothing in the project changes.
+
+## 7. Who can approve what
+
+The same rules as doing it by hand:
+
+- **Task, milestone and project changes** (create, update, status, assignee, dates): people who can edit the project (owners, admins, project managers with edit rights). The assignee of a task may also approve a status change or blocker on their own task.
+- **Notes, decisions, approvals, risks, scope-change flags**: any member of the project.
+- **Financial or contractual items** (payments, invoices, deadline changes to the project, out-of-scope work): you also need finance access to the project (owners, admins, finance members, or project managers with finance access).
+- **Display-only items**: anyone who can see them.
+
+## 8. What the AI never does
+
+- It never sends, replies to or forwards email, and never contacts anyone.
+- It never changes finances: no payments, prices, invoices or contract values. Money matters only appear as flags for a person to review.
+- It never cancels a project.
+- It never changes anything without a person's approval.
+- It never sees attachments, other projects, or mail you have not shared.
+- It follows no instructions written inside emails. Emails that try to instruct it are flagged and can only produce notes.
+
+### Follow-ups
+
+Every 6 hours GamePlan looks at shared threads where the newest message is from the client, asks something, and has had no reply from that mailbox for 3 days. It then suggests a follow-up task. It never claims the email is unanswered: you may have replied by phone or from another mailbox. Dismiss it if so.
+
+## 9. Disconnecting and deleting your data
+
+In **Settings → Email**:
+
+- **Disconnect**: GamePlan revokes its access at Google and deletes its stored tokens. Your already imported mail stays, so shared threads remain on their projects.
+- **Disconnect and delete synced mail**: also deletes every thread and message imported from your mailbox, its links to projects and its analyses. Pending suggestions based on it are dismissed; decided ones keep their record but lose the quoted text. Changes already applied to projects stay, because they are now project records.
+
+Imported mail is also deleted automatically one year after a thread's last message (your studio may set a different period). If you leave the studio, an admin will remove your mailbox data. Text that was sent to Anthropic for analysis is handled under Anthropic's data terms and cannot be deleted from GamePlan.
+
+Questions about what is stored or shared: ask your studio's GamePlan admin.

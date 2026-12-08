@@ -5,6 +5,7 @@ import "./admin.css";
 import "./admin-panels.css";
 import "./workspace.css";
 import "./glass.css";
+import "./intelligence.css";
 import { AmbientLine } from "@/components/admin/ambient-line";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });

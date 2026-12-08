@@ -1,0 +1,45 @@
+import { pool } from "@/lib/db";
+
+/**
+ * Retention and deletion. Deleting mail removes threads, messages, attachment metadata, links and analyses
+ * (cascade). Suggestions already decided stay as an audit trail but lose their evidence quotes; pending ones
+ * derived from the deleted mail are dismissed. Applied project changes stay (they are project records now).
+ */
+export const RETENTION_DAYS = Number(process.env.INTELLIGENCE_EMAIL_RETENTION_DAYS) || 365;
+
+async function scrubSuggestions(where: string, params: unknown[]) {
+  await pool.query(`UPDATE ai_project_suggestion SET status=CASE WHEN status='PENDING' THEN 'DISMISSED' ELSE status END, evidence='[]'::jsonb, reasoning='', description='Source email removed.',
+    original_payload=original_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description', updated_at=now() WHERE ${where}`, params);
+}
+
+/** Disconnect with "delete my data", or a member leaving: everything synced from that mailbox. */
+export async function deleteConnectionData(connectionId: string) {
+  await scrubSuggestions(`thread_id IN (SELECT id FROM email_thread WHERE connection_id=$1)`, [connectionId]);
+  await pool.query(`DELETE FROM email_thread WHERE connection_id=$1`, [connectionId]);
+  await pool.query(`DELETE FROM project_matching_rule WHERE owner_user_id=(SELECT user_id FROM email_connection WHERE id=$1)`, [connectionId]);
+  await pool.query(`UPDATE email_sync_state SET history_id=NULL, backfill_status='IDLE', backfill_page_token=NULL, backfill_scanned=0, backfill_imported=0, updated_at=now() WHERE connection_id=$1`, [connectionId]);
+}
+
+/** A member departing: revoke + delete their mailbox data (run from the members admin flow or the runbook). */
+export async function deleteUserMailData(userId: string) {
+  const { rows } = await pool.query<{ id: string }>(`SELECT id FROM email_connection WHERE user_id=$1`, [userId]);
+  for (const r of rows) await deleteConnectionData(r.id);
+  await pool.query(`UPDATE email_connection SET status='DISCONNECTED', refresh_token_ciphertext=NULL, access_token_ciphertext=NULL, disconnected_at=now(), updated_at=now() WHERE user_id=$1`, [userId]);
+}
+
+/** Owner withdraws one thread from a project: unshare it and dismiss pending suggestions that quote it. */
+export async function withdrawThread(threadId: string, projectId: string) {
+  await pool.query(`UPDATE project_email_link SET status='REJECTED', shared=false, updated_at=now() WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
+  await scrubSuggestions(`thread_id=$1 AND project_id=$2`, [threadId, projectId]);
+  await pool.query(`DELETE FROM intelligence_analysis WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
+}
+
+/** Daily sweep: old mail, old OAuth states, old push receipts, finished jobs. */
+export async function retentionSweep() {
+  await scrubSuggestions(`thread_id IN (SELECT id FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval)`, [String(RETENTION_DAYS)]);
+  const threads = await pool.query(`DELETE FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval`, [String(RETENTION_DAYS)]);
+  await pool.query(`DELETE FROM email_oauth_state WHERE expires_at < now() - interval '1 day'`);
+  await pool.query(`DELETE FROM gmail_push_event WHERE received_at < now() - interval '14 days'`);
+  await pool.query(`DELETE FROM intelligence_job WHERE status IN ('SUCCEEDED','CANCELLED') AND updated_at < now() - interval '14 days'`);
+  return { threadsDeleted: threads.rowCount ?? 0 };
+}

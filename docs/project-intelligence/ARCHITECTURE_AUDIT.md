@@ -1,0 +1,30 @@
+# Architecture audit (Wave 0)
+
+Audit of the existing GamePlan website before adding Project Intelligence. The rule that came out of it: extend
+what exists; add no second auth, project, finance, notification or storage system.
+
+| Area | What exists | How Project Intelligence uses it |
+| --- | --- | --- |
+| Framework | Next.js 16.4.5 App Router with `cacheComponents: true` (`next.config.ts`), React 19.3, TypeScript, `proxy.ts` for request handling. Auth reads must sit inside `<Suspense>`. | New pages follow the admin pattern `<Suspense><AdminGate>{user => <View/>}</AdminGate></Suspense>`. Route handlers under `app/api/admin/intelligence/*`, `app/api/integrations/*`, `app/api/internal/*`. |
+| Authentication | Better Auth (`lib/auth.ts`, `lib/auth-client.ts`), email/password, sessions in Postgres (`user`, `session`, `account`, `verification`). | Unchanged. Gmail is a *separate* per-member OAuth connection stored in `email_connection`; it is never a login method and never touches Better Auth's `account` table. |
+| Users and roles | `app_user_role` (OWNER, ADMIN, PROJECT_MANAGER, MEMBER, FINANCE, `disabled_at`) from `lib/roles-schema.ts`; helpers in `lib/permissions.ts` (`requireUser`, `requireProjectEdit`, `requireFinanceAccess`, `assertSameOrigin`, `PermissionError`). | All intelligence access checks build on these (`lib/intelligence/access.ts`) and re-read the role from the database at approval time (`freshUser`). |
+| Projects, members, tasks, milestones | `project`, `project_member` (`can_edit`, `can_view_finance`), `project_task`, `project_milestone`, `project_activity` (`lib/projects-schema.ts`); write services in `lib/projects.ts` (`addTask`, `updateTask`, `deleteTask`, `updateMilestone`, `updateProject`) which write activity entries. | Approved suggestions execute **only** through these services (`lib/intelligence/executor.ts`), so existing validation and activity logging apply. |
+| Finance | `lib/finance-schema.ts`, `lib/finance.ts`, CSV import (`lib/finance-csv.ts`); access via `requireFinanceAccess` / `can_view_finance`. | Never written by intelligence. Financial signals become display-only `FLAG_FINANCIAL_EVENT` suggestions visible only to finance-capable users. |
+| Documents | Private `assets` bucket through `files-sdk` (`lib/storage.ts`), project documents in collaboration tables. | Email attachments are *not* copied into storage; only metadata is stored and the file is fetched from Gmail on an authorized download (`/api/admin/intelligence/attachments/:id`). `LINK_DOCUMENT` is display-only. |
+| Comments, activity | `project_comment`, `project_activity`, `addComment` in `lib/collaboration.ts`. | Approved note-type suggestions become comments labelled "from email, approved by X"; every applied suggestion writes an `ai_suggestion.applied` activity with before/after, approver and source thread/message ids. |
+| Notifications | `project_notification` (in-app), API `app/api/admin/notifications`, panel `NotificationsPanel`. | Reused through `lib/intelligence/notify.ts` (grouping within 12h, 30/hour cap). No email or push sending was added. |
+| Database and migrations | Neon Postgres via `pg` pool + Prisma 7 adapter (`lib/db.ts`). Schema is additive SQL in `scripts/db-setup.ts` / `scripts/db-migrate.ts`; Prisma schema is pulled (`npm run db:pull`). `DATABASE_TARGET` switches local/production (`lib/database-url.ts`); `.env.local` currently targets production. | `lib/intelligence/schema.ts` adds 16 tables with `CREATE TABLE IF NOT EXISTS`, appended to `db:migrate`. The module uses parameterised raw SQL on the shared pool (no Prisma models until someone runs `db:pull` against a safe database). No migration was run against any real database. |
+| Background jobs | None existed. | Postgres-backed queue `intelligence_job` (SKIP LOCKED claim, backoff, dead-letter) run by `npm run intelligence:worker` or the authenticated `/api/internal/intelligence/tick` endpoint. |
+| API conventions | Route handlers returning `NextResponse.json`, `{error}` bodies, `PermissionError` → status, same-origin check for writes (`app/api/admin/http.ts`, `lib/projects-http.ts`). | Same conventions in `lib/intelligence/http.ts` (`withUser`), plus `Cache-Control: no-store` on every response. |
+| AI integrations | `lib/ai.ts`: draft replies to contact-form messages through the Neon AI Gateway (`ai` SDK). | Left unchanged. Project Intelligence uses the official Anthropic SDK behind a provider interface (`lib/intelligence/ai/*`) with a deterministic mock. |
+| Hosting | Neon project config in `neon.ts` (AI gateway, private `assets` bucket, branch TTLs). No Vercel or other host config in the repo. | The worker must run somewhere long-lived or be driven by cron hitting the tick endpoint; see RUNBOOK.md. |
+| Design system | Glass admin UI: `app/admin/glass.css` (`gx-*`), `admin.css`, `workspace.css`, `admin-panels.css` (`ga-*`), motion helpers in `components/admin/motion.tsx`, lucide icons. Navigation in `components/admin/admin-frame.tsx`. | New CSS lives in its own file; edits to `admin-frame.tsx` and `workspace-panels.tsx` are small and additive because PR #3 (this branch) also changes them. |
+| Tests | `node --test` on two `.mjs` unit files (finance CSV, money input). No integration or browser tests. | Added a `tsx` + PGlite (in-process Postgres) harness: integration tests run the real SQL of `lib/projects.ts`, `lib/collaboration.ts` and `lib/intelligence/*` without any server or credentials. |
+
+## Risks found during the audit
+
+- `.env.local` points at production with real secrets. Nothing in this work reads or commits it; tests never load it.
+- The local PostgreSQL rejects the configured password, so no local database was available; PGlite replaced it for tests.
+- `/admin/settings` is admin-only, but every member must be able to connect Gmail, so a separate member page
+  (`/admin/settings/email`) was needed.
+- This branch (`admin-dashboard-smoke`) carries an open dashboard redesign; shared UI files were touched minimally to keep merges simple.

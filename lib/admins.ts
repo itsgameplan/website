@@ -55,6 +55,13 @@ export async function removeAdmin(id: string) {
   await pool.query(`UPDATE app_user_role SET disabled_at = now(), updated_at = now() WHERE user_id = $1`, [id]);
   await ctx.internalAdapter.deleteUserSessions(id);
   await ctx.internalAdapter.deleteAccounts(id);
+  // Project Intelligence: revoke their Gmail grant and wipe stored tokens (synced mail is removed per the runbook)
+  try {
+    const { disconnect } = await import("@/lib/intelligence/google-oauth");
+    await disconnect(id, false);
+  } catch (error) {
+    console.warn("[intelligence] could not disconnect Gmail for removed member", error instanceof Error ? error.name : "error");
+  }
 }
 
 export class AdminError extends Error {
