@@ -318,8 +318,8 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
 .gx-mini-stats strong { font-size: 17px; color: var(--ga-text); }
 .gx-member { display: inline-flex; gap: 7px; padding: 3px 10px 3px 3px; background: rgba(255, 255, 255, .05); border-color: var(--gx-glass-line); }
 .gx-member .gp-avatar { width: 24px; height: 24px; }
-.gx-segment { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid var(--gx-glass-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); margin: 0 0 18px; }
-.gx-segment .ga-tab { border: 0; border-radius: 10px; background: transparent; color: var(--ga-muted); transition: background .25s, color .25s, box-shadow .25s; }
+.gx-segment { display: flex; width: 100%; flex-wrap: wrap; gap: 4px; padding: 5px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid var(--gx-glass-line); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); margin: 0 0 18px; }
+.gx-segment .ga-tab { flex: 1 1 0; min-width: 150px; justify-content: center; text-align: center; padding: 12px 18px; border: 0; border-radius: 10px; background: transparent; color: var(--ga-muted); transition: background .25s, color .25s, box-shadow .25s; }
 .gx-segment .ga-tab:hover { color: var(--ga-text); background: rgba(255, 255, 255, .05); }
 .gx-segment .ga-tab.is-on { background: linear-gradient(135deg, #f0c387, #d8a45d); color: #172332; box-shadow: 0 6px 18px rgba(216, 164, 93, .3); }
 .gx-milestone { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 200px) auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ga-line); font-size: 13.5px; }
