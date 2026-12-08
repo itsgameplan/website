@@ -6,7 +6,7 @@ Your studio may have only parts of this turned on. If you do not see an option d
 
 ## 1. Connecting Gmail
 
-Go to **Settings → Email** and choose **Connect Gmail**. Google asks you to sign in and approve access.
+Open **Email settings** from your name in the top-right menu (admins can also use **Settings → Integrations**) and choose **Connect Gmail**. Google asks you to sign in and approve access.
 
 - This is separate from your GamePlan login. It only lets GamePlan read the Gmail account you pick. It does not sign you in anywhere, and it can be a different address from your GamePlan login.
 - Each member connects their own mailbox. Nobody can connect or read someone else's.
@@ -119,7 +119,7 @@ Every 6 hours GamePlan looks at shared threads where the newest message is from 
 
 ## 9. Disconnecting and deleting your data
 
-In **Settings → Email**:
+In **Email settings**:
 
 - **Disconnect**: GamePlan revokes its access at Google and deletes its stored tokens. Your already imported mail stays, so shared threads remain on their projects.
 - **Disconnect and delete synced mail**: also deletes every thread and message imported from your mailbox, its links to projects and its analyses. Pending suggestions based on it are dismissed; decided ones keep their record but lose the quoted text. Changes already applied to projects stay, because they are now project records.

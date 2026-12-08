@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Search, Settings, Sparkles } from "lucide-react";
-import { useIntelligenceOn } from "@/components/admin/intelligence/intelligence-block";
 import { authClient } from "@/lib/auth-client";
 
 const SECTIONS = [
@@ -12,6 +11,7 @@ const SECTIONS = [
   { href: "/admin/projects", label: "Projects", Icon: BriefcaseBusiness, admin: false, finance: false },
   { href: "/admin/finance", label: "Finance", Icon: ChartNoAxesCombined, admin: false, finance: true },
   { href: "/admin/notifications", label: "Notifications", Icon: Bell, admin: false, finance: false },
+  { href: "/admin/intelligence", label: "Intelligence", Icon: Sparkles, admin: false, finance: false },
   { href: "/admin", label: "Messages", Icon: Inbox, admin: true, finance: false },
   { href: "/admin/demos", label: "Demos", Icon: MonitorPlay, admin: true, finance: false },
   { href: "/admin/settings", label: "Settings", Icon: Settings, admin: true, finance: false },
@@ -23,7 +23,6 @@ const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2
 export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children }: { user: { name: string; email: string; role?: string }; unread?: number; dbTarget?: "local" | "production" | null; children: ReactNode }) {
   const path = usePathname();
   const [unread, setUnread] = useState(initialUnread);
-  const intel = useIntelligenceOn(); // Project Intelligence links appear only when the feature is on
   const first = useRef(true);
   // the server sent the count with the page; refresh it (cheap count query) on later navigations
   useEffect(() => {
@@ -58,7 +57,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
               </summary>
               <div className="gx-me-pop">
                 <span className="ga-muted ga-small">{user.email}</span>
-                {intel && <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Mail size={15} />Email settings</Link>}
+                <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Mail size={15} />Email settings</Link>
                 <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
               </div>
             </details>
@@ -76,7 +75,6 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
               </Link>
             );
           })}
-          {intel && <Link href="/admin/intelligence" prefetch className={`ga-side-link ${path.startsWith("/admin/intelligence") ? "is-on" : ""}`} aria-current={path.startsWith("/admin/intelligence") ? "page" : undefined}><Sparkles size={17} aria-hidden="true" /><span>Intelligence</span></Link>}
         </nav>
         <main className="ga-main">{children}</main>
       </div>

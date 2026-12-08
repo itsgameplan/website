@@ -16,7 +16,8 @@ import { CountUp, Ring, Sparkline, rise } from "@/components/admin/motion";
 import { Smoke } from "@/components/admin/smoke";
 import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
-import { IntelligenceBlock, useIntelligenceOn } from "@/components/admin/intelligence/intelligence-block";
+import { IntelligenceBlock } from "@/components/admin/intelligence/intelligence-block";
+import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { CommunicationsTab, ProjectIntelligenceTab } from "@/components/admin/intelligence/communications-tab";
 
 type Project = { id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
@@ -376,7 +377,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
   const { data, error, loading, reload } = useLoad<Detail>(`/api/admin/projects/${id}`, initial);
   const [tab, setTab] = useState<Tab>("overview");
   const [message, setMessage] = useState("");
-  const intelOn = useIntelligenceOn(id); // Communications / Intelligence tabs only when the feature is on
+  const intelOn = Boolean(useIntelligenceStatus()?.enabled); // Communications / Intelligence tabs once the feature is switched on
   const mutate = async (path: string, method: string, body: unknown) => { setMessage(""); try { await api(path, json(method, body)); reload(); } catch (err) { setMessage((err as Error).message); } };
   useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t && t in TAB_LABELS) queueMicrotask(() => setTab(t as Tab)); }, []);
   if (loading && !data) return null;

@@ -34,11 +34,6 @@ function useSummary(projectId?: string) {
   return summary;
 }
 
-/** True once the server confirmed Project Intelligence is on for this user (and project, if given). */
-export function useIntelligenceOn(projectId?: string) {
-  return useSummary(projectId) !== null;
-}
-
 /**
  * Compact counts for the dashboard (no projectId) or a project overview. Renders nothing until the
  * summary arrives, and nothing at all when the feature is off, so existing pages never shift when it is.

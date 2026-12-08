@@ -1,33 +1,41 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
+import { KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
 type Me = { id: string; name: string; email: string };
-type Tab = "members" | "password";
+type Tab = "members" | "password" | "integrations";
+const TABS: Tab[] = ["members", "password", "integrations"];
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
 /** Settings: your own password, and the team of admins. */
 export function SettingsPanel({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>("members");
+  // ?tab=integrations opens that tab directly (linked from the email settings page)
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    if (t && TABS.includes(t)) queueMicrotask(() => setTab(t));
+  }, []);
   return (
     <section className="ga-pad">
       <div className="ga-head">
         <div>
           <h1>Settings</h1>
-          <p className="ga-muted">Manage who can sign in to this panel, and your own password.</p>
+          <p className="ga-muted">Manage who can sign in to this panel, your own password, and connected services.</p>
         </div>
       </div>
       <div className="ga-tabs ga-subtabs" role="tablist" aria-label="Settings">
         <button type="button" role="tab" aria-selected={tab === "members"} className={`ga-tab ${tab === "members" ? "is-on" : ""}`} onClick={() => setTab("members")}><Users size={14} />Members</button>
         <button type="button" role="tab" aria-selected={tab === "password"} className={`ga-tab ${tab === "password" ? "is-on" : ""}`} onClick={() => setTab("password")}><KeyRound size={14} />Change password</button>
+        <button type="button" role="tab" aria-selected={tab === "integrations"} className={`ga-tab ${tab === "integrations" ? "is-on" : ""}`} onClick={() => setTab("integrations")}><Plug size={14} />Integrations</button>
       </div>
-      {tab === "members" ? <Members me={me} /> : <ChangePassword />}
+      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : <IntegrationsSettings />}
     </section>
   );
 }
