@@ -1,15 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { adminSession, removeAdmin, resetAdminPassword } from "@/lib/admins";
+import { adminSession, changeRole, removeAdmin, resetAdminPassword, ROLES } from "@/lib/admins";
 import { failure, noStore, unauthorized } from "../../http";
-import { assertSameOrigin } from "@/lib/permissions";
+import { assertSameOrigin, type AppRole } from "@/lib/permissions";
 
-/** PATCH {resetPassword: true}: a new random password for that admin. DELETE: remove the admin (not yourself). */
+/** PATCH {resetPassword: true}: a new random password for that member. PATCH {role}: change their role. DELETE: remove them (not yourself). */
 export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/admin/members/[id]">) {
   const session = await adminSession(req.headers);
   if (!session) return unauthorized();
   try { assertSameOrigin(req); } catch (err) { return failure(err, "api/admin/members/[id]", "Invalid request."); }
   const { id } = await ctx.params;
   const body = await req.json().catch(() => null);
+  if (typeof body?.role === "string") {
+    if (!ROLES.includes(body.role as AppRole)) return NextResponse.json({ error: "Invalid role." }, { status: 400 });
+    try {
+      return NextResponse.json(await changeRole(session.user, id, body.role as AppRole), { headers: noStore });
+    } catch (err) { return failure(err, "api/admin/members/[id]", "Could not change the role."); }
+  }
   if (!body?.resetPassword) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   if (id === session.user.id) return NextResponse.json({ error: "Use Change password for your own account." }, { status: 400 });
   try {

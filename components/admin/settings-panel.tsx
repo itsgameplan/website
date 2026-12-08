@@ -12,6 +12,12 @@ type Me = { id: string; name: string; email: string };
 type Tab = "members" | "password" | "integrations";
 const TABS: Tab[] = ["members", "password", "integrations"];
 
+const ROLE_OPTIONS: { value: AppRole; label: string }[] = [
+  { value: "MEMBER", label: "Member" }, { value: "PROJECT_MANAGER", label: "Project manager" }, { value: "FINANCE", label: "Finance" },
+  { value: "ADMIN", label: "Admin" }, { value: "OWNER", label: "Owner" },
+];
+const roleLabel = (r: AppRole) => ROLE_OPTIONS.find((o) => o.value === r)?.label ?? r;
+
 const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
 /** Settings: your own password, and the team of admins. */
@@ -83,6 +89,7 @@ function Members({ me }: { me: Me }) {
   const [role, setRole] = useState<AppRole>("MEMBER");
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(() => {
     api<{ members: AdminMember[] }>("/api/admin/members").then((b) => { setMembers(b.members); setError(""); }).catch((e) => setError(e.message));
@@ -109,6 +116,17 @@ function Members({ me }: { me: Me }) {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not reset the password."); }
   };
 
+  const changeRole = async (m: AdminMember, next: AppRole) => {
+    if (next === m.role) return;
+    if (!window.confirm(`Change ${m.name} from ${roleLabel(m.role)} to ${roleLabel(next)}? It takes effect on their next page load.`)) return;
+    setError(""); setNotice("");
+    try {
+      await api(`/api/admin/members/${m.id}`, jsonInit("PATCH", { role: next }));
+      setNotice(`${m.name} is now ${roleLabel(next)}.`);
+      load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not change the role."); }
+  };
+
   const remove = async (m: AdminMember) => {
     if (!window.confirm(`Remove ${m.name} (${m.email})? They will no longer be able to sign in.`)) return;
     try { await api(`/api/admin/members/${m.id}`, { method: "DELETE" }); load(); }
@@ -126,12 +144,13 @@ function Members({ me }: { me: Me }) {
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
           <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         </div>
-        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}><option value="MEMBER">Member</option><option value="PROJECT_MANAGER">Project manager</option><option value="FINANCE">Finance</option><option value="ADMIN">Admin</option><option value="OWNER">Owner</option></select></label>
+        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>{ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
         <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={15} />{busy ? "Adding…" : "Add member"}</button></div>
       </form>
 
       {cred && <CredentialsBox {...cred} loginUrl={loginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
+      {notice && <p className="ga-note" role="status">{notice}</p>}
 
       <div className="ga-card">
         <h2>Members {members && <span className="ga-count">{members.length}</span>}</h2>
@@ -142,10 +161,15 @@ function Members({ me }: { me: Me }) {
               <span className="ga-avatar" aria-hidden="true">{m.name.slice(0, 1).toUpperCase()}</span>
               <span className="ga-row-main">
                 <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
-                <span className="ga-muted">{m.email} · {m.role.replaceAll("_", " ")} · added {fmtDate(m.createdAt)}</span>
+                <span className="ga-muted">{m.email} · {roleLabel(m.role)} · added {fmtDate(m.createdAt)}</span>
               </span>
               {m.id !== me.id && (
                 <span className="ga-row-actions">
+                  <label className="ga-role-pick">
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}>
+                      {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
                   <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>
                   <button type="button" className="ga-btn ga-btn-danger" onClick={() => remove(m)} aria-label={`Remove ${m.name}`}><Trash2 size={14} />Remove</button>
                 </span>

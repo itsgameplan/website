@@ -64,6 +64,38 @@ export async function removeAdmin(id: string) {
   }
 }
 
+export const ROLES: AppRole[] = ["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE"];
+
+/**
+ * Changes another member's role. Only an owner may make someone an owner or change an owner's role, and the
+ * workspace always keeps at least one active owner/admin. Takes effect on their next request (roles are read
+ * from the database every time); their open sessions stay signed in.
+ */
+export async function changeRole(actor: { id: string; role: AppRole }, id: string, role: AppRole) {
+  if (!ROLES.includes(role)) throw new AdminError("Invalid role.", 400);
+  if (id === actor.id) throw new AdminError("You can't change your own role.", 400);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // lock the admin rows so two simultaneous demotions can't both pass the "last admin" check
+    const admins = await client.query<{ user_id: string; role: AppRole }>(`SELECT user_id, role FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL FOR UPDATE`);
+    const current = await client.query<{ role: AppRole }>(`SELECT role FROM app_user_role WHERE user_id = $1 AND disabled_at IS NULL FOR UPDATE`, [id]);
+    const from = current.rows[0]?.role;
+    if (!from) throw new AdminError("Member not found.", 404);
+    if ((from === "OWNER" || role === "OWNER") && actor.role !== "OWNER") throw new AdminError("Only an owner can make someone an owner or change an owner's role.", 403);
+    const isAdminRole = (r: AppRole) => r === "OWNER" || r === "ADMIN";
+    if (isAdminRole(from) && !isAdminRole(role) && admins.rows.length <= 1) throw new AdminError("You can't remove the last admin.", 400);
+    if (from !== role) await client.query(`UPDATE app_user_role SET role = $2, updated_at = now() WHERE user_id = $1`, [id, role]);
+    await client.query("COMMIT");
+    return { id, role, previous: from };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export class AdminError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
