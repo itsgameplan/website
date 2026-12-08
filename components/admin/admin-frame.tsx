@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, BriefcaseBusiness, ChartNoAxesCombined, Database, Inbox, LayoutDashboard, LogOut, MonitorPlay, Settings } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, MonitorPlay, Search, Settings } from "lucide-react";
+import { Smoke } from "@/components/admin/smoke";
 import { authClient } from "@/lib/auth-client";
 
 const SECTIONS = [
@@ -33,21 +34,38 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
   return (
     <div className="ga-shell">
+      {/* ambient light ribbons behind every page */}
+      <div className="gx-ambient" aria-hidden="true">
+        <Smoke className="gx-smoke-top" d="M-40 360 C 160 350, 300 280, 440 180 S 690 40, 880 -20" />
+        <Smoke className="gx-smoke-corner" d="M-40 60 C 120 120, 220 200, 330 260 S 560 350, 880 380" />
+      </div>
       <header className="ga-top">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/gameplan-logo-white.png" alt="Gameplan" width={120} height={30} />
-        <span className="ga-top-title">Workspace</span>
-        {dbTarget && (
-          <span className={`gx-db gx-db-${dbTarget}`} title={`DATABASE_TARGET=${dbTarget}`}>
-            <Database size={12} aria-hidden="true" />{dbTarget === "local" ? "Local DB" : "Production DB"}
-          </span>
-        )}
-        <div className="ga-top-user">
-          <span className="gx-me">
-            <span className="gx-me-avatar" aria-hidden="true">{initials(user.name || user.email)}</span>
-            <span className="gx-me-text"><strong>{user.name}</strong><small>{user.role?.replaceAll("_", " ").toLowerCase()}</small></span>
-          </span>
-          <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
+        <Link href="/admin/dashboard" className="gx-brand" aria-label="Gameplan workspace home">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/gameplan-logo-white.png" alt="Gameplan" width={120} height={30} />
+        </Link>
+        <div className="gx-top-bar">
+          <span className="gx-top-chip"><LayoutGrid size={15} aria-hidden="true" />Workspace</span>
+          {dbTarget && (
+            <span className={`gx-db gx-db-${dbTarget}`} title={`DATABASE_TARGET=${dbTarget} (switch with npm run db:local / db:production)`}>
+              <i aria-hidden="true" />{dbTarget === "local" ? "Local" : "Production"}
+            </span>
+          )}
+          <div className="ga-top-user">
+            <Link href="/admin/projects" className="gx-icon-round" aria-label="Search projects"><Search size={18} /></Link>
+            <Link href="/admin/notifications" className="gx-icon-round" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} />{unread > 0 && <i className="gx-bell-dot" />}</Link>
+            <details className="gx-me-menu">
+              <summary className="gx-me">
+                <span className="gx-me-avatar" aria-hidden="true">{initials(user.name || user.email)}</span>
+                <span className="gx-me-text"><strong>{user.name}</strong><small>{user.role?.replaceAll("_", " ").toLowerCase()}</small></span>
+                <ChevronDown size={16} className="gx-me-chev" aria-hidden="true" />
+              </summary>
+              <div className="gx-me-pop">
+                <span className="ga-muted ga-small">{user.email}</span>
+                <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
+              </div>
+            </details>
+          </div>
         </div>
       </header>
       <div className="ga-frame">
