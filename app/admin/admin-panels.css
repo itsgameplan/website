@@ -55,6 +55,8 @@
 .ga-row-main > * { overflow: hidden; text-overflow: ellipsis; }
 .ga-row-main .ga-muted { font-size: 13px; }
 .ga-row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ga-role-pick select { font: inherit; font-size: 13px; color: var(--ga-text); background: var(--ga-bg); border: 1px solid var(--ga-line); border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+.ga-role-pick select:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 1px; }
 
 /* one-time credentials */
 .ga-cred { border: 1px solid rgba(216, 164, 93, .5); background: rgba(216, 164, 93, .07); border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; display: grid; gap: 12px; justify-items: start; }

@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, MonitorPlay, Search, Settings } from "lucide-react";
-import { Smoke } from "@/components/admin/smoke";
+import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Search, Settings, Sparkles } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 
 const SECTIONS = [
@@ -12,6 +11,7 @@ const SECTIONS = [
   { href: "/admin/projects", label: "Projects", Icon: BriefcaseBusiness, admin: false, finance: false },
   { href: "/admin/finance", label: "Finance", Icon: ChartNoAxesCombined, admin: false, finance: true },
   { href: "/admin/notifications", label: "Notifications", Icon: Bell, admin: false, finance: false },
+  { href: "/admin/intelligence", label: "Intelligence", Icon: Sparkles, admin: false, finance: false },
   { href: "/admin", label: "Messages", Icon: Inbox, admin: true, finance: false },
   { href: "/admin/demos", label: "Demos", Icon: MonitorPlay, admin: true, finance: false },
   { href: "/admin/settings", label: "Settings", Icon: Settings, admin: true, finance: false },
@@ -34,11 +34,6 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
   return (
     <div className="ga-shell">
-      {/* ambient light ribbons behind every page */}
-      <div className="gx-ambient" aria-hidden="true">
-        <Smoke className="gx-smoke-top" d="M-40 360 C 160 350, 300 280, 440 180 S 690 40, 880 -20" />
-        <Smoke className="gx-smoke-corner" d="M-40 60 C 120 120, 220 200, 330 260 S 560 350, 880 380" />
-      </div>
       <header className="ga-top">
         <Link href="/admin/dashboard" className="gx-brand" aria-label="Gameplan workspace home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -62,6 +57,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
               </summary>
               <div className="gx-me-pop">
                 <span className="ga-muted ga-small">{user.email}</span>
+                <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Mail size={15} />Email settings</Link>
                 <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
               </div>
             </details>

@@ -1,33 +1,47 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
+import { KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
-type Me = { id: string; name: string; email: string };
-type Tab = "members" | "password";
+type Me = { id: string; name: string; email: string; role?: AppRole };
+type Tab = "members" | "password" | "integrations";
+const TABS: Tab[] = ["members", "password", "integrations"];
+
+const ROLE_OPTIONS: { value: AppRole; label: string }[] = [
+  { value: "MEMBER", label: "Member" }, { value: "PROJECT_MANAGER", label: "Project manager" }, { value: "FINANCE", label: "Finance" },
+  { value: "ADMIN", label: "Admin" }, { value: "OWNER", label: "Owner" },
+];
+const roleLabel = (r: AppRole) => ROLE_OPTIONS.find((o) => o.value === r)?.label ?? r;
 
 const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 
 /** Settings: your own password, and the team of admins. */
 export function SettingsPanel({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>("members");
+  // ?tab=integrations opens that tab directly (linked from the email settings page)
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    if (t && TABS.includes(t)) queueMicrotask(() => setTab(t));
+  }, []);
   return (
     <section className="ga-pad">
       <div className="ga-head">
         <div>
           <h1>Settings</h1>
-          <p className="ga-muted">Manage who can sign in to this panel, and your own password.</p>
+          <p className="ga-muted">Manage who can sign in to this panel, your own password, and connected services.</p>
         </div>
       </div>
       <div className="ga-tabs ga-subtabs" role="tablist" aria-label="Settings">
         <button type="button" role="tab" aria-selected={tab === "members"} className={`ga-tab ${tab === "members" ? "is-on" : ""}`} onClick={() => setTab("members")}><Users size={14} />Members</button>
         <button type="button" role="tab" aria-selected={tab === "password"} className={`ga-tab ${tab === "password" ? "is-on" : ""}`} onClick={() => setTab("password")}><KeyRound size={14} />Change password</button>
+        <button type="button" role="tab" aria-selected={tab === "integrations"} className={`ga-tab ${tab === "integrations" ? "is-on" : ""}`} onClick={() => setTab("integrations")}><Plug size={14} />Integrations</button>
       </div>
-      {tab === "members" ? <Members me={me} /> : <ChangePassword />}
+      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : <IntegrationsSettings />}
     </section>
   );
 }
@@ -75,6 +89,10 @@ function Members({ me }: { me: Me }) {
   const [role, setRole] = useState<AppRole>("MEMBER");
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
+  const [notice, setNotice] = useState("");
+  // only owners may hand out (or take away) Owner; the server enforces the same rule
+  const iAmOwner = me.role === "OWNER";
+  const assignable = iAmOwner ? ROLE_OPTIONS : ROLE_OPTIONS.filter((o) => o.value !== "OWNER");
 
   const load = useCallback(() => {
     api<{ members: AdminMember[] }>("/api/admin/members").then((b) => { setMembers(b.members); setError(""); }).catch((e) => setError(e.message));
@@ -101,6 +119,17 @@ function Members({ me }: { me: Me }) {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not reset the password."); }
   };
 
+  const changeRole = async (m: AdminMember, next: AppRole) => {
+    if (next === m.role) return;
+    if (!window.confirm(`Change ${m.name} from ${roleLabel(m.role)} to ${roleLabel(next)}? It takes effect on their next page load.`)) return;
+    setError(""); setNotice("");
+    try {
+      await api(`/api/admin/members/${m.id}`, jsonInit("PATCH", { role: next }));
+      setNotice(`${m.name} is now ${roleLabel(next)}.`);
+      load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not change the role."); }
+  };
+
   const remove = async (m: AdminMember) => {
     if (!window.confirm(`Remove ${m.name} (${m.email})? They will no longer be able to sign in.`)) return;
     try { await api(`/api/admin/members/${m.id}`, { method: "DELETE" }); load(); }
@@ -118,12 +147,13 @@ function Members({ me }: { me: Me }) {
           <label><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></label>
           <label><span>Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         </div>
-        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}><option value="MEMBER">Member</option><option value="PROJECT_MANAGER">Project manager</option><option value="FINANCE">Finance</option><option value="ADMIN">Admin</option><option value="OWNER">Owner</option></select></label>
+        <label><span>Role</span><select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>{assignable.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
         <div><button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><UserPlus size={15} />{busy ? "Adding…" : "Add member"}</button></div>
       </form>
 
       {cred && <CredentialsBox {...cred} loginUrl={loginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
+      {notice && <p className="ga-note" role="status">{notice}</p>}
 
       <div className="ga-card">
         <h2>Members {members && <span className="ga-count">{members.length}</span>}</h2>
@@ -134,10 +164,16 @@ function Members({ me }: { me: Me }) {
               <span className="ga-avatar" aria-hidden="true">{m.name.slice(0, 1).toUpperCase()}</span>
               <span className="ga-row-main">
                 <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
-                <span className="ga-muted">{m.email} · {m.role.replaceAll("_", " ")} · added {fmtDate(m.createdAt)}</span>
+                <span className="ga-muted">{m.email} · {roleLabel(m.role)} · added {fmtDate(m.createdAt)}</span>
               </span>
               {m.id !== me.id && (
                 <span className="ga-row-actions">
+                  <label className="ga-role-pick">
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}
+                      disabled={m.role === "OWNER" && !iAmOwner} title={m.role === "OWNER" && !iAmOwner ? "Only an owner can change an owner's role" : undefined}>
+                      {(m.role === "OWNER" ? ROLE_OPTIONS : assignable).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
                   <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>
                   <button type="button" className="ga-btn ga-btn-danger" onClick={() => remove(m)} aria-label={`Remove ${m.name}`}><Trash2 size={14} />Remove</button>
                 </span>

@@ -16,12 +16,15 @@ import { CountUp, Ring, Sparkline, rise } from "@/components/admin/motion";
 import { Smoke } from "@/components/admin/smoke";
 import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
+import { IntelligenceBlock } from "@/components/admin/intelligence/intelligence-block";
+import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
+import { CommunicationsTab, ProjectIntelligenceTab } from "@/components/admin/intelligence/communications-tab";
 
 type Project = { id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
 type Detail = { project: Project; members: { id: string; name: string; email: string; can_view_finance: boolean; can_edit: boolean }[]; tasks: BoardTask[]; milestones: { id: number; title: string; task_count: number; done_count: number }[]; activity: { id: number; action: string; actor_name: string | null; created_at: string }[] };
 type Comment = { id: string; body: string; author_name: string; author_id: string; created_at: string; deleted_at: string | null; mentions: string[]; attachments: { id: string; name: string }[] };
 type Document = { id: string; original_name: string; byte_size: string; description: string | null; created_at: string; assignments: { userId: string; name: string; acknowledgedAt: string | null }[] };
-type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity";
+type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity" | "communications" | "intelligence";
 type TaskItem = { id: number; project_id: number; title: string; due_at: string | null; project_title: string };
 type Dashboard = {
   projects: Project[]; total: number;
@@ -292,6 +295,7 @@ export function DashboardPanel({ user, initial, finance }: { user: AppUser; init
       </div>
 
       <aside className="gx-dash-side">
+        <IntelligenceBlock />
         <section className="gx-card gx-insights gx-rise" style={rise(2)}>
           <Smoke className="gx-smoke-insight" hue="violet" d="M300 380 C 420 300, 520 160, 640 90 S 800 20, 880 10" />
           <CardHead icon={<Sparkles size={18} />} title="Insights"><span className="gx-beta gx-push">Auto</span></CardHead>
@@ -367,12 +371,13 @@ export function NewProjectPanel({ user }: { user: AppUser }) {
 
 /* ───────────────────────── one project ───────────────────────── */
 
-const TAB_LABELS: Record<Tab, string> = { overview: "Overview", tasks: "Tasks & Milestones", discussion: "Discussion", documents: "Documents", financials: "Financials", activity: "Activity" };
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", tasks: "Tasks & Milestones", discussion: "Discussion", documents: "Documents", financials: "Financials", activity: "Activity", communications: "Communications", intelligence: "Intelligence" };
 
 export function ProjectDetailPanel({ id, user, initial }: { id: string; user: AppUser; initial?: Detail }) {
   const { data, error, loading, reload } = useLoad<Detail>(`/api/admin/projects/${id}`, initial);
   const [tab, setTab] = useState<Tab>("overview");
   const [message, setMessage] = useState("");
+  const intelOn = Boolean(useIntelligenceStatus()?.enabled); // Communications / Intelligence tabs once the feature is switched on
   const mutate = async (path: string, method: string, body: unknown) => { setMessage(""); try { await api(path, json(method, body)); reload(); } catch (err) { setMessage((err as Error).message); } };
   useEffect(() => { const t = new URLSearchParams(window.location.search).get("tab"); if (t && t in TAB_LABELS) queueMicrotask(() => setTab(t as Tab)); }, []);
   if (loading && !data) return null;
@@ -382,7 +387,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
   const canEditProject = user.role === "OWNER" || user.role === "ADMIN" || (user.role === "PROJECT_MANAGER" && Boolean(data.members.find((m) => m.id === user.id)?.can_edit));
   const done = data.tasks.filter((t) => t.status === "DONE").length;
   const open = data.tasks.length - done;
-  const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter((t) => t !== "financials" || projectFinanceAccess);
+  const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter((t) => (t !== "financials" || projectFinanceAccess) && ((t !== "communications" && t !== "intelligence") || intelOn));
   return (
     <section className="ga-pad gx-page">
       <header className="gx-project-hero gx-glass gx-rise">
@@ -404,11 +409,14 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
       </nav>
       <ErrorLine message={message} />
       <div className="gx-tab-panel" key={tab}>
+        {tab === "overview" && <IntelligenceBlock projectId={id} />}
         {tab === "overview" && <div className="gp-section gx-glass"><p>{p.description || "No description yet."}</p><p className="ga-muted">Due {formatDate(p.due_date)} · {p.task_count} tasks</p>{canEditProject && <form className="gp-inline" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); mutate(`/api/admin/projects/${id}`, "PATCH", { status: f.get("status") }); }}><select name="status" defaultValue={p.status}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select><button className="ga-btn ga-btn-ghost">Update status</button></form>}{canEditProject && <><ProjectEditForm project={p} onSave={(v) => mutate(`/api/admin/projects/${id}`, "PATCH", v)} /><TeamForm id={id} user={user} onDone={reload} /><button type="button" className="ga-btn ga-btn-danger" onClick={async () => { if (confirm("Archive this project?")) { try { await api(`/api/admin/projects/${id}`, { method: "DELETE" }); window.location.assign("/admin/projects"); } catch (err) { setMessage((err as Error).message); } } }}>Archive project</button></>}</div>}
         {tab === "tasks" && <><TaskBoard projectId={id} tasks={data.tasks} members={data.members} milestones={data.milestones} userId={user.id} canEdit={canEditProject} onChange={reload} />{canEditProject && <details className="gp-milestone-admin gx-glass"><summary>Manage milestones</summary>{data.milestones.map((m) => <div className="gx-milestone" key={m.id}><span>{m.title}</span><Bar value={m.task_count ? (100 * m.done_count) / m.task_count : 0} /><small className="ga-muted">{m.done_count}/{m.task_count} tasks</small></div>)}<QuickForm label="Add milestone" fields={["title"]} onSubmit={(v) => mutate("/api/admin/projects/" + id + "/milestones", "POST", v)} /></details>}</>}
         {tab === "discussion" && <Discussion id={id} members={data.members} user={user} />}
         {tab === "documents" && <Documents id={id} members={data.members} user={user} />}
         {tab === "financials" && projectFinanceAccess && <ProjectFinancePanel id={id} readOnly={user.role === "PROJECT_MANAGER"} />}
+        {tab === "communications" && <CommunicationsTab projectId={id} />}
+        {tab === "intelligence" && <ProjectIntelligenceTab projectId={id} />}
         {tab === "activity" && <div className="gp-section gx-glass"><ol className="gx-timeline">{data.activity.map((a) => <li key={a.id}><div><strong>{humanize(a.action)}</strong><small>{a.actor_name || "Former member"} · {formatDate(a.created_at)}</small></div></li>)}</ol>{!data.activity.length && <p className="gx-empty-line">No activity yet.</p>}</div>}
       </div>
     </section>
