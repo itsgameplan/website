@@ -4,8 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, ExternalLink, ImagePlus, MonitorPlay, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+import { CountUp, rise } from "@/components/admin/motion";
+import { formatStamp } from "@/lib/format";
 
-const fmt = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const fmt = (iso: string) => formatStamp(iso);
 /** ISO → value for <input type="datetime-local"> in the admin's own time zone */
 const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : "");
@@ -20,10 +22,10 @@ function guestStatus(g: DemoGuest, now = Date.now()) {
 type Cred = { title: string; email: string; password: string };
 
 /** Demos: links (with a cover image) shown as cards, each with its own guests and their access windows. */
-export function DemosPanel() {
-  const [demos, setDemos] = useState<Demo[] | null>(null);
+export function DemosPanel({ initial }: { initial?: Demo[] }) {
+  const [demos, setDemos] = useState<Demo[] | null>(initial ?? null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initial);
   const [adding, setAdding] = useState(false);
   const [cred, setCred] = useState<Cred | null>(null);
 
@@ -33,7 +35,13 @@ export function DemosPanel() {
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
-  useEffect(load, [load]);
+  // the server rendered the list; only fetch on mount when it did not
+  const skipFirst = useRef(Boolean(initial));
+  useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
+  const [now] = useState(() => Date.now());
+  const guests = demos?.flatMap((d) => d.guests) ?? [];
+  const activeGuests = guests.filter((g) => guestStatus(g, now).key === "active").length;
+  const scheduledGuests = guests.filter((g) => guestStatus(g, now).key === "scheduled").length;
 
   const removeDemo = async (d: Demo) => {
     const guests = d.guests.length ? ` and its ${d.guests.length} guest${d.guests.length === 1 ? "" : "s"}` : "";
@@ -45,9 +53,10 @@ export function DemosPanel() {
   const guestLoginUrl = typeof window === "undefined" ? "/en/demo" : `${window.location.origin}/en/demo`;
 
   return (
-    <section className="ga-pad">
-      <div className="ga-head">
+    <section className="ga-pad gx-page">
+      <div className="ga-head gx-rise">
         <div>
+          <p className="ga-label">Guest access</p>
           <h1>Demos</h1>
           <p className="ga-muted">Links to demos for guests. Each guest gets their own login and a time window; they sign in from Access Demo on the website.</p>
         </div>
@@ -56,6 +65,14 @@ export function DemosPanel() {
           {!adding && <button type="button" className="ga-btn ga-btn-primary" onClick={() => setAdding(true)}><Plus size={15} />New demo</button>}
         </div>
       </div>
+
+      {demos && demos.length > 0 && (
+        <div className="gx-kpis gx-kpis-3">
+          <div className="gx-kpi gx-glass gx-rise" style={rise(1)}><span className="gx-kpi-label">Demos</span><strong className="gx-kpi-value"><CountUp value={demos.length} /></strong><small>links shared with guests</small></div>
+          <div className="gx-kpi gx-glass gx-rise gx-tone-green" style={rise(2)}><span className="gx-kpi-label">Active guests</span><strong className="gx-kpi-value"><CountUp value={activeGuests} /></strong><small>can sign in right now</small></div>
+          <div className="gx-kpi gx-glass gx-rise gx-tone-blue" style={rise(3)}><span className="gx-kpi-label">Scheduled</span><strong className="gx-kpi-value"><CountUp value={scheduledGuests} /></strong><small>access starts later</small></div>
+        </div>
+      )}
 
       {adding && <NewDemoForm onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
@@ -70,7 +87,7 @@ export function DemosPanel() {
       )}
 
       <div className="ga-demo-grid" aria-busy={loading}>
-        {demos?.map((d) => <DemoCard key={d.id} demo={d} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {demos?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
@@ -125,13 +142,13 @@ function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () 
   );
 }
 
-function DemoCard({ demo, onRemove, onChanged, onCredentials, onError }: {
-  demo: Demo; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+function DemoCard({ demo, index = 0, onRemove, onChanged, onCredentials, onError }: {
+  demo: Demo; index?: number; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
   const [addingGuest, setAddingGuest] = useState(false);
   const active = demo.guests.filter((g) => guestStatus(g).key === "active").length;
   return (
-    <article className="ga-demo">
+    <article className="ga-demo gx-glass gx-rise gx-shine" style={rise(index)}>
       <div className="ga-demo-cover">
         {demo.imageUrl
           // eslint-disable-next-line @next/next/no-img-element

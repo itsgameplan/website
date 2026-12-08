@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { pool } from "@/lib/db";
+import { prisma } from "@/lib/db";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { hashPassword, randomPassword, verifyPassword } from "@/lib/passwords";
 import { assets, storageConfigured } from "@/lib/storage";
 
@@ -38,22 +39,24 @@ export function cleanUrl(raw: unknown) {
   } catch { return null; }
 }
 
-type DemoRow = { id: string; title: string; url: string; description: string | null; image_key: string | null; created_at: Date };
-type GuestRow = { id: string; demo_id: string; name: string; email: string; password_hash: string; starts_at: Date; ends_at: Date; created_at: Date };
+type GuestRow = { id: bigint; demo_id: bigint; name: string; email: string; starts_at: Date; ends_at: Date; created_at: Date };
 const toGuest = (g: GuestRow): DemoGuest => ({
   id: Number(g.id), demoId: Number(g.demo_id), name: g.name, email: g.email,
   startsAt: g.starts_at.toISOString(), endsAt: g.ends_at.toISOString(), createdAt: g.created_at.toISOString(),
 });
 
+/** Prisma's "record not found" / unique / foreign-key codes, turned into the panel's messages. */
+const prismaCode = (err: unknown) => (err instanceof Prisma.PrismaClientKnownRequestError ? err.code : undefined);
+
 export async function listDemos(): Promise<Demo[]> {
-  const [demos, guests] = await Promise.all([
-    pool.query<DemoRow>(`SELECT * FROM demo ORDER BY created_at DESC, id DESC`),
-    pool.query<GuestRow>(`SELECT * FROM demo_guest ORDER BY starts_at ASC, id ASC`),
-  ]);
-  return Promise.all(demos.rows.map(async (d) => ({
+  const demos = await prisma.demo.findMany({
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } } },
+  });
+  return Promise.all(demos.map(async (d) => ({
     id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(),
     imageUrl: await imageUrl(d.image_key),
-    guests: guests.rows.filter((g) => g.demo_id === d.id).map(toGuest),
+    guests: d.demo_guest.map(toGuest),
   })));
 }
 
@@ -67,17 +70,19 @@ export async function createDemo(input: { title: string; url: string; descriptio
     imageKey = `demos/${randomUUID()}.${ext}`;
     await assets().upload(imageKey, new Uint8Array(await input.image.arrayBuffer()), { contentType: input.image.type, cacheControl: "private, max-age=3600" });
   }
-  const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO demo (title, url, description, image_key) VALUES ($1, $2, $3, $4) RETURNING id`,
-    [input.title, input.url, input.description, imageKey],
-  );
-  return Number(rows[0].id);
+  const demo = await prisma.demo.create({
+    data: { title: input.title, url: input.url, description: input.description, image_key: imageKey },
+    select: { id: true },
+  });
+  return Number(demo.id);
 }
 
 export async function deleteDemo(id: number) {
-  const { rows } = await pool.query<{ image_key: string | null }>(`DELETE FROM demo WHERE id = $1 RETURNING image_key`, [id]);
-  if (!rows[0]) throw new DemoError("Demo not found.", 404);
-  if (rows[0].image_key && storageConfigured()) await assets().delete(rows[0].image_key).catch((err) => console.warn("[demos] image delete failed:", err));
+  const removed = await prisma.demo.delete({ where: { id: BigInt(id) }, select: { image_key: true } }).catch((err) => {
+    if (prismaCode(err) === "P2025") throw new DemoError("Demo not found.", 404);
+    throw err;
+  });
+  if (removed.image_key && storageConfigured()) await assets().delete(removed.image_key).catch((err) => console.warn("[demos] image delete failed:", err));
 }
 
 function checkWindow(startsAt: unknown, endsAt: unknown) {
@@ -93,44 +98,43 @@ export async function addGuest(demoId: number, input: { name: string; email: str
   const { start, end } = checkWindow(input.startsAt, input.endsAt);
   const password = randomPassword();
   try {
-    const { rows } = await pool.query<GuestRow>(
-      `INSERT INTO demo_guest (demo_id, name, email, password_hash, starts_at, ends_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [demoId, input.name, input.email, await hashPassword(password), start, end],
-    );
-    return { guest: toGuest(rows[0]), password };
+    const guest = await prisma.demo_guest.create({
+      data: { demo_id: BigInt(demoId), name: input.name, email: input.email, password_hash: await hashPassword(password), starts_at: start, ends_at: end },
+      omit: { password_hash: true },
+    });
+    return { guest: toGuest(guest), password };
   } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "23505") throw new DemoError("That email is already a guest on this demo.", 409);
-    if (code === "23503") throw new DemoError("Demo not found.", 404);
+    const code = prismaCode(err);
+    if (code === "P2002") throw new DemoError("That email is already a guest on this demo.", 409);
+    if (code === "P2003") throw new DemoError("Demo not found.", 404);
     throw err;
   }
 }
 
 /** Changes a guest's access window and/or gives them a new random password. */
 export async function updateGuest(id: number, input: { startsAt?: unknown; endsAt?: unknown; resetPassword?: boolean }) {
-  const sets: string[] = [];
-  const params: unknown[] = [];
+  const data: Prisma.demo_guestUpdateInput = {};
   if (input.startsAt !== undefined || input.endsAt !== undefined) {
     const { start, end } = checkWindow(input.startsAt, input.endsAt);
-    params.push(start, end);
-    sets.push(`starts_at = $1`, `ends_at = $2`);
+    data.starts_at = start;
+    data.ends_at = end;
   }
   let password: string | undefined;
   if (input.resetPassword) {
     password = randomPassword();
-    params.push(await hashPassword(password));
-    sets.push(`password_hash = $${params.length}`);
+    data.password_hash = await hashPassword(password);
   }
-  if (!sets.length) throw new DemoError("Nothing to change.", 400);
-  params.push(id);
-  const { rows } = await pool.query<GuestRow>(`UPDATE demo_guest SET ${sets.join(", ")} WHERE id = $${params.length} RETURNING *`, params);
-  if (!rows[0]) throw new DemoError("Guest not found.", 404);
-  return { guest: toGuest(rows[0]), password };
+  if (!Object.keys(data).length) throw new DemoError("Nothing to change.", 400);
+  const guest = await prisma.demo_guest.update({ where: { id: BigInt(id) }, data, omit: { password_hash: true } }).catch((err) => {
+    if (prismaCode(err) === "P2025") throw new DemoError("Guest not found.", 404);
+    throw err;
+  });
+  return { guest: toGuest(guest), password };
 }
 
 export async function removeGuest(id: number) {
-  const { rowCount } = await pool.query(`DELETE FROM demo_guest WHERE id = $1`, [id]);
-  if (!rowCount) throw new DemoError("Guest not found.", 404);
+  const { count } = await prisma.demo_guest.deleteMany({ where: { id: BigInt(id) } });
+  if (!count) throw new DemoError("Guest not found.", 404);
 }
 
 export type AccessResult =
@@ -141,10 +145,10 @@ export type AccessResult =
 
 /** Checks a guest's email + password; returns the demos whose access window is open right now. */
 export async function guestAccess(email: string, password: string): Promise<AccessResult> {
-  const { rows } = await pool.query<GuestRow & { title: string; url: string; description: string | null; image_key: string | null }>(
-    `SELECT g.*, d.title, d.url, d.description, d.image_key FROM demo_guest g JOIN demo d ON d.id = g.demo_id WHERE lower(g.email) = lower($1)`,
-    [email],
-  );
+  const rows = await prisma.demo_guest.findMany({
+    where: { email: { equals: email, mode: "insensitive" } },
+    include: { demo: { select: { title: true, url: true, description: true, image_key: true } } },
+  });
   const matches = [];
   for (const r of rows) if (await verifyPassword(password, r.password_hash)) matches.push(r);
   if (!matches.length) {
@@ -161,7 +165,7 @@ export async function guestAccess(email: string, password: string): Promise<Acce
   return {
     ok: true,
     demos: await Promise.all(open.map(async (r) => ({
-      title: r.title, url: r.url, description: r.description, imageUrl: await imageUrl(r.image_key), endsAt: r.ends_at.toISOString(),
+      title: r.demo.title, url: r.demo.url, description: r.demo.description, imageUrl: await imageUrl(r.demo.image_key), endsAt: r.ends_at.toISOString(),
     }))),
   };
 }

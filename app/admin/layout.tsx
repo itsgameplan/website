@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./admin.css";
 import "./admin-panels.css";
 import "./workspace.css";
+import "./glass.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });

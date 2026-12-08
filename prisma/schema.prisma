@@ -1,0 +1,421 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../lib/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+  moduleFormat    = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime  @db.Timestamptz(6)
+  user                  user      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model app_user_role {
+  user_id     String    @id
+  role        String
+  disabled_at DateTime? @db.Timestamptz(6)
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  user        user      @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([role], map: "app_user_role_active_role_idx", where: raw("(disabled_at IS NULL)"))
+}
+
+model comment_attachment {
+  comment_id       BigInt
+  document_id      BigInt
+  project_comment  project_comment  @relation(fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_document project_document @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([comment_id, document_id])
+}
+
+model demo {
+  id          BigInt       @id @default(autoincrement())
+  title       String
+  url         String
+  description String?
+  image_key   String?
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  demo_guest  demo_guest[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model demo_guest {
+  id            BigInt   @id @default(autoincrement())
+  demo_id       BigInt
+  name          String
+  email         String
+  password_hash String
+  starts_at     DateTime @db.Timestamptz(6)
+  ends_at       DateTime @db.Timestamptz(6)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  demo          demo     @relation(fields: [demo_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([demo_id, email])
+}
+
+model document_assignment {
+  document_id                                BigInt
+  user_id                                    String
+  assigned_by                                String?
+  assigned_at                                DateTime         @default(now()) @db.Timestamptz(6)
+  due_at                                     DateTime?        @db.Timestamptz(6)
+  acknowledged_at                            DateTime?        @db.Timestamptz(6)
+  user_document_assignment_assigned_byTouser user?            @relation("document_assignment_assigned_byTouser", fields: [assigned_by], references: [id], onUpdate: NoAction)
+  project_document                           project_document @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user_document_assignment_user_idTouser     user             @relation("document_assignment_user_idTouser", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([document_id, user_id])
+  @@index([user_id, due_at], map: "document_assignment_user_due", where: raw("(acknowledged_at IS NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model form_message {
+  id         BigInt   @id @default(autoincrement())
+  kind       String
+  name       String
+  email      String
+  company    String?
+  phone      String?
+  answers    Json     @default("{}")
+  notes      String?
+  message    String
+  locale     String   @default("en")
+  page       String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([created_at(sort: Desc)], map: "form_message_created_idx")
+  @@index([kind, created_at(sort: Desc)], map: "form_message_kind_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model project {
+  id                        BigInt                     @id @default(autoincrement())
+  slug                      String                     @unique
+  title                     String
+  /// added by db:migrate (lib/projects-schema.ts); run it on a database that predates project icons
+  icon                      String                     @default("folder")
+  client_name               String
+  description               String                     @default("")
+  status                    String                     @default("PLANNED")
+  priority                  String                     @default("NORMAL")
+  start_date                DateTime?                  @db.Date
+  due_date                  DateTime?                  @db.Date
+  completed_at              DateTime?                  @db.Timestamptz(6)
+  staging_url               String?
+  production_url            String?
+  created_by                String?
+  created_at                DateTime                   @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime                   @default(now()) @db.Timestamptz(6)
+  archived                  Boolean                    @default(false)
+  user                      user?                      @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  project_activity          project_activity[]
+  project_charge            project_charge[]
+  project_comment           project_comment[]
+  project_contract          project_contract?
+  project_document          project_document[]
+  project_fee               project_fee[]
+  project_financial_summary project_financial_summary?
+  project_member            project_member[]
+  project_milestone         project_milestone[]
+  project_notification      project_notification[]
+  project_task              project_task[]
+
+  @@index([status, due_date], map: "project_status_due_idx", where: raw("(archived = false)"))
+}
+
+model project_activity {
+  id         BigInt   @id @default(autoincrement())
+  project_id BigInt
+  actor_id   String?
+  action     String
+  metadata   Json     @default("{}")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  user       user?    @relation(fields: [actor_id], references: [id], onUpdate: NoAction)
+  project    project  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([project_id, created_at(sort: Desc)], map: "project_activity_project_date_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_charge {
+  id              BigInt            @id @default(autoincrement())
+  project_id      BigInt
+  fee_id          BigInt?           @unique(map: "project_charge_one_time_idx", where: raw("((fee_id IS NOT NULL) AND (billing_period IS NULL))"))
+  label           String
+  amount_minor    BigInt
+  currency        String            @db.Char(3)
+  billing_period  DateTime?         @db.Date
+  due_at          DateTime          @db.Date
+  status          String            @default("DUE")
+  created_by      String?
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  user            user?             @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  project_fee     project_fee?      @relation(fields: [fee_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  project         project           @relation(fields: [project_id], references: [id], onUpdate: NoAction)
+  project_payment project_payment[]
+
+  @@unique([fee_id, billing_period])
+  @@index([project_id, due_at, status], map: "project_charge_due_idx")
+}
+
+model project_comment {
+  id                      BigInt                    @id @default(autoincrement())
+  project_id              BigInt
+  author_id               String?
+  parent_id               BigInt?
+  body                    String
+  edited_at               DateTime?                 @db.Timestamptz(6)
+  deleted_at              DateTime?                 @db.Timestamptz(6)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  comment_attachment      comment_attachment[]
+  user                    user?                     @relation(fields: [author_id], references: [id], onUpdate: NoAction)
+  project_comment         project_comment?          @relation("project_commentToproject_comment", fields: [parent_id], references: [id], onUpdate: NoAction)
+  other_project_comment   project_comment[]         @relation("project_commentToproject_comment")
+  project                 project                   @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_comment_mention project_comment_mention[]
+
+  @@index([project_id, created_at(sort: Desc)], map: "project_comment_project_date")
+}
+
+model project_comment_mention {
+  comment_id      BigInt
+  user_id         String
+  project_comment project_comment @relation(fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user            user            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([comment_id, user_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_contract {
+  project_id  BigInt    @id
+  value_minor BigInt    @default(0)
+  currency    String    @default("EGP") @db.Char(3)
+  signed_at   DateTime? @db.Date
+  notes       String?
+  updated_by  String?
+  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
+  project     project   @relation(fields: [project_id], references: [id], onUpdate: NoAction)
+  user        user?     @relation(fields: [updated_by], references: [id], onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_document {
+  id                  BigInt                @id @default(autoincrement())
+  project_id          BigInt
+  uploaded_by         String?
+  original_name       String
+  content_type        String
+  byte_size           BigInt
+  object_key          String                @unique
+  description         String?
+  deleted_at          DateTime?             @db.Timestamptz(6)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  comment_attachment  comment_attachment[]
+  document_assignment document_assignment[]
+  project             project               @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user                user?                 @relation(fields: [uploaded_by], references: [id], onUpdate: NoAction)
+
+  @@index([project_id, created_at(sort: Desc)], map: "project_document_project_date")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_fee {
+  id             BigInt          @id @default(autoincrement())
+  project_id     BigInt
+  type           String
+  label          String
+  amount_minor   BigInt
+  currency       String          @db.Char(3)
+  state          String
+  effective_at   DateTime?       @db.Date
+  due_at         DateTime?       @db.Date
+  created_by     String?
+  created_at     DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime        @default(now()) @db.Timestamptz(6)
+  project_charge project_charge?
+  user           user?           @relation(fields: [created_by], references: [id], onUpdate: NoAction)
+  project        project         @relation(fields: [project_id], references: [id], onUpdate: NoAction)
+
+  @@index([project_id, type, state], map: "project_fee_project_idx")
+}
+
+model project_financial_summary {
+  project_id         BigInt   @id
+  currency           String   @db.Char(3)
+  contract_minor     BigInt   @default(0)
+  development_minor  BigInt   @default(0)
+  bonus_minor        BigInt   @default(0)
+  additional_minor   BigInt   @default(0)
+  cancellation_minor BigInt   @default(0)
+  mrr_minor          BigInt   @default(0)
+  due_minor          BigInt   @default(0)
+  collected_minor    BigInt   @default(0)
+  outstanding_minor  BigInt   @default(0)
+  calculated_at      DateTime @default(now()) @db.Timestamptz(6)
+  project            project  @relation(fields: [project_id], references: [id], onUpdate: NoAction)
+
+  @@index([currency])
+}
+
+model project_member {
+  project_id       BigInt
+  user_id          String
+  can_view_finance Boolean  @default(false)
+  can_edit         Boolean  @default(false)
+  joined_at        DateTime @default(now()) @db.Timestamptz(6)
+  project          project  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user             user     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([project_id, user_id])
+  @@index([user_id, project_id], map: "project_member_user_idx")
+}
+
+model project_milestone {
+  id           BigInt         @id @default(autoincrement())
+  project_id   BigInt
+  title        String
+  description  String         @default("")
+  due_date     DateTime?      @db.Date
+  position     Int            @default(0)
+  created_at   DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime       @default(now()) @db.Timestamptz(6)
+  project      project        @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_task project_task[]
+
+  @@index([project_id, due_date], map: "project_milestone_project_due_idx")
+}
+
+model project_notification {
+  id         BigInt    @id @default(autoincrement())
+  user_id    String
+  project_id BigInt?
+  kind       String
+  title      String
+  href       String
+  read_at    DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  project    project?  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user       user      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, created_at(sort: Desc)], map: "project_notification_unread", where: raw("(read_at IS NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_payment {
+  id                    BigInt           @id @default(autoincrement())
+  charge_id             BigInt
+  amount_minor          BigInt
+  paid_at               DateTime         @default(now()) @db.Timestamptz(6)
+  method                String?
+  reference             String?
+  reversal_of           BigInt?          @unique
+  recorded_by           String?
+  created_at            DateTime         @default(now()) @db.Timestamptz(6)
+  project_charge        project_charge   @relation(fields: [charge_id], references: [id], onUpdate: NoAction)
+  user                  user?            @relation(fields: [recorded_by], references: [id], onUpdate: NoAction)
+  project_payment       project_payment? @relation("project_paymentToproject_payment", fields: [reversal_of], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  other_project_payment project_payment? @relation("project_paymentToproject_payment")
+
+  @@index([charge_id, paid_at], map: "project_payment_charge_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model project_task {
+  id                BigInt             @id @default(autoincrement())
+  project_id        BigInt
+  milestone_id      BigInt?
+  title             String
+  description       String             @default("")
+  assignee_id       String?
+  status            String             @default("TODO")
+  priority          String             @default("NORMAL")
+  due_at            DateTime?          @db.Timestamptz(6)
+  weight            Int                @default(1)
+  completed_at      DateTime?          @db.Timestamptz(6)
+  created_at        DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime           @default(now()) @db.Timestamptz(6)
+  user              user?              @relation(fields: [assignee_id], references: [id], onUpdate: NoAction)
+  project_milestone project_milestone? @relation(fields: [milestone_id], references: [id], onUpdate: NoAction)
+  project           project            @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([assignee_id, due_at], map: "project_task_assignee_due_idx")
+  @@index([milestone_id], map: "project_task_milestone_idx")
+  @@index([project_id, status], map: "project_task_project_status_idx")
+}
+
+model session {
+  id        String   @id
+  expiresAt DateTime @db.Timestamptz(6)
+  token     String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @db.Timestamptz(6)
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      user     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId])
+}
+
+model user {
+  id                                                        String                    @id
+  name                                                      String
+  email                                                     String                    @unique
+  emailVerified                                             Boolean
+  image                                                     String?
+  createdAt                                                 DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt                                                 DateTime                  @default(now()) @db.Timestamptz(6)
+  account                                                   account[]
+  app_user_role                                             app_user_role?
+  document_assignment_document_assignment_assigned_byTouser document_assignment[]     @relation("document_assignment_assigned_byTouser")
+  document_assignment_document_assignment_user_idTouser     document_assignment[]     @relation("document_assignment_user_idTouser")
+  project                                                   project[]
+  project_activity                                          project_activity[]
+  project_charge                                            project_charge[]
+  project_comment                                           project_comment[]
+  project_comment_mention                                   project_comment_mention[]
+  project_contract                                          project_contract[]
+  project_document                                          project_document[]
+  project_fee                                               project_fee[]
+  project_member                                            project_member[]
+  project_notification                                      project_notification[]
+  project_payment                                           project_payment[]
+  project_task                                              project_task[]
+  session                                                   session[]
+}
+
+model verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([identifier])
+}

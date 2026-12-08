@@ -2,6 +2,15 @@
 
 Internal project management lives at `/admin/dashboard`. Existing Messages, Demos, and Settings remain admin-only. Project and finance records use PostgreSQL. Documents use the private `assets` object-storage bucket.
 
+## Database and Prisma
+
+The app reads through Prisma (`lib/admin-data.ts`, `lib/demos.ts`, `lib/messages.ts`, `lib/permissions.ts`). Prisma runs on the same `pg` pool as Better Auth and the transactional project and finance writes (`lib/projects.ts`, `lib/finance.ts`, `lib/collaboration.ts`), so they share connections.
+
+- `DATABASE_TARGET=local|production` picks the database (`lib/database-url.ts`). `npm run db:local` and `npm run db:production` flip it in `.env.local`; restart `npm run dev` afterwards. In development the top bar shows which one is in use.
+- The schema stays in the additive SQL of `db:setup` and `db:migrate`. After changing it, run `npm run db:pull` to refresh `prisma/schema.prisma` and the client. Never run `prisma db push` or `prisma migrate` against production.
+- `npm install` and `npm run build` run `prisma generate`; the client is written to `lib/generated/prisma` (not committed).
+- To start a fresh local database: create it (`createdb gameplan`), set `LOCAL_DATABASE_URL`, run `npm run db:local`, then `npm run db:setup` and `npm run db:migrate`.
+
 ## Deploy
 
 Apply the additive migration before deploying this code. It creates role, project, collaboration, and finance tables. It backfills existing Better Auth users as `ADMIN`; an existing user matching `ADMIN_EMAIL` becomes `OWNER`. It never resets passwords or seeds revenue. Create a database backup or Neon restore point first.

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireProjectAccess, requireProjectEdit } from "@/lib/permissions";
-import { archiveProject, getProject, updateProject, ProjectError } from "@/lib/projects";
+import { archiveProject, updateProject, ProjectError } from "@/lib/projects";
+import { getProject } from "@/lib/admin-data";
 import { body, privateHeaders, projectFailure, sameOrigin } from "@/lib/projects-http";
 
 type Context={params:Promise<{id:string}>};

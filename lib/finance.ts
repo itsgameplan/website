@@ -1,6 +1,5 @@
 import { pool } from "@/lib/db";
 import type { PoolClient } from "pg";
-import type { AppUser } from "@/lib/permissions";
 
 export class FinanceError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -322,36 +321,4 @@ export async function generateRecurringCharges(projectId:number,actorId:string,t
   });
 }
 
-export async function financeReport(user:AppUser,input:{search?:string;status?:string;currency?:string;from?:string;to?:string;limit?:number;offset?:number}={}) {
-  await refreshStaleFinancialSummaries();
-  const from=optionalDate(input.from,"Start date");
-  const to=optionalDate(input.to,"End date");
-  if (from && to && from>to) throw new FinanceError("Start date must precede end date.");
-  const currency=input.currency ? currencyCode(input.currency) : null;
-  if (input.status && !["PLANNED","ACTIVE","ON_HOLD","COMPLETED","CANCELLED"].includes(input.status)) throw new FinanceError("Project status is invalid.");
-  const status=input.status || null;
-  const search=(input.search??"").trim().slice(0,120);
-  const limit=Number.isSafeInteger(input.limit) && input.limit !== undefined && input.limit >= 1 ? Math.min(input.limit,100) : 50;
-  const offset=Number.isSafeInteger(input.offset) && input.offset !== undefined && input.offset >= 0 ? input.offset : 0;
-  const where=`p.archived=false AND ($1::text='' OR p.title ILIKE '%'||$1||'%' OR p.client_name ILIKE '%'||$1||'%') AND ($2::text IS NULL OR p.status=$2) AND ($3::text IS NULL OR s.currency=$3) AND ($4::boolean OR EXISTS(SELECT 1 FROM project_member m WHERE m.project_id=p.id AND m.user_id=$5))`;
-  const params=[search,status,currency,user.role==="OWNER"||user.role==="ADMIN",user.id];
-  const rows=await pool.query(`SELECT p.id,p.title,p.client_name,p.status,s.* FROM project p JOIN project_financial_summary s ON s.project_id=p.id WHERE ${where} ORDER BY p.title ASC,p.id ASC LIMIT $6 OFFSET $7`,[...params,limit,offset]);
-  const totals=await pool.query(`SELECT s.currency,count(*)::int projects,COALESCE(SUM(s.contract_minor),0)::text contract_minor,COALESCE(SUM(s.development_minor),0)::text development_minor,COALESCE(SUM(s.bonus_minor),0)::text bonus_minor,COALESCE(SUM(s.additional_minor),0)::text additional_minor,COALESCE(SUM(s.cancellation_minor),0)::text cancellation_minor,COALESCE(SUM(s.mrr_minor),0)::text mrr_minor,COALESCE(SUM(s.due_minor),0)::text due_minor,COALESCE(SUM(s.collected_minor),0)::text collected_minor,COALESCE(SUM(s.outstanding_minor),0)::text outstanding_minor
-    FROM project p JOIN project_financial_summary s ON s.project_id=p.id WHERE ${where} GROUP BY s.currency ORDER BY s.currency`,params);
-  const trend=await pool.query(`SELECT c.currency,to_char(date_trunc('month',pay.paid_at),'YYYY-MM') AS billing_month,SUM(pay.amount_minor)::text collected_minor
-    FROM project_payment pay JOIN project_charge c ON c.id=pay.charge_id JOIN project p ON p.id=c.project_id JOIN project_financial_summary s ON s.project_id=p.id
-    WHERE ${where} AND ($6::date IS NULL OR pay.paid_at >= $6::date) AND ($7::date IS NULL OR pay.paid_at < ($7::date + 1))
-    GROUP BY c.currency,date_trunc('month',pay.paid_at) ORDER BY billing_month DESC LIMIT 24`,[...params,from,to]);
-  const collectedInRange=await pool.query(`SELECT c.currency,COALESCE(SUM(pay.amount_minor),0)::text collected_minor
-    FROM project_payment pay JOIN project_charge c ON c.id=pay.charge_id JOIN project p ON p.id=c.project_id JOIN project_financial_summary s ON s.project_id=p.id
-    WHERE ${where} AND ($6::date IS NULL OR pay.paid_at >= $6::date) AND ($7::date IS NULL OR pay.paid_at < ($7::date + 1))
-    GROUP BY c.currency ORDER BY c.currency`,[...params,from,to]);
-  const overdue=await pool.query(`SELECT s.currency,COALESCE(SUM(GREATEST(c.amount_minor-COALESCE(paid.total,0),0)),0)::text overdue_minor
-    FROM project p JOIN project_financial_summary s ON s.project_id=p.id
-    JOIN project_charge c ON c.project_id=p.id AND c.due_at<CURRENT_DATE AND c.status NOT IN ('VOID','DRAFT')
-    LEFT JOIN LATERAL (SELECT SUM(amount_minor) total FROM project_payment WHERE charge_id=c.id) paid ON true
-    WHERE ${where} GROUP BY s.currency ORDER BY s.currency`,params);
-  const count=await pool.query<{count:string}>(`SELECT count(*)::text count FROM project p JOIN project_financial_summary s ON s.project_id=p.id WHERE ${where}`,params);
-  return {rows:rows.rows,totalsByCurrency:totals.rows,collectedInRangeByCurrency:collectedInRange.rows,overdueByCurrency:overdue.rows,monthlyTrend:trend.rows,total:Number(count.rows[0].count)};
-}
-
+// financeReport lives in lib/admin-data.ts (Prisma) with the other admin reads.
