@@ -9,10 +9,15 @@ export function projectFailure(error: unknown) {
   console.error("[projects]", error);
   return NextResponse.json({ error: "Project request failed." }, { status: 500, headers: privateHeaders });
 }
+/**
+ * Compares the browser's Origin with the host it actually requested. Uses the forwarded Host header, not
+ * request.url: behind the host's proxy (Render) request.url is the internal address (localhost:10000).
+ */
 export function sameOrigin(request: Request) {
   const origin=request.headers.get("origin");
   if (!origin) return true;
-  try { return new URL(origin).host===new URL(request.url).host; } catch { return false; }
+  const host=(request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host).split(",")[0].trim().toLowerCase();
+  try { return new URL(origin).host.toLowerCase()===host; } catch { return false; }
 }
 export async function body(request: Request) {
   if (Number(request.headers.get("content-length")) > 100_000) throw new ProjectError("Request is too large.",413);
