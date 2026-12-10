@@ -7,7 +7,7 @@ import { call } from "@/components/admin/intelligence/shared";
 
 export type IntelligenceStatus = {
   enabled: boolean; gmail: boolean; ai: boolean; aiMode: "live" | "mock" | "off"; emailProcessing: boolean;
-  suggestions: boolean; summaries: boolean; push: boolean;
+  suggestions: boolean; summaries: boolean; push: boolean; send?: boolean;
   admin: boolean; missing?: string[]; migrated?: boolean | null;
 };
 
@@ -72,6 +72,7 @@ export function IntegrationsSettings() {
             <li><State on={s.enabled}>Project Intelligence</State></li>
             <li><State on={s.gmail}>Gmail connections</State></li>
             <li><State on={s.push}>Instant sync (Pub/Sub push)</State></li>
+            <li><State on={Boolean(s.send)}>Reply to website messages from Gmail</State></li>
             <li><State on={s.ai}>{s.aiMode === "mock" ? "AI analysis (test mode, no real AI)" : "AI analysis"}</State></li>
             <li><State on={s.emailProcessing}>AI may read shared email</State></li>
             <li><State on={s.suggestions}>Suggestions</State></li>

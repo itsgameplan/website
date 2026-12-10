@@ -5,11 +5,18 @@ import { intelligenceFlags, FeatureDisabledError } from "@/lib/intelligence/flag
 
 /**
  * Per-member Google OAuth 2.0 (authorization code + PKCE, server side). Separate from GamePlan login:
- * the Google account only grants Gmail read access to this member's own connection.
+ * the Google account grants Gmail read access to this member's own connection, and, only if the member asks for it
+ * when they first reply from the Messages page, gmail.send for replies they write and send themselves.
  * Tokens are encrypted at rest (crypto.ts) and never returned to the browser or logged.
  */
 export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 export const REQUIRED_SCOPES = ["openid", "email", GMAIL_SCOPE];
+/** Requested incrementally, only when a member chooses to send replies from GamePlan. Never used automatically. */
+export const SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
+export const hasSendScope = (scopes: string[] | null | undefined) => Boolean(scopes?.includes(SEND_SCOPE));
+/** Pages Google may return the member to after consent (anything else falls back to Email settings). */
+const RETURN_PATHS = ["/admin/settings/email", "/admin"];
+const safeReturn = (path: string | null | undefined) => (path && RETURN_PATHS.includes(path) ? path : "/admin/settings/email");
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -31,20 +38,28 @@ function config() {
   return { clientId, clientSecret, redirectUri };
 }
 
-/** Step 1: creates a single-use state bound to this member + PKCE verifier, returns Google's consent URL. */
-export async function startAuthorization(userId: string, loginHint?: string) {
-  if (!intelligenceFlags().gmail) throw new FeatureDisabledError("Gmail integration");
+/**
+ * Step 1: creates a single-use state bound to this member + PKCE verifier, returns Google's consent URL.
+ * opts.send adds gmail.send (incremental consent, keeping the read scope); it needs the send flag.
+ */
+export async function startAuthorization(userId: string, loginHint?: string, opts: { send?: boolean; returnTo?: string } = {}) {
+  const flags = intelligenceFlags();
+  if (!flags.gmail) throw new FeatureDisabledError("Gmail integration");
+  if (opts.send && !flags.gmailSend) throw new FeatureDisabledError("Sending from Gmail");
   const { clientId, redirectUri } = config();
   const state = randomToken(32);
   const verifier = randomToken(48);
   const challenge = createHash("sha256").update(verifier).digest("base64url");
+  // reconnecting keeps a send permission the member already gave, so a plain reconnect doesn't silently drop it
+  const had = opts.send ? null : (await pool.query<{ granted_scopes: string[] | null }>(`SELECT granted_scopes FROM email_connection WHERE user_id=$1 AND provider='GMAIL'`, [userId])).rows[0];
+  const withSend = Boolean(opts.send) || (flags.gmailSend && hasSendScope(had?.granted_scopes));
   await pool.query(`DELETE FROM email_oauth_state WHERE expires_at < now() OR user_id=$1`, [userId]);
-  await pool.query(`INSERT INTO email_oauth_state(state_hash,user_id,code_verifier_ciphertext,expires_at) VALUES($1,$2,$3,$4)`,
-    [sha256(state), userId, encryptSecret(verifier, `pkce:${userId}`), new Date(Date.now() + STATE_TTL_MS)]);
+  await pool.query(`INSERT INTO email_oauth_state(state_hash,user_id,code_verifier_ciphertext,expires_at,wants_send,return_to) VALUES($1,$2,$3,$4,$5,$6)`,
+    [sha256(state), userId, encryptSecret(verifier, `pkce:${userId}`), new Date(Date.now() + STATE_TTL_MS), Boolean(opts.send), safeReturn(opts.returnTo)]);
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
-    client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: REQUIRED_SCOPES.join(" "),
-    access_type: "offline", prompt: "consent", include_granted_scopes: "false",
+    client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: (withSend ? [...REQUIRED_SCOPES, SEND_SCOPE] : REQUIRED_SCOPES).join(" "),
+    access_type: "offline", prompt: "consent", include_granted_scopes: withSend ? "true" : "false",
     state, code_challenge: challenge, code_challenge_method: "S256", ...(loginHint ? { login_hint: loginHint } : {}),
   }).toString();
   return url.toString();
@@ -69,8 +84,8 @@ export async function completeAuthorization(userId: string, params: URLSearchPar
   const state = params.get("state") ?? "";
   const code = params.get("code") ?? "";
   if (!/^[\w-]{20,200}$/.test(state)) throw new OAuthError("Invalid OAuth state.", 400, "invalid_state");
-  const claimed = await pool.query<{ user_id: string; code_verifier_ciphertext: string }>(
-    `UPDATE email_oauth_state SET consumed_at=now() WHERE state_hash=$1 AND consumed_at IS NULL AND expires_at > now() RETURNING user_id, code_verifier_ciphertext`, [sha256(state)]);
+  const claimed = await pool.query<{ user_id: string; code_verifier_ciphertext: string; wants_send: boolean; return_to: string | null }>(
+    `UPDATE email_oauth_state SET consumed_at=now() WHERE state_hash=$1 AND consumed_at IS NULL AND expires_at > now() RETURNING user_id, code_verifier_ciphertext, wants_send, return_to`, [sha256(state)]);
   const row = claimed.rows[0];
   if (!row) throw new OAuthError("This connection link expired or was already used. Start again.", 400, "invalid_state");
   if (row.user_id !== userId) throw new OAuthError("This connection was started by a different account.", 403, "state_user_mismatch");
@@ -100,7 +115,12 @@ export async function completeAuthorization(userId: string, params: URLSearchPar
   const connectionId = rows[0].id;
   await pool.query(`INSERT INTO email_sync_preference(connection_id) VALUES($1) ON CONFLICT DO NOTHING`, [connectionId]);
   await pool.query(`INSERT INTO email_sync_state(connection_id) VALUES($1) ON CONFLICT DO NOTHING`, [connectionId]);
-  return { connectionId, email: claims.email ?? null };
+  return { connectionId, email: claims.email ?? null, returnTo: safeReturn(row.return_to), sendRequested: row.wants_send, sendGranted: scopes.includes(SEND_SCOPE) };
+}
+
+/** Google said the token lacks a scope we thought it had (e.g. send was removed at Google): forget it locally. */
+export async function dropScope(connectionId: string, scope: string) {
+  await pool.query(`UPDATE email_connection SET granted_scopes=array_remove(granted_scopes,$2), updated_at=now() WHERE id=$1`, [connectionId, scope]);
 }
 
 /** Marks a connection as needing the member to reconnect (revoked/expired refresh token) and tells them once. */

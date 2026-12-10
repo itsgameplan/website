@@ -21,6 +21,8 @@ export function intelligenceFlags() {
     gmail: gmail && googleConfigured,
     gmailRequested: gmail,
     googleConfigured,
+    /** members may send replies they wrote through their own Gmail (gmail.send); only ever on a person's click */
+    gmailSend: gmail && googleConfigured && on("GMAIL_SEND_ENABLED"),
     /** Pub/Sub push sync; without it, sync runs on the scheduled poll */
     gmailPush: gmail && googleConfigured && on("GMAIL_PUSH_SYNC_ENABLED") && pushConfigured,
     /** Claude analysis may run at all (live provider needs credentials; mock provider needs INTELLIGENCE_AI_PROVIDER=mock) */

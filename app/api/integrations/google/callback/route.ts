@@ -22,10 +22,11 @@ export async function GET(req: Request) {
   const back = (q: string) => go(`/admin/settings/email?${q}`);
   try {
     const user = await requireUser(req.headers);
-    const { connectionId } = await completeAuthorization(user.id, new URL(req.url).searchParams);
+    const { connectionId, returnTo, sendRequested, sendGranted } = await completeAuthorization(user.id, new URL(req.url).searchParams);
     if (hasAnySource(await loadPreferences(connectionId))) await enqueue("GMAIL_INCREMENTAL", { connectionId, idempotencyKey: `incremental:${connectionId}` });
     if (intelligenceFlags().gmailPush) await enqueue("GMAIL_WATCH_RENEW", { connectionId, idempotencyKey: `watch:${connectionId}:connect` });
-    return back("connected=1");
+    // returnTo is one of a fixed list of admin paths (google-oauth.ts), never taken from the URL
+    return go(`${returnTo}?connected=1${sendRequested ? `&send=${sendGranted ? 1 : 0}` : ""}`);
   } catch (error) {
     if (error instanceof OAuthError) return back(`error=${encodeURIComponent(error.code)}`);
     if (error instanceof Error && "status" in error && (error as { status: number }).status === 401) return go("/admin/login");

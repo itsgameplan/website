@@ -2,6 +2,7 @@ import { pool } from "@/lib/db";
 import type { AppUser } from "@/lib/permissions";
 import { AccessError, isId, projectAccess, requireProjectView, requireThreadOwner, requireThreadView, visibleProjectIds } from "@/lib/intelligence/access";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
+import { hasSendScope } from "@/lib/intelligence/google-oauth";
 import { defaultPreferences, hasAnySource, validatePreferences } from "@/lib/intelligence/eligibility";
 import { cancelBackfill, loadPreferences, savePreferences, startBackfill } from "@/lib/intelligence/sync";
 import { enqueue } from "@/lib/intelligence/jobs";
@@ -28,6 +29,7 @@ export async function connectionStatus(user: AppUser) {
   const counts = c ? (await pool.query<{ state: string; n: number }>(`SELECT match_state AS state, count(*)::int AS n FROM email_thread WHERE connection_id=$1 GROUP BY match_state`, [c.id])).rows : [];
   return {
     available: flags.gmail, configured: flags.googleConfigured, requested: flags.gmailRequested, push: flags.gmailPush, aiAvailable: flags.claudeEmailProcessing,
+    sendAvailable: flags.gmailSend, sendGranted: Boolean(c && hasSendScope(c.granted_scopes)),
     connection: c ? {
       status: c.status, email: c.email_address, scopes: c.granted_scopes, connectedAt: iso(c.connected_at), lastSyncAt: iso(c.last_sync_at),
       lastError: c.status === "ACTIVE" && !c.consecutive_failures ? null : c.last_error, needsReconnect: c.status === "NEEDS_RECONNECT",

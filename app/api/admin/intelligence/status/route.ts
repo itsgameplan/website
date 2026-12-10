@@ -22,6 +22,7 @@ export async function GET(req: Request) {
       suggestions: f.suggestions,
       summaries: f.summaries,
       push: f.gmailPush,
+      send: f.gmailSend,
     };
     if (!isAdmin(user)) return NextResponse.json({ ...base, admin: false }, { headers: noStore });
     const env = (n: string) => Boolean(process.env[n]?.trim());
