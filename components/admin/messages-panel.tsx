@@ -70,7 +70,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
     return () => ctrl.abort();
   }, [kind, search, page, reloadKey, router]);
 
-  // AI Gateway: draft a first reply for one message
+  // Claude (Anthropic API): draft a first reply for one message
   const [drafts, setDrafts] = useState<Record<number, { busy?: boolean; text?: string; error?: string }>>({});
   const draftFor = async (id: number) => {
     setDrafts((d) => ({ ...d, [id]: { ...d[id], busy: true, error: undefined } }));
