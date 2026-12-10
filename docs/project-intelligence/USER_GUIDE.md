@@ -16,7 +16,7 @@ Open **Email settings** from your name in the top-right menu (admins can also us
 
 Google shows the permission as reading your email messages and settings (`gmail.readonly`). At Google's level this is broad: it is the narrowest Gmail permission that can read message text. GamePlan limits what it actually uses with your rules:
 
-- It cannot send, delete, label or change anything in your mailbox.
+- It cannot delete, label or change anything in your mailbox. It sends only if you allow sending and then press **Send** on a reply you wrote (see Replying to website messages).
 - **Nothing is imported until you add at least one sync rule.** Connecting alone stores nothing.
 - To apply your rules to new mail, GamePlan fetches each new message, checks it against your rules, and discards it if it does not match. Only matching messages are stored.
 - By default, history goes back **30 days**. You can choose up to 365 days.
@@ -106,7 +106,7 @@ The same rules as doing it by hand:
 
 ## 8. What the AI never does
 
-- It never sends, replies to or forwards email, and never contacts anyone.
+- It never sends, replies to or forwards email, and never contacts anyone. An AI draft only fills the reply box; a person reads it and presses Send.
 - It never changes finances: no payments, prices, invoices or contract values. Money matters only appear as flags for a person to review.
 - It never cancels a project.
 - It never changes anything without a person's approval.
@@ -127,3 +127,14 @@ In **Email settings**:
 Imported mail is also deleted automatically one year after a thread's last message (your studio may set a different period). If you leave the studio, an admin will remove your mailbox data. Text that was sent to Anthropic for analysis is handled under Anthropic's data terms and cannot be deleted from GamePlan.
 
 Questions about what is stored or shared: ask your studio's GamePlan admin.
+
+## Replying to website messages
+
+Owners and admins can answer Contact, Venture Program and Advisory messages from the **Messages** page:
+
+1. Open a message and choose **Reply by email**. (Use **Draft a reply with AI** first if you want a starting point.)
+2. The first time, choose **Allow sending from Gmail**. Google asks you to allow GamePlan to send email for you; GamePlan only uses this when you press Send.
+3. The reply goes to the person who sent the form, from your own Gmail address. The original message is quoted underneath; edit anything you like.
+4. Press **Send**. The reply appears in your Gmail Sent folder, and the message shows who replied and when. Later replies stay in the same Gmail conversation.
+
+If sending from GamePlan isn't available, **Open in my email app** works as before. You can remove the permission any time from your Google account's third-party access page.

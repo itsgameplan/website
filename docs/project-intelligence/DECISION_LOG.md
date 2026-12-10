@@ -12,7 +12,7 @@ Each entry: decision, reason, consequence. Newest last.
 
 5. **Gmail via REST + `fetch`, not `googleapis`.** *Why:* small surface (profile, labels, messages, history, watch, attachments), injectable fetch for tests, no heavy dependency. Only documented endpoints.
 
-6. **Scopes: `openid email gmail.readonly` only.** No send, modify or compose scopes. Tokens: AES-256-GCM, versioned keys, AAD bound to the user id; PKCE verifier encrypted in `email_oauth_state`; state stored hashed and single-use.
+6. **Scopes: `openid email gmail.readonly`, plus `gmail.send` only on request (see 22).** No modify or compose scopes. Tokens: AES-256-GCM, versioned keys, AAD bound to the user id; PKCE verifier encrypted in `email_oauth_state`; state stored hashed and single-use.
 
 7. **Nothing is imported until the member adds a rule.** Default preferences: last 30 days, SPAM/TRASH excluded, no labels/addresses/domains/threads → nothing eligible. Ineligible messages are not stored (only marked EXCLUDED if they were stored earlier).
 
@@ -43,3 +43,5 @@ Each entry: decision, reason, consequence. Newest last.
 20. **Member Gmail settings live at `/admin/settings/email`,** reachable by all staff, because `/admin/settings` is admin-only.
 
 21. **Live AI on real Gmail stays off** until the Google restricted-scope requirements and Anthropic data terms are confirmed by the owner (see SECURITY_MODEL.md). Stage 1 rollout uses the mock provider.
+
+22. **Human-initiated replies through the member's own Gmail (`gmail.send`).** Changes the Level 2 rule from "read-only" to "human-initiated sends only, never automatic". *Why:* admins asked to answer website form messages from GamePlan instead of switching to their email app. *How it stays safe:* the scope is requested incrementally (`include_granted_scopes`) only when a member chooses to send, behind `GMAIL_SEND_ENABLED`; only owners/admins (the Messages page rule) can send; the recipient is always the form message's sender; plain text only, headers validated and encoded; at most once per compose token, never retried on 5xx; per-message and per-member rate limits; no import of the send module outside its route (tested). Replies to the same message continue one Gmail thread (`threadId` + `In-Reply-To`/`References` from the earlier reply's Message-ID); form submissions are not Gmail messages, so the first reply starts the thread. *Consequence:* existing connections must grant the extra permission once; an External consent screen must list `gmail.send` in its verification submission.

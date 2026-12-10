@@ -125,3 +125,15 @@ html, body { margin: 0; }
 .ga-draft textarea { width: 100%; font: 14px/1.6 inherit; font-family: inherit; color: var(--ga-text); background: var(--ga-bg);
   border: 1px solid rgba(216, 164, 93, .45); border-radius: 8px; padding: 12px 14px; resize: vertical; }
 .ga-draft textarea:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 2px; }
+
+/* in-app reply (Gmail send) */
+.ga-compose { display: grid; gap: 12px; width: 100%; margin-top: 12px; padding: 14px; border: 1px solid rgba(216, 164, 93, .35); border-radius: 10px; }
+.ga-compose .ga-note { margin: 0; display: flex; align-items: center; gap: 6px; }
+.ga-compose-meta { display: grid; gap: 4px; margin: 0; font-size: 14px; }
+.ga-compose-meta div { display: flex; gap: 10px; }
+.ga-compose-meta dt { min-width: 48px; color: var(--ga-muted, #9a9a9a); }
+.ga-compose-meta dd { margin: 0; overflow-wrap: anywhere; }
+.ga-draft input { width: 100%; font: inherit; color: var(--ga-text); background: var(--ga-bg); border: 1px solid rgba(216, 164, 93, .45); border-radius: 8px; padding: 10px 14px; }
+.ga-draft input:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 2px; }
+.ga-reply-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ga-muted, #9a9a9a); }
+.ga-reply-history li { display: flex; align-items: center; gap: 6px; }

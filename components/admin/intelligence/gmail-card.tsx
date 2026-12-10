@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { CircleCheck, CloudDownload, Link2, Link2Off, Lock, Mail, Plus, RefreshCw, ShieldCheck, Square, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, CloudDownload, Link2, Link2Off, Lock, Mail, Plus, RefreshCw, Send, ShieldCheck, Square, TriangleAlert, X } from "lucide-react";
 import { ago, call, ErrorNote, label, NotEnabled, OkNote, plural, Rows, send, Tag, toneOf, useApi, usePoll, when } from "@/components/admin/intelligence/shared";
 
 type Prefs = {
@@ -10,7 +10,7 @@ type Prefs = {
   historyStartDate: string; includeIncoming: boolean; includeOutgoing: boolean; allowProjectSharing: boolean; allowAiProcessing: boolean;
 };
 type Status = {
-  available: boolean; configured: boolean; requested: boolean; push: boolean; aiAvailable: boolean;
+  available: boolean; configured: boolean; requested: boolean; push: boolean; aiAvailable: boolean; sendAvailable: boolean; sendGranted: boolean;
   connection: null | {
     status: "PENDING" | "ACTIVE" | "NEEDS_RECONNECT" | "REVOKED" | "DISCONNECTED" | "ERROR"; email: string | null; scopes: string[] | null;
     connectedAt: string | null; lastSyncAt: string | null; lastError: string | null; needsReconnect: boolean;
@@ -36,6 +36,7 @@ const CALLBACK_ERRORS: Record<string, string> = {
 
 const SCOPE_NAMES: Record<string, string> = {
   "https://www.googleapis.com/auth/gmail.readonly": "Read Gmail (read only)",
+  "https://www.googleapis.com/auth/gmail.send": "Send replies you write (only when you press Send)",
   openid: "Sign-in identity", email: "Your email address", "https://www.googleapis.com/auth/userinfo.email": "Your email address",
 };
 
@@ -88,7 +89,8 @@ function Privacy() {
     <section className="gi-privacy" aria-label="How your mail is handled">
       <h3><ShieldCheck size={16} aria-hidden="true" />How your mail is handled</h3>
       <ul>
-        <li><strong>Google shows a broad permission.</strong> The &ldquo;read Gmail&rdquo; (gmail.readonly) scope covers your whole mailbox at Google&apos;s level, but GamePlan only imports mail that matches the rules you set below. It never sends, deletes or changes anything in Gmail.</li>
+        <li><strong>Google shows a broad permission.</strong> The &ldquo;read Gmail&rdquo; (gmail.readonly) scope covers your whole mailbox at Google&apos;s level, but GamePlan only imports mail that matches the rules you set below. It never deletes or changes anything in Gmail.</li>
+        <li><strong>Sending is always your own click.</strong> If you allow sending (gmail.send), GamePlan only sends a reply you wrote yourself on the Messages page, when you press Send. Nothing is ever sent automatically, and the AI never sends anything.</li>
         <li><strong>Nothing is imported until you add a rule.</strong> Pick a label, approved client addresses or domains, or specific threads. With no rules, nothing syncs.</li>
         <li><strong>Connecting never shares your mail.</strong> Admins and other members cannot read your mailbox or your synced mail; admins only see that a connection exists and whether it is healthy.</li>
         <li><strong>You decide what a project sees.</strong> A thread becomes visible to a project only when you share it, or when a sharing rule you created does so.</li>
@@ -113,7 +115,9 @@ export function GmailCard() {
     const q = new URLSearchParams(window.location.search);
     const code = q.get("error");
     if (!q.has("connected") && !code) return;
-    queueMicrotask(() => setBanner(q.get("connected") === "1" ? { ok: true, text: "Gmail is connected. Add a sync rule below to start importing; nothing is imported until you do." } : { ok: false, text: CALLBACK_ERRORS[code ?? ""] ?? CALLBACK_ERRORS.unexpected }));
+    const sendNote = q.get("send") === "1" ? { ok: true, text: "Sending is allowed. You can now reply from the Messages page; nothing is sent unless you press Send." }
+      : q.get("send") === "0" ? { ok: false, text: "Gmail is still connected, but sending wasn't allowed. Tick the send permission on Google's screen to reply from GamePlan." } : null;
+    queueMicrotask(() => setBanner(sendNote ?? (q.get("connected") === "1" ? { ok: true, text: "Gmail is connected. Add a sync rule below to start importing; nothing is imported until you do." } : { ok: false, text: CALLBACK_ERRORS[code ?? ""] ?? CALLBACK_ERRORS.unexpected })));
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
@@ -131,8 +135,8 @@ export function GmailCard() {
     catch (err) { setActionError((err as Error).message); }
     setBusy(null);
   };
-  const connect = () => run("connect", async () => {
-    const { url } = await call<{ url: string }>("/api/admin/intelligence/gmail/connect", send("POST"));
+  const connect = (withSend = false) => run(withSend ? "send" : "connect", async () => {
+    const { url } = await call<{ url: string }>("/api/admin/intelligence/gmail/connect", send("POST", withSend ? { send: true } : {}));
     if (!/^https:\/\/accounts\.google\.com\//.test(url)) throw new Error("Unexpected sign-in address. Please try again.");
     window.location.assign(url);
   });
@@ -184,8 +188,9 @@ export function GmailCard() {
             </dl>
           )}
           <div className="ga-actions">
-            {(!c || status === "DISCONNECTED" || status === "PENDING") && <button type="button" className="ga-btn ga-btn-primary" onClick={connect} disabled={busy !== null}><Link2 size={15} />{busy === "connect" ? "Opening Google…" : "Connect Gmail"}</button>}
-            {canReconnect && <button type="button" className="ga-btn ga-btn-primary" onClick={connect} disabled={busy !== null}><RefreshCw size={15} />{busy === "connect" ? "Opening Google…" : "Reconnect Gmail"}</button>}
+            {(!c || status === "DISCONNECTED" || status === "PENDING") && <button type="button" className="ga-btn ga-btn-primary" onClick={() => connect()} disabled={busy !== null}><Link2 size={15} />{busy === "connect" ? "Opening Google…" : "Connect Gmail"}</button>}
+            {canReconnect && <button type="button" className="ga-btn ga-btn-primary" onClick={() => connect()} disabled={busy !== null}><RefreshCw size={15} />{busy === "connect" ? "Opening Google…" : "Reconnect Gmail"}</button>}
+            {connected && data.sendAvailable && !data.sendGranted && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => connect(true)} disabled={busy !== null} title="Lets you send replies from the Messages page. Nothing is sent unless you press Send."><Send size={15} />{busy === "send" ? "Opening Google…" : "Allow sending replies"}</button>}
             {connected && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => sync("incremental")} disabled={busy !== null || !data.hasRules} title={data.hasRules ? undefined : "Add a sync rule first"}><RefreshCw size={15} className={busy === "incremental" ? "ga-spin" : ""} />Sync now</button>}
             {c && status !== "DISCONNECTED" && <button type="button" className="ga-btn ga-btn-danger" onClick={() => { setDeleteData(false); dialog.current?.showModal(); }} disabled={busy !== null}><Link2Off size={15} />Disconnect</button>}
           </div>

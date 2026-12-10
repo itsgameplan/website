@@ -48,6 +48,8 @@ export type HistoryPage = { history?: unknown[]; nextPageToken?: string; history
 export class FakeGoogle {
   calls: { method: string; url: URL; body: string }[] = [];
   messages = new Map<string, GmailMessage>();
+  /** messages.send calls: decoded MIME and the threadId asked for */
+  sent: { mime: string; threadId?: string }[] = [];
   /** ids returned by messages.list, in order (the real API pre-filters with q; local eligibility re-checks) */
   listOrder: string[] = [];
   profile = { emailAddress: "pm1@gameplan.example", historyId: "1000" };
@@ -82,6 +84,13 @@ export class FakeGoogle {
       const ids = this.listOrder.slice(start, start + size);
       const next = start + size < this.listOrder.length ? String(start + size) : undefined;
       return json({ status: 200, body: { messages: ids.map((id) => ({ id, threadId: this.messages.get(id)?.threadId ?? id })), ...(next ? { nextPageToken: next } : {}) } });
+    }
+    if (path === "/messages/send" && init?.method === "POST") {
+      const { raw, threadId } = JSON.parse(body) as { raw: string; threadId?: string };
+      this.sent.push({ mime: Buffer.from(raw, "base64url").toString("utf8"), threadId });
+      const id = `sent-${this.sent.length}`, thread = threadId ?? `thr-sent-${this.sent.length}`;
+      this.messages.set(id, { id, threadId: thread, payload: { mimeType: "text/plain", headers: [{ name: "Message-ID", value: `<${id}@mail.gmail.example>` }] } } as unknown as GmailMessage);
+      return json({ status: 200, body: { id, threadId: thread, labelIds: ["SENT"] } });
     }
     const msg = /^\/messages\/([^/]+)$/.exec(path);
     if (msg) {

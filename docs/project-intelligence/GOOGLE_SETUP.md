@@ -7,7 +7,7 @@ Google changes its consoles and policies often. Anything marked **verify in Goog
 Code references:
 
 - OAuth flow, scopes, token storage: `lib/intelligence/google-oauth.ts`
-- Gmail REST calls (read-only endpoints plus `watch`/`stop`): `lib/intelligence/gmail-client.ts`
+- Gmail REST calls (read endpoints, `watch`/`stop`, and `messages.send` for replies a member sends): `lib/intelligence/gmail-client.ts`, `lib/intelligence/gmail-send.ts`
 - Push verification: `lib/intelligence/pubsub.ts`, `app/api/integrations/gmail/push/route.ts`
 - OAuth callback: `app/api/integrations/google/callback/route.ts`
 - Flags and required env vars: `lib/intelligence/flags.ts`
@@ -26,17 +26,18 @@ Configure the consent screen (Google Auth Platform → Branding / Audience in th
 
 ### What the app asks for
 
-The app requests exactly three scopes (`REQUIRED_SCOPES` in `lib/intelligence/google-oauth.ts`):
+The app requests three scopes on connect (`REQUIRED_SCOPES` in `lib/intelligence/google-oauth.ts`), and a fourth only when a member chooses to send replies:
 
 | Scope | Why |
 | --- | --- |
 | `openid` | Identifies the Google account (`sub`) that was connected. |
 | `email` | Shows the member which Gmail address is connected, and matches Pub/Sub notifications (which carry the address) to a connection. |
 | `https://www.googleapis.com/auth/gmail.readonly` | Reads messages, labels and history for the member's sync rules, and registers the push `watch`. |
+| `https://www.googleapis.com/auth/gmail.send` *(optional, incremental)* | Sends a reply the member wrote on the admin Messages page, when they press Send. Requested with `include_granted_scopes=true` the first time they choose to send (or from **Allow sending replies** in Email settings), only while `GMAIL_SEND_ENABLED=true`. |
 
-No send, modify, compose, delete, settings or full-access (`https://mail.google.com/`) scope is requested. The app never sends or changes mail. `gmail.readonly` is the narrowest Gmail scope that can read message bodies and call `users.watch`; `gmail.metadata` cannot read bodies, and `gmail.labels` cannot read messages. The callback rejects a grant that does not include `gmail.readonly` (`scope_missing`).
+No modify, compose, delete, settings or full-access (`https://mail.google.com/`) scope is requested. The app never changes mail, and it only sends a message when a member presses Send on a reply they wrote; nothing is sent automatically. `gmail.send` cannot read mail. `gmail.readonly` is the narrowest Gmail scope that can read message bodies and call `users.watch`; `gmail.metadata` cannot read bodies, and `gmail.labels` cannot read messages. The callback rejects a grant that does not include `gmail.readonly` (`scope_missing`).
 
-`gmail.readonly` is a **restricted** scope in Google's classification. That drives everything below.
+`gmail.readonly` is a **restricted** scope in Google's classification; `gmail.send` is **sensitive**. That drives everything below. Existing connections made before sending was added must grant `gmail.send` once (the Reply panel and the Email settings card both offer it).
 
 ### Internal (Google Workspace only)
 
@@ -67,7 +68,7 @@ Use **Internal** if all connecting mailboxes are in one Workspace organization. 
 - User support email and developer contact email.
 - App domain, homepage, privacy policy and terms links (required for External; good practice for Internal).
 - Authorized domains: the domain of `BETTER_AUTH_URL`.
-- Scopes: add `openid`, `.../auth/userinfo.email` (shown as `email`), and `.../auth/gmail.readonly`.
+- Scopes: add `openid`, `.../auth/userinfo.email` (shown as `email`), `.../auth/gmail.readonly`, and, if replies from GamePlan are enabled, `.../auth/gmail.send`. For an External app, the verification submission must justify `gmail.send` and show it in the demo video (a member writing a reply and pressing Send). **Verify in Google's current docs** how adding a sensitive scope affects an app that is already verified.
 
 ## 3. OAuth client
 
@@ -187,7 +188,7 @@ Sending Gmail content to Anthropic counts as a transfer under Limited Use. It is
 
 - [ ] Consent screen user type decided: Internal (Workspace) or External with verification completed.
 - [ ] If External: OAuth verification approved, restricted-scope security assessment (CASA) passed and on the calendar for renewal, app in production status (not Testing).
-- [ ] Only `openid`, `email`, `gmail.readonly` configured on the consent screen.
+- [ ] Only `openid`, `email`, `gmail.readonly` (and `gmail.send` if `GMAIL_SEND_ENABLED=true`) configured on the consent screen.
 - [ ] Web OAuth client created; redirect URI exactly `<BETTER_AUTH_URL>/api/integrations/google/callback`; `GOOGLE_OAUTH_REDIRECT_URI` set to the same value.
 - [ ] `INTELLIGENCE_TOKEN_ENCRYPTION_KEY` generated, stored in the host's secret store, backed up somewhere safe (losing it means every member must reconnect).
 - [ ] Privacy policy published with the Limited Use statement and the points in section 5; the Gmail settings page links to it.

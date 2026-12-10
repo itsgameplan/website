@@ -12,7 +12,7 @@ Code references:
 - Deterministic mock provider: `lib/intelligence/ai/mock.ts`
 - Flags: `lib/intelligence/flags.ts`
 
-The existing **Neon AI Gateway** integration in `lib/ai.ts` (message reply drafts, `NEON_AI_GATEWAY_*`, `AI_DRAFT_MODEL`) is separate and unchanged. Project Intelligence does not use it, and its flags and budgets do not apply to it.
+**Message reply drafts** ("Draft a reply with AI" on the admin Messages page, `lib/ai.ts`) also call Anthropic directly with the same `ANTHROPIC_API_KEY`, using `AI_DRAFT_MODEL` or, when unset, `ANTHROPIC_FAST_MODEL`, with a 400-token cap. They used to go through the Neon AI Gateway; that path and its packages were removed. Drafts are not part of Project Intelligence: its flags, `INTELLIGENCE_AI_PROVIDER=mock` and its USD budgets do not apply to them, and a draft only fills the reply box (a person sends it). Set a spend limit on the Anthropic workspace to cap both.
 
 ## 1. API key
 

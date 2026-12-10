@@ -301,4 +301,27 @@ CREATE TABLE IF NOT EXISTS gmail_push_event (
 );
 CREATE INDEX IF NOT EXISTS gmail_push_event_date_idx ON gmail_push_event(received_at);
 ALTER TABLE email_message ADD COLUMN IF NOT EXISTS content_flags TEXT[] NOT NULL DEFAULT '{}';
+-- human-initiated replies to website form messages, sent through the member's own Gmail (gmail.send)
+ALTER TABLE email_oauth_state ADD COLUMN IF NOT EXISTS wants_send BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE email_oauth_state ADD COLUMN IF NOT EXISTS return_to TEXT;
+CREATE TABLE IF NOT EXISTS form_message_reply (
+  id BIGSERIAL PRIMARY KEY,
+  form_message_id BIGINT NOT NULL,
+  sent_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+  connection_id BIGINT REFERENCES email_connection(id) ON DELETE SET NULL,
+  client_token TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'SENDING' CHECK (status IN ('SENDING','SENT','UNKNOWN')),
+  from_address TEXT,
+  to_address TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  gmail_message_id TEXT,
+  gmail_thread_id TEXT,
+  rfc822_message_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS form_message_reply_token ON form_message_reply(sent_by, client_token);
+CREATE INDEX IF NOT EXISTS form_message_reply_message_idx ON form_message_reply(form_message_id, created_at);
+CREATE INDEX IF NOT EXISTS form_message_reply_sender_idx ON form_message_reply(sent_by, created_at);
+
 `;

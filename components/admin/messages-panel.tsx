@@ -6,6 +6,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Download, Mail, RefreshCw, Sear
 import type { FormMessage, MessageKind } from "@/lib/messages";
 import { formatStamp } from "@/lib/format";
 import { CountUp, rise } from "@/components/admin/motion";
+import { ReplyComposer } from "@/components/admin/reply-composer";
 
 type Result = { messages: FormMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number> };
 
@@ -27,6 +28,19 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
   const [loading, setLoading] = useState(!initial);
   const [open, setOpen] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [composing, setComposing] = useState<number | null>(null);
+  const [gmailNote, setGmailNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // back from Google after allowing sending (?connected=1&send=1|0): say how it went once, then tidy the URL
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("connected") && !q.has("error")) return;
+    const granted = q.get("send") === "1";
+    queueMicrotask(() => setGmailNote(q.get("connected") === "1"
+      ? granted ? { ok: true, text: "Sending from Gmail is allowed. Open a message and choose Reply by email." } : { ok: false, text: "Gmail is connected, but sending wasn't allowed. Tick the send permission on Google's screen to reply from here." }
+      : { ok: false, text: "Gmail wasn't connected. You can try again from a message, or from Email settings." }));
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
   // the server rendered page 1 of all forms; skip fetching that same view again on mount
   const loadedKey = useRef(initial ? "all||1|0" : "");
 
@@ -56,7 +70,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
     return () => ctrl.abort();
   }, [kind, search, page, reloadKey, router]);
 
-  // AI Gateway: draft a first reply for one message
+  // Claude (Anthropic API): draft a first reply for one message
   const [drafts, setDrafts] = useState<Record<number, { busy?: boolean; text?: string; error?: string }>>({});
   const draftFor = async (id: number) => {
     setDrafts((d) => ({ ...d, [id]: { ...d[id], busy: true, error: undefined } }));
@@ -112,6 +126,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
           </div>
         </div>
         {exportNote && <p className={exportNote.ok ? "ga-note" : "ga-error"} role="status">{exportNote.text}</p>}
+        {gmailNote && <p className={gmailNote.ok ? "ga-note" : "ga-error"} role="status">{gmailNote.text}</p>}
 
         <div className="gx-kpis gx-kpis-4">
           {TABS.map((t, i) => (
@@ -172,13 +187,17 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
                       <span className="ga-label">Full message</span>
                       <pre dir={m.locale === "ar" ? "rtl" : "ltr"}>{m.message}</pre>
                       <div className="ga-actions">
-                        <a className="ga-btn ga-btn-primary" href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message to Gameplan")}${drafts[m.id]?.text ? `&body=${encodeURIComponent(drafts[m.id].text!)}` : ""}`}>
+                        <button type="button" className="ga-btn ga-btn-primary" onClick={() => setComposing(composing === m.id ? null : m.id)} aria-expanded={composing === m.id}>
                           <Mail size={15} />{drafts[m.id]?.text ? "Reply with this draft" : "Reply by email"}
-                        </a>
+                        </button>
                         <button type="button" className="ga-btn ga-btn-ghost" onClick={() => draftFor(m.id)} disabled={drafts[m.id]?.busy}>
                           <Sparkles size={15} />{drafts[m.id]?.busy ? "Drafting…" : drafts[m.id]?.text ? "Redraft" : "Draft a reply with AI"}
                         </button>
                       </div>
+                      {composing === m.id && (
+                        <ReplyComposer key={`${m.id}-${drafts[m.id]?.text ? "d" : "n"}`} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)}
+                          mailto={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message to Gameplan")}${drafts[m.id]?.text ? `&body=${encodeURIComponent(drafts[m.id].text!)}` : ""}`} />
+                      )}
                       {drafts[m.id]?.error && <p className="ga-error" role="alert">{drafts[m.id].error}</p>}
                       {drafts[m.id]?.text !== undefined && (
                         <label className="ga-draft">
