@@ -1,4 +1,11 @@
-/** Additive finance schema. Run after the project schema, never via credential seeding. */
+/**
+ * Additive finance schema. Run after the project schema, never via credential seeding.
+ *
+ * v2 (simple model): a project has a contract (paid upfront or in N monthly instalments, with the amount
+ * collected so far) and/or a subscription (expected monthly income). The older fee / charge / payment tables
+ * are kept untouched for history; the first run of v2 carries their totals over (collected, monthly income,
+ * instalment count) once, for contracts whose collected_minor is still NULL.
+ */
 export const FINANCE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS project_contract (
     project_id BIGINT PRIMARY KEY REFERENCES project(id) ON DELETE RESTRICT,
@@ -70,4 +77,67 @@ export const FINANCE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS project_financial_summary_currency_idx ON project_financial_summary(currency);
   INSERT INTO project_financial_summary(project_id,currency)
   SELECT id,'EGP' FROM project ON CONFLICT(project_id) DO NOTHING;
+
+  -- v2: simple contracts and subscriptions
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'UPFRONT';
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS instalments INT NOT NULL DEFAULT 1;
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS collected_minor BIGINT;
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS monthly_minor BIGINT NOT NULL DEFAULT 0;
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS subscription_start DATE;
+  DO $$ BEGIN
+    ALTER TABLE project_contract ADD CONSTRAINT project_contract_plan_chk CHECK (plan IN ('UPFRONT','INSTALMENTS'));
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN
+    ALTER TABLE project_contract ADD CONSTRAINT project_contract_instalments_chk CHECK (instalments BETWEEN 1 AND 120);
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN
+    ALTER TABLE project_contract ADD CONSTRAINT project_contract_amounts_chk CHECK (COALESCE(collected_minor,0) >= 0 AND monthly_minor >= 0);
+  EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  ALTER TABLE project_financial_summary ADD COLUMN IF NOT EXISTS overdue_minor BIGINT NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS project_collection_event (
+    id BIGSERIAL PRIMARY KEY,
+    project_id BIGINT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    currency CHAR(3) NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    delta_minor BIGINT NOT NULL CHECK (delta_minor <> 0),
+    recorded_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS project_collection_event_project_idx ON project_collection_event(project_id, created_at);
+
+  -- one-time carry-over from fees / charges / payments (only contracts not yet on v2)
+  INSERT INTO project_contract(project_id, value_minor, currency)
+  SELECT DISTINCT ON (t.project_id) t.project_id, 0, t.currency
+  FROM (SELECT project_id, currency FROM project_fee UNION ALL SELECT project_id, currency FROM project_charge) t
+  ORDER BY t.project_id
+  ON CONFLICT(project_id) DO NOTHING;
+  INSERT INTO project_collection_event(project_id, currency, delta_minor, recorded_by, created_at)
+  SELECT ch.project_id, ch.currency, p.amount_minor, p.recorded_by, p.paid_at
+  FROM project_payment p JOIN project_charge ch ON ch.id = p.charge_id
+  JOIN project_contract c ON c.project_id = ch.project_id AND c.collected_minor IS NULL;
+  WITH one_time AS (
+    SELECT ch.project_id, count(*) AS n, min(ch.due_at) AS first_due, sum(ch.amount_minor) AS total
+    FROM project_charge ch LEFT JOIN project_fee f ON f.id = ch.fee_id
+    WHERE ch.status NOT IN ('DRAFT','VOID') AND (f.type IS NULL OR f.type <> 'MONTHLY_RECURRING')
+    GROUP BY ch.project_id
+  ), paid AS (
+    SELECT ch.project_id, sum(p.amount_minor) AS total FROM project_payment p JOIN project_charge ch ON ch.id = p.charge_id GROUP BY ch.project_id
+  ), monthly AS (
+    SELECT project_id, sum(amount_minor) AS total, min(effective_at) AS starts
+    FROM project_fee WHERE type = 'MONTHLY_RECURRING' AND state = 'ACTIVE' GROUP BY project_id
+  )
+  UPDATE project_contract c SET
+    value_minor = CASE WHEN c.value_minor = 0 THEN COALESCE(o.total, 0) ELSE c.value_minor END,
+    plan = CASE WHEN COALESCE(o.n, 0) > 1 THEN 'INSTALMENTS' ELSE 'UPFRONT' END,
+    instalments = LEAST(120, GREATEST(1, COALESCE(o.n, 1)::int)),
+    signed_at = COALESCE(c.signed_at, o.first_due),
+    collected_minor = GREATEST(0, COALESCE(pd.total, 0)),
+    monthly_minor = COALESCE(m.total, 0),
+    subscription_start = m.starts
+  FROM project_contract c2
+  LEFT JOIN one_time o ON o.project_id = c2.project_id
+  LEFT JOIN paid pd ON pd.project_id = c2.project_id
+  LEFT JOIN monthly m ON m.project_id = c2.project_id
+  WHERE c2.project_id = c.project_id AND c.collected_minor IS NULL;
+  -- summaries are rebuilt from the v2 columns on next read
+  UPDATE project_financial_summary SET calculated_at = '2000-01-01';
 `;

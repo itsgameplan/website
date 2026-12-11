@@ -92,6 +92,16 @@ export async function insertMessage(m: NewMessage): Promise<FormMessage> {
   return toMessage(await prisma.form_message.create({ data: { ...m, answers: m.answers } }));
 }
 
+const KIND_NAME: Record<MessageKind, string> = { venture: "Venture Program", advisory: "Advisory", contact: "Contact" };
+
+/** Tells every active owner and admin (the people who can open Messages) that a form message arrived. */
+export async function notifyNewMessage(m: FormMessage) {
+  const admins = await prisma.app_user_role.findMany({ where: { role: { in: ["OWNER", "ADMIN"] }, disabled_at: null }, select: { user_id: true } });
+  if (!admins.length) return;
+  const title = `New ${KIND_NAME[m.kind]} message from ${m.name}`.replace(/[\r\n]+/g, " ").slice(0, 200);
+  await prisma.project_notification.createMany({ data: admins.map((a) => ({ user_id: a.user_id, kind: "NEW_MESSAGE", title, href: "/admin" })) });
+}
+
 export async function getMessage(id: number): Promise<FormMessage | null> {
   const row = await prisma.form_message.findUnique({ where: { id: BigInt(id) } });
   return row ? toMessage(row) : null;

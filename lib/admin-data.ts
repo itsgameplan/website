@@ -222,7 +222,7 @@ export type DashboardData = Awaited<ReturnType<typeof dashboardData>>;
 
 /* ───────────────────────── finance ───────────────────────── */
 
-const MINOR = ["contract_minor", "development_minor", "bonus_minor", "additional_minor", "cancellation_minor", "mrr_minor", "due_minor", "collected_minor", "outstanding_minor"] as const;
+const MINOR = ["contract_minor", "mrr_minor", "due_minor", "collected_minor", "outstanding_minor", "overdue_minor"] as const;
 
 /** Day-based MRR and due amounts change at midnight: rebuild yesterday's summaries, but only open a transaction when one is stale. */
 async function refreshStaleSummaries() {
@@ -260,9 +260,9 @@ export async function financeReport(user: AppUser, input: FinanceFilters = {}) {
   };
   const where: Prisma.project_financial_summaryWhereInput = { project, ...(input.currency ? { currency: input.currency } : {}) };
   const paidAt = { ...(input.from ? { gte: new Date(input.from) } : {}), ...(input.to ? { lt: new Date(new Date(input.to).getTime() + DAY) } : {}) };
-  const chargeScope: Prisma.project_chargeWhereInput = { project: { ...project, project_financial_summary: input.currency ? { currency: input.currency } : { isNot: null } } };
+  const eventScope: Prisma.project_collection_eventWhereInput = { project: { ...project, project_financial_summary: { isNot: null } }, ...(input.currency ? { currency: input.currency } : {}) };
 
-  const [rows, totals, count, payments, overdueCharges] = await Promise.all([
+  const [rows, totals, count, events] = await Promise.all([
     prisma.project_financial_summary.findMany({
       where, orderBy: [{ project: { title: "asc" } }, { project_id: "asc" }], take: limit, skip: offset,
       include: { project: { select: { title: true, client_name: true, status: true } } },
@@ -272,29 +272,18 @@ export async function financeReport(user: AppUser, input: FinanceFilters = {}) {
       _sum: Object.fromEntries(MINOR.map((k) => [k, true])) as Record<(typeof MINOR)[number], true>,
     }),
     prisma.project_financial_summary.count({ where }),
-    prisma.project_payment.findMany({
-      where: { project_charge: chargeScope, ...(input.from || input.to ? { paid_at: paidAt } : {}) },
-      select: { amount_minor: true, paid_at: true, project_charge: { select: { currency: true } } },
-    }),
-    prisma.project_charge.findMany({
-      where: { ...chargeScope, due_at: { lt: today() }, status: { notIn: ["VOID", "DRAFT"] } },
-      select: { amount_minor: true, project: { select: { project_financial_summary: { select: { currency: true } } } }, project_payment: { select: { amount_minor: true } } },
+    prisma.project_collection_event.findMany({
+      where: { ...eventScope, ...(input.from || input.to ? { created_at: paidAt } : {}) },
+      select: { delta_minor: true, created_at: true, currency: true },
     }),
   ]);
 
   const months = new Map<string, bigint>();
   const inRange = new Map<string, bigint>();
-  for (const p of payments) {
-    const cur = p.project_charge.currency;
-    const key = `${cur}|${p.paid_at.toISOString().slice(0, 7)}`;
-    months.set(key, (months.get(key) ?? BigInt(0)) + p.amount_minor);
-    inRange.set(cur, (inRange.get(cur) ?? BigInt(0)) + p.amount_minor);
-  }
-  const overdue = new Map<string, bigint>();
-  for (const c of overdueCharges) {
-    const cur = c.project.project_financial_summary?.currency ?? "EGP";
-    const left = c.amount_minor - c.project_payment.reduce((a, p) => a + p.amount_minor, BigInt(0));
-    if (left > BigInt(0)) overdue.set(cur, (overdue.get(cur) ?? BigInt(0)) + left);
+  for (const e of events) {
+    const key = `${e.currency}|${e.created_at.toISOString().slice(0, 7)}`;
+    months.set(key, (months.get(key) ?? BigInt(0)) + e.delta_minor);
+    inRange.set(e.currency, (inRange.get(e.currency) ?? BigInt(0)) + e.delta_minor);
   }
 
   return {
@@ -304,7 +293,6 @@ export async function financeReport(user: AppUser, input: FinanceFilters = {}) {
     })) as unknown as ({ id: number; project_id: number; title: string; client_name: string; status: string; currency: string } & Record<(typeof MINOR)[number], string>)[],
     totalsByCurrency: totals.map((t) => ({ currency: t.currency, projects: t._count._all, ...Object.fromEntries(MINOR.map((k) => [k, str(t._sum[k])])) })) as unknown as ({ currency: string; projects: number } & Record<(typeof MINOR)[number], string>)[],
     collectedInRangeByCurrency: [...inRange].sort().map(([currency, v]) => ({ currency, collected_minor: str(v) })),
-    overdueByCurrency: [...overdue].sort().map(([currency, v]) => ({ currency, overdue_minor: str(v) })),
     monthlyTrend: [...months].map(([k, v]) => { const [currency, billing_month] = k.split("|"); return { currency, billing_month, collected_minor: str(v) }; })
       .sort((a, b) => b.billing_month.localeCompare(a.billing_month)).slice(0, 24),
     total: count,

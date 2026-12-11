@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdmin } from "@/lib/permissions";
-import { insertMessage, MESSAGE_KINDS, parseMessage, type MessageKind } from "@/lib/messages";
+import { insertMessage, notifyNewMessage, MESSAGE_KINDS, parseMessage, type MessageKind } from "@/lib/messages";
 import { listMessages } from "@/lib/admin-data";
 
 /**
@@ -41,6 +41,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const saved = await insertMessage(parsed.value);
+    // the bell and the Notifications page count it; a failure here must not lose the visitor's message
+    await notifyNewMessage(saved).catch((err) => console.error("[api/messages] notify failed:", err instanceof Error ? err.message : err));
     return NextResponse.json({ ok: true, id: saved.id }, { status: 201 });
   } catch (err) {
     console.error("[api/messages] insert failed:", err);

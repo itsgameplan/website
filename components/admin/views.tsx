@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { canSeeFinance, isAdmin, type AppUser } from "@/lib/permissions";
 import { dashboardData, financeReport, getProject, listMessages, listProjects } from "@/lib/admin-data";
 import { listDemos } from "@/lib/demos";
-import { DashboardPanel, FinancePanel, ProjectDetailPanel, ProjectsPanel } from "@/components/admin/workspace-panels";
+import { DashboardPanel, FinancePanel, ProjectDetailPanel, ProjectsPanel, type DashboardMessages } from "@/components/admin/workspace-panels";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
 import { MessagesPanel } from "@/components/admin/messages-panel";
 import { DemosPanel } from "@/components/admin/demos-panel";
@@ -14,9 +14,22 @@ import { DemosPanel } from "@/components/admin/demos-panel";
  * Filters, paging and reloads afterwards go through the /api routes, which call the same functions.
  */
 
+/** Website messages waiting for a reply (owners and admins only: they are the ones who can open Messages). */
+async function dashboardMessages(user: AppUser): Promise<DashboardMessages | null> {
+  if (!isAdmin(user)) return null;
+  const inbox = await listMessages({ box: "inbox", page: 1, pageSize: 4 });
+  const weekAgo = Date.now() - 7 * 86_400_000;
+  const fresh = await prisma.form_message.count({ where: { created_at: { gte: new Date(weekAgo) } } });
+  return {
+    inbox: inbox.boxes.inbox,
+    fresh: Math.min(fresh, inbox.boxes.inbox),
+    recent: inbox.messages.map((m) => ({ id: m.id, name: m.name, excerpt: m.message.replace(/\s+/g, " ").slice(0, 90), createdAt: m.createdAt })),
+  };
+}
+
 export async function DashboardView({ user }: { user: AppUser }) {
-  const [data, finance] = await Promise.all([dashboardData(user), canSeeFinance(user) ? financeReport(user, { limit: 1 }) : null]);
-  return <DashboardPanel user={user} initial={data} finance={finance?.totalsByCurrency ?? null} />;
+  const [data, finance, messages] = await Promise.all([dashboardData(user), canSeeFinance(user) ? financeReport(user, { limit: 1 }) : null, dashboardMessages(user)]);
+  return <DashboardPanel user={user} initial={data} finance={finance?.totalsByCurrency ?? null} messages={messages} />;
 }
 
 export async function ProjectsView({ user }: { user: AppUser }) {

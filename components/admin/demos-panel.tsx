@@ -56,9 +56,7 @@ export function DemosPanel({ initial }: { initial?: Demo[] }) {
     <section className="ga-pad gx-page">
       <div className="ga-head gx-rise">
         <div>
-          <p className="ga-label">Guest access</p>
           <h1>Demos</h1>
-          <p className="ga-muted">Links to demos for guests. Each guest gets their own login and a time window; they sign in from Access Demo on the website.</p>
         </div>
         <div className="ga-head-actions">
           <button type="button" className="ga-btn ga-btn-ghost" onClick={() => { setLoading(true); load(); }} aria-label="Refresh"><RefreshCw size={15} className={loading ? "ga-spin" : ""} />Refresh</button>

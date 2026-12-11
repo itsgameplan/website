@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** True when the visitor asked the OS for less motion. */
 function reducedMotion() {
@@ -69,3 +69,26 @@ export function Sparkline({ values, height = 64, label }: { values: number[]; he
 
 /** Adds the stagger index used by .gx-rise children. */
 export const rise = (i: number) => ({ ["--i" as string]: Math.min(i, 14) }) as React.CSSProperties;
+
+/** A pie (donut) of parts that draws in, one arc per part, with a label in the middle. */
+export function Donut({ parts, size = 150, stroke = 18, label, children }: { parts: { value: number; className: string }[]; size?: number; stroke?: number; label: string; children?: ReactNode }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const total = parts.reduce((a, p) => a + Math.max(0, p.value), 0);
+  let offset = 0;
+  return (
+    <span className="gx-donut" style={{ width: size, height: size }} role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} className="gx-ring-track" strokeWidth={stroke} />
+        {total > 0 && parts.map((p, i) => {
+          const len = (c * Math.max(0, p.value)) / total;
+          const arc = <circle key={i} cx={size / 2} cy={size / 2} r={r} className={`gx-donut-arc ${p.className}`} strokeWidth={stroke}
+            strokeDasharray={`${Math.max(0, len - (parts.length > 1 && len > 2 ? 2 : 0))} ${c}`} strokeDashoffset={-offset} style={{ ["--i" as string]: i }} />;
+          offset += len;
+          return arc;
+        })}
+      </svg>
+      <span className="gx-donut-label">{children}</span>
+    </span>
+  );
+}
