@@ -69,9 +69,7 @@ export function IntelligencePanel({ user }: { user: AppUser }) {
     <section className="ga-pad gx-page gi-page">
       <header className="ga-head gx-rise">
         <div>
-          <p className="ga-label">Gameplan workspace</p>
           <h1>Project Intelligence</h1>
-          <p className="ga-muted">Suggestions drafted from project email. Nothing changes in a project until a person approves it.</p>
         </div>
         <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Settings2 size={15} />Email settings</Link>
       </header>

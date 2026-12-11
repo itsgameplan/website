@@ -1,124 +1,207 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { CalendarDays, Check, CircleDollarSign, Repeat, Trash2, Wallet } from "lucide-react";
 import { majorToMinor, minorToMajor } from "@/lib/money-input";
+import { Ring, rise } from "@/components/admin/motion";
+import { formatDate, formatStamp } from "@/lib/format";
 
-type Row = Record<string, unknown>;
+type Plan = "UPFRONT" | "INSTALMENTS";
+type Contract = { value_minor: string; currency: string; plan: Plan; instalments: number; start_date: string | null; collected_minor: string; monthly_minor: string; subscription_start: string | null };
+type ScheduleItem = { index: number; due_on: string; amount_minor: string; paid_minor: string; state: "paid" | "partial" | "overdue" | "due" | "upcoming" };
 type FinanceData = {
-  contract: Row | null;
-  fees: Row[];
-  charges: Row[];
-  payments: Row[];
-  summary: Row | null;
-  contractDiscrepancyMinor: string | null;
+  today: string;
+  contract: Contract | null;
+  totals: { contract: string; collected: string; remaining: string; due: string; overdue: string; mrr: string };
+  schedule: ScheduleItem[];
+  events: { id: string; delta_minor: string; currency: string; created_at: string; recorded_by_name: string | null }[];
 };
 
-const asText = (value: unknown) => String(value ?? "");
-const dateValue = (value: unknown) => asText(value).slice(0, 10);
-const money = (value: unknown, currency: string) => `${minorToMajor(value)} ${currency}`;
-const noStore = { cache: "no-store" as const };
+const toNumber = (minor: string | null | undefined) => Number(BigInt(minor || "0")) / 100;
+const show = (minor: string | number | null | undefined, currency: string) => `${(typeof minor === "number" ? minor : toNumber(String(minor ?? 0))).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${currency}`;
+const STATE_LABEL: Record<ScheduleItem["state"], string> = { paid: "Paid", partial: "Part paid", overdue: "Overdue", due: "Due today", upcoming: "Upcoming" };
 
-async function request(path: string, method?: string, body?: Row) {
-  const response = await fetch(path, method ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : noStore);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Finance request failed.");
-  return result;
+async function request(path: string, init?: RequestInit) {
+  const res = await fetch(path, { cache: "no-store", ...init });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Finance request failed.");
+  return data as FinanceData;
 }
 
+/** A project's money, simplified: one contract (upfront or instalments) with a collected slider, and an optional subscription. */
 export function ProjectFinancePanel({ id, readOnly }: { id: string; readOnly: boolean }) {
   const base = `/api/admin/projects/${id}/finance`;
   const [data, setData] = useState<FinanceData | null>(null);
   const [error, setError] = useState("");
-  const [editingFee, setEditingFee] = useState<string | null>(null);
-  const [editingCharge, setEditingCharge] = useState<string | null>(null);
-  const reload = useCallback(async () => { try { setData(await request(base)); setError(""); } catch (cause) { setError((cause as Error).message); } }, [base]);
-  useEffect(() => { let active = true; request(base).then((value) => { if (active) setData(value); }).catch((cause) => { if (active) setError((cause as Error).message); }); return () => { active = false; }; }, [base]);
-  const save = async (path: string, method: string, body: Row) => {
-    try { await request(path, method, body); await reload(); return true; }
-    catch (cause) { setError((cause as Error).message); return false; }
+  useEffect(() => {
+    let active = true;
+    request(base).then((v) => { if (active) setData(v); }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [base]);
+
+  const send = async (init: RequestInit) => {
+    setError("");
+    try { setData(await request(base, init)); return true; } catch (e) { setError((e as Error).message); return false; }
   };
-  const currency = asText(data?.summary?.currency || data?.contract?.currency || "EGP");
+  const patch = (body: Record<string, unknown>) => send({ method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const del = (part: "contract" | "subscription") => fetch(`${base}?part=${part}`, { method: "DELETE" }).then(async (res) => { const d = await res.json(); if (!res.ok) throw new Error(d.error || "Could not delete."); setData(d); }).catch((e: Error) => setError(e.message));
 
-  return <section className="gp-section">
-    <h2>Financials</h2>
-    {error && <p className="ga-error" role="alert">{error}</p>}
-    {!data ? <p className="ga-muted">Loading financials…</p> : <>
-      <div className="gp-stats">
-        <article><span>Contract value</span><strong>{money(data.summary?.contract_minor, currency)}</strong></article>
-        <article><span>Collected</span><strong>{money(data.summary?.collected_minor, currency)}</strong></article>
-        <article><span>Outstanding</span><strong>{money(data.summary?.outstanding_minor, currency)}</strong></article>
-        <article><span>Monthly recurring</span><strong>{money(data.summary?.mrr_minor, currency)}</strong></article>
-      </div>
-      {data.contractDiscrepancyMinor && data.contractDiscrepancyMinor !== "0" && <p className="ga-muted">Contract differs from active one-time fees by {money(data.contractDiscrepancyMinor, currency)}.</p>}
+  if (!data) return <section className="gp-section gx-glass"><h2>Financials</h2>{error ? <p className="ga-error" role="alert">{error}</p> : <p className="ga-muted">Loading financials…</p>}</section>;
+  const currency = data.contract?.currency || "EGP";
+  const hasContract = Boolean(data.contract && BigInt(data.contract.value_minor) > BigInt(0));
+  const hasSubscription = Boolean(data.contract && BigInt(data.contract.monthly_minor) > BigInt(0));
 
-      <h3>Contract</h3>
-      {readOnly ? <p>{money(data.contract?.value_minor, currency)}</p> : <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        const fields = Object.fromEntries(new FormData(event.currentTarget));
-        try { await save(`${base}/contract`, "PATCH", { valueMinor: majorToMinor(asText(fields.amount)), currency: asText(fields.currency).toUpperCase(), signedAt: fields.signedAt || null, notes: fields.notes || null }); }
-        catch (cause) { setError((cause as Error).message); }
-      }}>
-        <label>Value ({currency})<input name="amount" type="text" inputMode="decimal" defaultValue={minorToMajor(data.contract?.value_minor)} required /></label>
-        <label>Currency<input name="currency" defaultValue={currency} maxLength={3} pattern="[A-Za-z]{3}" required /></label>
-        <label>Signed date<input name="signedAt" type="date" defaultValue={dateValue(data.contract?.signed_at)} /></label>
-        <button className="ga-btn ga-btn-primary">{data.contract ? "Save contract changes" : "Set contract"}</button>
-      </form>}
+  return (
+    <div className="gx-pf">
+      {error && <p className="ga-error" role="alert">{error}</p>}
+      <ContractCard key={`c-${data.contract?.value_minor}-${data.contract?.collected_minor}-${data.contract?.plan}-${data.contract?.instalments}-${data.contract?.start_date}-${currency}`}
+        data={data} currency={currency} exists={hasContract} readOnly={readOnly} onSave={patch} onDelete={() => { if (confirm("Delete this contract? Its value, plan and collected amount are cleared.")) del("contract"); }} />
+      <SubscriptionCard key={`s-${data.contract?.monthly_minor}-${data.contract?.subscription_start}-${currency}`}
+        data={data} currency={currency} exists={hasSubscription} readOnly={readOnly} onSave={patch} onDelete={() => { if (confirm("Delete this subscription?")) del("subscription"); }} />
+      {data.events.length > 0 && (
+        <section className="gx-card gx-glass gx-rise" style={rise(3)}>
+          <header className="gx-card-head"><span className="gx-card-icon"><Check size={16} /></span><h2>Collection history</h2></header>
+          <ul className="gx-pf-events">
+            {data.events.map((e) => (
+              <li key={e.id}><span className={BigInt(e.delta_minor) < BigInt(0) ? "gx-neg" : "gx-pos"}>{BigInt(e.delta_minor) < BigInt(0) ? "−" : "+"}{show(BigInt(e.delta_minor) < BigInt(0) ? (-BigInt(e.delta_minor)).toString() : e.delta_minor, e.currency)}</span><small className="ga-muted" suppressHydrationWarning>{e.recorded_by_name ? `${e.recorded_by_name} · ` : ""}{formatStamp(e.created_at)}</small></li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
 
-      <h3>Fees</h3>
-      {data.fees.length ? data.fees.map((fee) => <article className="gp-card" key={asText(fee.id)}>
-        <div className="gp-inline"><strong>{asText(fee.label)}</strong><span className="ga-muted">{asText(fee.type).replaceAll("_", " ")}</span><strong>{money(fee.amount_minor, currency)}</strong>
-          {readOnly ? <span>{asText(fee.state)}</span> : <><select aria-label={`State for ${asText(fee.label)}`} value={asText(fee.state)} onChange={(event) => void save(base, "POST", { action: "fee-state", feeId: fee.id, state: event.target.value })}><option>PLANNED</option><option>ACTIVE</option><option>TRIGGERED</option><option>WAIVED</option><option>CANCELLED</option></select><button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditingFee(editingFee === asText(fee.id) ? null : asText(fee.id))}>Edit</button></>}
+function ContractCard({ data, currency, exists, readOnly, onSave, onDelete }: { data: FinanceData; currency: string; exists: boolean; readOnly: boolean; onSave: (b: Record<string, unknown>) => Promise<boolean>; onDelete: () => void }) {
+  const c = data.contract;
+  const [editing, setEditing] = useState(!exists && !readOnly);
+  const [value, setValue] = useState(exists ? minorToMajor(c?.value_minor) : "");
+  const [cur, setCur] = useState(currency);
+  const [plan, setPlan] = useState<Plan>(c?.plan ?? "UPFRONT");
+  const [count, setCount] = useState(String(c?.instalments && c.instalments > 1 ? c.instalments : 3));
+  const [start, setStart] = useState(c?.start_date ?? data.today);
+  const [collected, setCollected] = useState(toNumber(c?.collected_minor));
+  const [busy, setBusy] = useState(false);
+
+  const total = Number(value) || 0;
+  const n = plan === "INSTALMENTS" ? Math.max(1, Math.min(120, Number(count) || 1)) : 1;
+  const clamped = Math.min(Math.max(0, collected), total);
+  const pct = total ? Math.round((100 * clamped) / total) : 0;
+  const savedCollected = toNumber(c?.collected_minor);
+  const dirty = editing || Math.abs(clamped - savedCollected) > 0.004;
+  const step = total > 100000 ? 100 : total > 1000 ? 10 : 1;
+  const per = total / n;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const body: Record<string, unknown> = { collectedMinor: majorToMinor(clamped.toFixed(2)) };
+      if (editing) Object.assign(body, { valueMinor: majorToMinor(value || "0"), currency: cur.toUpperCase(), plan, instalments: n, startDate: start || null });
+      if (await onSave(body)) setEditing(false);
+    } catch (e) { alert((e as Error).message); } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="gx-card gx-glass gx-rise gx-pf-contract" style={rise(1)}>
+      <header className="gx-card-head"><span className="gx-card-icon"><Wallet size={16} /></span><h2>Contract</h2>
+        {exists && !readOnly && <span className="gx-push ga-actions">{!editing && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditing(true)}>Edit</button>}<button type="button" className="ga-btn ga-btn-ghost gx-danger-btn" onClick={onDelete} aria-label="Delete contract"><Trash2 size={15} /></button></span>}
+      </header>
+
+      {!exists && readOnly && <p className="gx-empty-line">No contract yet.</p>}
+      {(exists || editing) && <>
+        {editing && !readOnly ? (
+          <div className="gx-pf-form">
+            <label>Contract value<span className="gx-pf-money"><input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))} placeholder="95000" aria-label="Contract value" /><input className="gx-pf-cur" value={cur} maxLength={3} onChange={(e) => setCur(e.target.value.toUpperCase())} aria-label="Currency" /></span></label>
+            <fieldset className="gx-pf-plan"><legend>Payment</legend>
+              <div className="gx-seg" role="radiogroup" aria-label="Payment plan">
+                <button type="button" role="radio" aria-checked={plan === "UPFRONT"} className={plan === "UPFRONT" ? "is-on" : ""} onClick={() => setPlan("UPFRONT")}>Paid upfront</button>
+                <button type="button" role="radio" aria-checked={plan === "INSTALMENTS"} className={plan === "INSTALMENTS" ? "is-on" : ""} onClick={() => setPlan("INSTALMENTS")}>Instalments</button>
+              </div>
+            </fieldset>
+            {plan === "INSTALMENTS" && <label>Number of instalments<input type="number" min={2} max={120} value={count} onChange={(e) => setCount(e.target.value)} /></label>}
+            <label>{plan === "INSTALMENTS" ? "First payment" : "Due date"}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            {plan === "INSTALMENTS" && total > 0 && <p className="ga-muted ga-small gx-pf-hint">{n} monthly payments of about {show(per, cur)}</p>}
+          </div>
+        ) : (
+          <div className="gx-pf-facts">
+            <div><span>Value</span><strong>{show(c?.value_minor, currency)}</strong></div>
+            <div><span>Payment</span><strong>{c?.plan === "INSTALMENTS" ? `${c.instalments} instalments` : "Upfront"}</strong></div>
+            <div><span>{c?.plan === "INSTALMENTS" ? "First payment" : "Due"}</span><strong>{formatDate(c?.start_date)}</strong></div>
+          </div>
+        )}
+
+        <div className="gx-pf-collect">
+          <Ring value={total ? pct : null} size={104} stroke={9} label={`${pct}% of the contract collected`} />
+          <div className="gx-pf-slider">
+            <div className="gx-pf-row"><span className="ga-muted">Collected</span>
+              {readOnly ? <strong>{show(clamped, currency)}</strong> : <span className="gx-pf-money gx-pf-money-sm"><input inputMode="decimal" aria-label="Collected amount" value={String(Math.round(clamped * 100) / 100)} onChange={(e) => setCollected(Number(e.target.value.replace(/[^\d.]/g, "")) || 0)} /><span>{currency}</span></span>}
+            </div>
+            <input type="range" className="gx-range" min={0} max={total || 0} step={step} value={clamped} disabled={readOnly || !total} onChange={(e) => setCollected(Number(e.target.value))} style={{ ["--p" as string]: `${pct}%` }} aria-label="Collected amount" />
+            <div className="gx-pf-row gx-pf-quick">
+              <span><span className="ga-muted">Remaining </span><strong className={total - clamped > 0 ? "gx-neg" : "gx-pos"}>{show(Math.max(0, total - clamped), currency)}</strong></span>
+              {!readOnly && total > 0 && <span className="ga-actions">
+                {plan === "INSTALMENTS" && clamped < total && <button type="button" className="ga-link-btn" onClick={() => setCollected(Math.min(total, (Math.floor(clamped / per + 0.0001) + 1) * per))}>+ next instalment</button>}
+                {clamped < total && <button type="button" className="ga-link-btn" onClick={() => setCollected(total)}>Fully paid</button>}
+              </span>}
+            </div>
+          </div>
         </div>
-        {editingFee === asText(fee.id) && !readOnly && <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault(); const fields = Object.fromEntries(new FormData(event.currentTarget));
-          try { if (await save(`${base}/fees/${fee.id}`, "PATCH", { label: fields.label, amountMinor: majorToMinor(asText(fields.amount)), effectiveAt: fields.effectiveAt || null, dueAt: fields.dueAt || null })) setEditingFee(null); }
-          catch (cause) { setError((cause as Error).message); }
-        }}>
-          <label>Label<input name="label" defaultValue={asText(fee.label)} required /></label>
-          <label>Amount ({currency})<input name="amount" type="text" inputMode="decimal" defaultValue={minorToMajor(fee.amount_minor)} required /></label>
-          {fee.type === "MONTHLY_RECURRING" && <label>Starts<input name="effectiveAt" type="date" defaultValue={dateValue(fee.effective_at)} required /></label>}
-          {fee.type !== "MONTHLY_RECURRING" && <label>Due date<input name="dueAt" type="date" defaultValue={dateValue(fee.due_at)} /></label>}
-          <button className="ga-btn ga-btn-primary">Save fee</button>
-        </form>}
-      </article>) : <p className="ga-muted">No fees yet.</p>}
-      {!readOnly && <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault(); const form = event.currentTarget; const fields = Object.fromEntries(new FormData(form));
-        try { if (await save(base, "POST", { action: "fee", type: fields.type, label: fields.label, amountMinor: majorToMinor(asText(fields.amount)), state: fields.state, effectiveAt: fields.effectiveAt || null, dueAt: fields.dueAt || null })) form.reset(); }
-        catch (cause) { setError((cause as Error).message); }
-      }}>
-        <select name="type" aria-label="Fee type">{["DEVELOPMENT", "MONTHLY_RECURRING", "BONUS", "CANCELLATION", "ADDITIONAL"].map((type) => <option key={type}>{type}</option>)}</select>
-        <input name="label" aria-label="Fee label" placeholder="Fee label" required />
-        <input name="amount" aria-label={`Fee amount in ${currency}`} placeholder={`Amount (${currency})`} type="text" inputMode="decimal" required />
-        <select name="state" aria-label="Fee state"><option>PLANNED</option><option>ACTIVE</option><option>TRIGGERED</option></select>
-        <label>Starts<input name="effectiveAt" type="date" /></label><label>Due<input name="dueAt" type="date" /></label>
-        <button className="ga-btn ga-btn-primary">Add fee</button>
-      </form>}
-      {!readOnly && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => void save(base, "POST", { action: "generate-recurring" })}>Generate due recurring charges</button>}
 
-      <h3>Charges</h3>
-      {data.charges.map((charge) => <article className="gp-card" key={asText(charge.id)}>
-        <div className="gp-inline"><strong>{asText(charge.label)}</strong><span>Due {dateValue(charge.due_at)}</span><span>{asText(charge.status)}</span><strong>{money(charge.amount_minor, currency)}</strong>
-          {!readOnly && !charge.fee_id && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditingCharge(editingCharge === asText(charge.id) ? null : asText(charge.id))}>Edit</button>}
+        {!readOnly && dirty && <div className="gx-pf-save"><span className="ga-muted ga-small">{exists ? "Unsaved changes" : "New contract"}</span>
+          <button type="button" className="ga-btn ga-btn-ghost" onClick={() => { setEditing(!exists); setCollected(savedCollected); setValue(exists ? minorToMajor(c?.value_minor) : ""); setPlan(c?.plan ?? "UPFRONT"); setStart(c?.start_date ?? data.today); }}>Discard</button>
+          <button type="button" className="ga-btn ga-btn-primary" onClick={save} disabled={busy || (editing && !(Number(value) > 0))}>{busy ? "Saving…" : exists ? "Save changes" : "Create contract"}</button>
+        </div>}
+
+        {exists && !editing && data.schedule.length > 0 && (
+          <ol className="gx-pf-schedule" aria-label="Payment schedule">
+            {data.schedule.map((s) => (
+              <li key={s.index} className={`is-${s.state}`}>
+                <span className="gx-pf-dot" aria-hidden="true" />
+                <span className="gx-li-main"><strong>{data.schedule.length > 1 ? `Instalment ${s.index}` : "Payment"}</strong><small><CalendarDays size={12} /> {formatDate(s.due_on)}</small></span>
+                <span className="gx-pf-amt">{show(s.amount_minor, currency)}</span>
+                <span className={`gx-pf-state is-${s.state}`}>{STATE_LABEL[s.state]}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </>}
+    </section>
+  );
+}
+
+function SubscriptionCard({ data, currency, exists, readOnly, onSave, onDelete }: { data: FinanceData; currency: string; exists: boolean; readOnly: boolean; onSave: (b: Record<string, unknown>) => Promise<boolean>; onDelete: () => void }) {
+  const c = data.contract;
+  const [editing, setEditing] = useState(false);
+  const [monthly, setMonthly] = useState(exists ? minorToMajor(c?.monthly_minor) : "");
+  const [start, setStart] = useState(c?.subscription_start ?? data.today);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { if (await onSave({ monthlyMinor: majorToMinor(monthly || "0"), subscriptionStart: start || null, ...(c ? {} : { currency }) })) setEditing(false); }
+    catch (e) { alert((e as Error).message); } finally { setBusy(false); }
+  };
+  const m = toNumber(c?.monthly_minor);
+  const active = exists && (!c?.subscription_start || c.subscription_start <= data.today);
+  return (
+    <section className="gx-card gx-glass gx-rise gx-pf-sub" style={rise(2)}>
+      <header className="gx-card-head"><span className="gx-card-icon"><Repeat size={16} /></span><h2>Subscription</h2>
+        {exists && !readOnly && !editing && <span className="gx-push ga-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditing(true)}>Edit</button><button type="button" className="ga-btn ga-btn-ghost gx-danger-btn" onClick={onDelete} aria-label="Delete subscription"><Trash2 size={15} /></button></span>}
+      </header>
+      {editing ? (
+        <div className="gx-pf-form">
+          <label>Monthly income<span className="gx-pf-money"><input inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^\d.]/g, ""))} placeholder="5000" aria-label="Monthly income" /><span className="gx-pf-cur">{currency}</span></span></label>
+          <label>Starts<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+          <div className="gx-pf-save"><button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditing(false)}>Cancel</button><button type="button" className="ga-btn ga-btn-primary" onClick={save} disabled={busy || !(Number(monthly) > 0)}>{busy ? "Saving…" : exists ? "Save" : "Add subscription"}</button></div>
         </div>
-        {editingCharge === asText(charge.id) && !readOnly && <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault(); const fields = Object.fromEntries(new FormData(event.currentTarget));
-          try { if (await save(`${base}/charges/${charge.id}`, "PATCH", { label: fields.label, amountMinor: majorToMinor(asText(fields.amount)), dueAt: fields.dueAt })) setEditingCharge(null); }
-          catch (cause) { setError((cause as Error).message); }
-        }}><label>Label<input name="label" defaultValue={asText(charge.label)} required /></label><label>Amount ({currency})<input name="amount" type="text" inputMode="decimal" defaultValue={minorToMajor(charge.amount_minor)} required /></label><label>Due<input name="dueAt" type="date" defaultValue={dateValue(charge.due_at)} required /></label><button className="ga-btn ga-btn-primary">Save charge</button></form>}
-        {!readOnly && charge.status !== "VOID" && <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault(); const form = event.currentTarget; const amount = asText(new FormData(form).get("amount"));
-          try { if (await save(base, "POST", { action: "payment", chargeId: charge.id, amountMinor: majorToMinor(amount) })) form.reset(); }
-          catch (cause) { setError((cause as Error).message); }
-        }}><input name="amount" aria-label={`Payment amount in ${currency}`} placeholder={`Payment (${currency})`} inputMode="decimal" required /><button className="ga-btn ga-btn-primary">Record payment</button></form>}
-      </article>)}
-      {!readOnly && <form className="gp-inline" onSubmit={async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault(); const form = event.currentTarget; const fields = Object.fromEntries(new FormData(form));
-        try { if (await save(base, "POST", { action: "charge", label: fields.label, amountMinor: majorToMinor(asText(fields.amount)), dueAt: fields.dueAt })) form.reset(); }
-        catch (cause) { setError((cause as Error).message); }
-      }}><input name="label" placeholder="Manual charge label" aria-label="Manual charge label" required /><input name="amount" placeholder={`Amount (${currency})`} aria-label={`Manual charge amount in ${currency}`} inputMode="decimal" required /><input name="dueAt" type="date" aria-label="Manual charge due date" required /><button className="ga-btn ga-btn-primary">Add manual charge</button></form>}
-
-      <h3>Payments</h3>
-      {data.payments.map((payment) => <div className="gp-row" key={asText(payment.id)}><span>Payment #{asText(payment.id)} · charge #{asText(payment.charge_id)}</span><strong>{money(payment.amount_minor, currency)}</strong>{!readOnly && !payment.reversal_of && BigInt(asText(payment.amount_minor)) > BigInt(0) && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => { if (confirm("Reverse this payment?")) void save(base, "POST", { action: "payment", chargeId: payment.charge_id, reversalOf: payment.id }); }}>Reverse</button>}</div>)}
-    </>}
-  </section>;
+      ) : exists ? (
+        <div className="gx-pf-subline">
+          <div><span className="ga-muted">Expected monthly</span><strong className="gx-pf-big">{show(m, currency)}</strong></div>
+          <div><span className="ga-muted">Per year</span><strong>{show(m * 12, currency)}</strong></div>
+          <div><span className="ga-muted">Since</span><strong>{formatDate(c?.subscription_start)}</strong>{!active && <small className="ga-muted">starts later</small>}</div>
+        </div>
+      ) : readOnly ? <p className="gx-empty-line">No subscription.</p> : (
+        <button type="button" className="gx-pf-add" onClick={() => setEditing(true)}><CircleDollarSign size={18} />Add a monthly subscription</button>
+      )}
+    </section>
+  );
 }

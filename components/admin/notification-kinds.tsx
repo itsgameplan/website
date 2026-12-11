@@ -1,0 +1,38 @@
+import { AtSign, Bell, Bot, FileText, Inbox, ListTodo, Mail, type LucideIcon } from "lucide-react";
+
+export type NotificationGroup = { kind: string; count: number; href: string; latest: string | null };
+export type NotificationItem = { id: string; kind: string; title: string; href: string; created_at: string };
+
+type KindInfo = { key: string; Icon: LucideIcon; one: string; many: string; tone: string };
+
+const KINDS: Record<string, KindInfo> = {
+  TASK_ASSIGNMENT: { key: "tasks", Icon: ListTodo, one: "new task", many: "new tasks", tone: "amber" },
+  MENTION: { key: "mentions", Icon: AtSign, one: "mention", many: "mentions", tone: "blue" },
+  DOCUMENT_ASSIGNMENT: { key: "documents", Icon: FileText, one: "document to review", many: "documents to review", tone: "green" },
+  NEW_MESSAGE: { key: "messages", Icon: Inbox, one: "new message", many: "new messages", tone: "violet" },
+};
+const AI: KindInfo = { key: "ai", Icon: Bot, one: "intelligence update", many: "intelligence updates", tone: "violet" };
+const GMAIL: KindInfo = { key: "gmail", Icon: Mail, one: "Gmail alert", many: "Gmail alerts", tone: "red" };
+const OTHER: KindInfo = { key: "other", Icon: Bell, one: "update", many: "updates", tone: "blue" };
+
+export function kindInfo(kind: string): KindInfo {
+  if (KINDS[kind]) return KINDS[kind];
+  if (kind.startsWith("GMAIL_")) return GMAIL;
+  if (kind.startsWith("AI_")) return AI;
+  return OTHER;
+}
+
+/** Merges the server's per-kind counts into one line per family (all AI kinds together, all Gmail kinds together). */
+export function summarise(groups: NotificationGroup[]) {
+  const merged = new Map<string, { info: KindInfo; count: number; href: string }>();
+  for (const g of groups) {
+    const info = kindInfo(g.kind);
+    const prev = merged.get(info.key);
+    if (prev) prev.count += g.count;
+    else merged.set(info.key, { info, count: g.count, href: g.href });
+  }
+  return [...merged.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Lets the side panel badge follow changes made on the Notifications page. */
+export const announceUnread = (unread: number) => window.dispatchEvent(new CustomEvent("gx-unread", { detail: unread }));

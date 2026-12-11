@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Search, Settings, Sparkles } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
+import { NotificationBell } from "@/components/admin/notification-bell";
 
 const SECTIONS = [
   { href: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard, admin: false, finance: false },
@@ -29,6 +30,12 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
     if (first.current) { first.current = false; return; }
     fetch("/api/admin/notifications?count=1", { cache: "no-store" }).then((res) => (res.ok ? res.json() : null)).then((data) => setUnread(data?.unread || 0)).catch(() => {});
   }, [path]);
+  // the Notifications page announces changes so the badge stays in step
+  useEffect(() => {
+    const on = (e: Event) => setUnread(Number((e as CustomEvent).detail) || 0);
+    window.addEventListener("gx-unread", on);
+    return () => window.removeEventListener("gx-unread", on);
+  }, []);
   const admin = user.role === "OWNER" || user.role === "ADMIN";
   const finance = admin || user.role === "FINANCE";
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
@@ -48,7 +55,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
           )}
           <div className="ga-top-user">
             <Link href="/admin/projects" className="gx-icon-round" aria-label="Search projects"><Search size={18} /></Link>
-            <Link href="/admin/notifications" className="gx-icon-round" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}><Bell size={18} />{unread > 0 && <i className="gx-bell-dot" />}</Link>
+                        <NotificationBell unread={unread} onUnread={setUnread} />
             <details className="gx-me-menu">
               <summary className="gx-me">
                 <span className="gx-me-avatar" aria-hidden="true">{initials(user.name || user.email)}</span>

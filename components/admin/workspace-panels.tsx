@@ -6,24 +6,23 @@ import type { AppUser } from "@/lib/permissions";
 import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
 import { majorToMinor } from "@/lib/money-input";
 import {
-  Activity, ArrowUpRight, BriefcaseBusiness, CalendarClock, CalendarDays, ChartNoAxesColumn, Check, ChevronRight, CircleCheck,
-  CircleDollarSign, Clock3, Coins, Flag, FolderKanban, FolderOpen, Layers, LayoutGrid, List, ListTodo, Plus, Repeat, Search,
-  Sparkles, TrendingUp, TriangleAlert, UsersRound, Wallet,
+  Activity, ArrowUpRight, BriefcaseBusiness, CalendarClock, CalendarDays, Check, CircleCheck,
+  Clock3, Coins, Flag, FolderKanban, FolderOpen, Layers, LayoutGrid, List, Plus, Repeat, Search,
+  TrendingUp, TriangleAlert, UsersRound, Wallet, File, FileText, FileSpreadsheet, FileImage, Presentation, Upload, Download, Trash2, UserPlus, Inbox,
 } from "lucide-react";
 import { ProjectIcon, ProjectIconPicker } from "@/components/admin/project-icon";
 import { TaskBoard, type BoardTask } from "@/components/admin/task-board";
-import { CountUp, Ring, Sparkline, rise } from "@/components/admin/motion";
+import { CountUp, Donut, Ring, Sparkline, rise } from "@/components/admin/motion";
 import { Smoke } from "@/components/admin/smoke";
 import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
-import { IntelligenceBlock } from "@/components/admin/intelligence/intelligence-block";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { CommunicationsTab, ProjectIntelligenceTab } from "@/components/admin/intelligence/communications-tab";
 
 type Project = { id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
 type Detail = { project: Project; members: { id: string; name: string; email: string; can_view_finance: boolean; can_edit: boolean }[]; tasks: BoardTask[]; milestones: { id: number; title: string; task_count: number; done_count: number }[]; activity: { id: number; action: string; actor_name: string | null; created_at: string }[] };
 type Comment = { id: string; body: string; author_name: string; author_id: string; created_at: string; deleted_at: string | null; mentions: string[]; attachments: { id: string; name: string }[] };
-type Document = { id: string; original_name: string; byte_size: string; description: string | null; created_at: string; assignments: { userId: string; name: string; acknowledgedAt: string | null }[] };
+type Document = { id: string; original_name: string; byte_size: string; description: string | null; created_at: string; uploaded_by: string | null; assignments: { userId: string; name: string; acknowledgedAt: string | null }[] };
 type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity" | "communications" | "intelligence";
 type TaskItem = { id: number; project_id: number; title: string; due_at: string | null; project_title: string };
 type Dashboard = {
@@ -35,7 +34,7 @@ type Dashboard = {
   activityByDay?: { day: string; count: number }[];
 };
 type Money = Record<string, string | number> & { currency: string };
-type Finance = { rows: (Money & { project_id: number; title: string; client_name: string })[]; totalsByCurrency: Money[]; monthlyTrend: { currency: string; billing_month: string; collected_minor: string }[]; collectedInRangeByCurrency: { currency: string; collected_minor: string }[]; overdueByCurrency: { currency: string; overdue_minor: string }[] };
+type Finance = { rows: (Money & { project_id: number; title: string; client_name: string })[]; totalsByCurrency: Money[]; monthlyTrend: { currency: string; billing_month: string; collected_minor: string }[]; collectedInRangeByCurrency: { currency: string; collected_minor: string }[] };
 
 const STATUSES = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"];
 
@@ -76,8 +75,8 @@ function useLoad<T>(path: string, initial?: T) {
   return { data, error, loading, reload };
 }
 
-function Head({ title, description, action, eyebrow = "Gameplan workspace" }: { title: ReactNode; description?: ReactNode; action?: ReactNode; eyebrow?: ReactNode }) {
-  return <header className="ga-head gx-rise"><div><p className="ga-label">{eyebrow}</p><h1>{title}</h1>{description && <p className="ga-muted">{description}</p>}</div>{action}</header>;
+function Head({ title, action }: { title: ReactNode; action?: ReactNode }) {
+  return <header className="ga-head gx-rise"><div><h1>{title}</h1></div>{action}</header>;
 }
 function ErrorLine({ message }: { message: string }) { return message ? <p role="alert" className="ga-error">{message}</p> : null; }
 function Status({ value }: { value: string }) { return <span className={`gx-status gx-status-${value.toLowerCase()}`}>{statusLabel(value)}</span>; }
@@ -130,17 +129,6 @@ function ProjectCards({ projects }: { projects: Project[] }) {
 
 /* ───────────────────────── dashboard ───────────────────────── */
 
-function Kpi({ icon, label, value, note, tone = "", i = 0, children }: { icon: ReactNode; label: string; value?: number; note?: ReactNode; tone?: string; i?: number; children?: ReactNode }) {
-  return (
-    <article className={`gx-kpi gx-glass gx-rise ${tone}`} style={rise(i)}>
-      <span className="gx-kpi-icon">{icon}</span>
-      <span className="gx-kpi-label">{label}</span>
-      {children ?? <strong className="gx-kpi-value"><CountUp value={value ?? 0} /></strong>}
-      {note && <small>{note}</small>}
-    </article>
-  );
-}
-
 const STATUS_TONES: Record<string, string> = { PLANNED: "planned", ACTIVE: "active", ON_HOLD: "on_hold", COMPLETED: "completed", CANCELLED: "cancelled" };
 
 /** "3h ago", "2d ago"; dates past a week fall back to the day. */
@@ -168,22 +156,11 @@ function CardHead({ icon, title, children }: { icon: ReactNode; title: string; c
   return <header className="gx-card-head"><span className="gx-card-icon">{icon}</span><h2>{title}</h2>{children}</header>;
 }
 
-/** Plain next steps worked out from the dashboard data (no AI involved): late work first, then money, then the next milestone. */
-function insightsFor(data: Dashboard, finance: Money[] | null | undefined) {
-  const out: { icon: ReactNode; text: string; href: string }[] = [];
-  const lateTasks = data.dueTasks.filter((t) => t.due_at && dueLabel(t.due_at).tone === "bad");
-  if (lateTasks.length) out.push({ icon: <Clock3 size={18} />, text: `Follow up on ${lateTasks.length} overdue task${lateTasks.length === 1 ? "" : "s"}`, href: `/admin/projects/${lateTasks[0].project_id}?tab=tasks` });
-  if (data.summary.overdue) out.push({ icon: <TriangleAlert size={18} />, text: `Review ${data.summary.overdue} project${data.summary.overdue === 1 ? "" : "s"} past due date`, href: "/admin/projects" });
-  const fin = finance?.[0];
-  if (fin && major(fin.contract_minor) > 0) out.push({ icon: <ChartNoAxesColumn size={18} />, text: "Review budget utilization", href: "/admin/finance" });
-  if (data.nextMilestones[0]) out.push({ icon: <Flag size={18} />, text: `Prepare ${data.nextMilestones[0].title}`, href: `/admin/projects/${data.nextMilestones[0].project_id}?tab=tasks` });
-  if (data.myTasks.length) out.push({ icon: <ListTodo size={18} />, text: `Work through your ${data.myTasks.length} open task${data.myTasks.length === 1 ? "" : "s"}`, href: `/admin/projects/${data.myTasks[0].project_id}?tab=tasks` });
-  return out.slice(0, 3);
-}
-
 const DUE_TONES = ["amber", "green", "violet", "blue"];
 
-export function DashboardPanel({ user, initial, finance }: { user: AppUser; initial?: Dashboard; finance?: Money[] | null }) {
+export type DashboardMessages = { inbox: number; fresh: number; recent: { id: number; name: string; excerpt: string; createdAt: string }[] };
+
+export function DashboardPanel({ user, initial, finance, messages }: { user: AppUser; initial?: Dashboard; finance?: Money[] | null; messages?: DashboardMessages | null }) {
   const { data, error } = useLoad<Dashboard>("/api/admin/dashboard", initial);
   const firstName = user.name.split(/\s+/)[0] || user.name;
   if (!data) return <section className="ga-pad gx-dash"><ErrorLine message={error} /></section>;
@@ -193,7 +170,6 @@ export function DashboardPanel({ user, initial, finance }: { user: AppUser; init
   const pct = (n: number) => (total ? Math.round((100 * n) / total) : 0);
   const activity = data.activityByDay ?? [];
   const activityTotal = activity.reduce((a, b) => a + b.count, 0);
-  const insights = insightsFor(data, finance);
   const fin = finance?.[0];
   const milestone = data.nextMilestones[0];
   const milestonePct = milestone?.task_count ? Math.round((100 * (milestone.done_count ?? 0)) / milestone.task_count) : 0;
@@ -203,11 +179,8 @@ export function DashboardPanel({ user, initial, finance }: { user: AppUser; init
       <div className="gx-dash-main">
         <header className="gx-hero gx-rise">
           <div>
-            <p className="gx-eyebrow" suppressHydrationWarning>{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</p>
             <h1>Welcome back, <span className="gx-grad">{firstName}</span></h1>
-            <p className="ga-muted">Here&apos;s what&apos;s happening across your workspace.</p>
           </div>
-          {canCreate(user) && <Link className="ga-btn ga-btn-primary gx-glow gx-hero-btn" href="/admin/projects/new"><Plus size={16} />New Project</Link>}
         </header>
         <ErrorLine message={error} />
 
@@ -294,29 +267,20 @@ export function DashboardPanel({ user, initial, finance }: { user: AppUser; init
         </section>
       </div>
 
-      <aside className="gx-dash-side">
-        <IntelligenceBlock />
-        <section className="gx-card gx-insights gx-rise" style={rise(2)}>
-          <Smoke className="gx-smoke-insight" hue="violet" d="M300 380 C 420 300, 520 160, 640 90 S 800 20, 880 10" />
-          <CardHead icon={<Sparkles size={18} />} title="Insights"><span className="gx-beta gx-push">Auto</span></CardHead>
-          {insights.length ? <>
-            <p className="gx-insights-lead">{insights.length} {insights.length === 1 ? "step" : "steps"} to keep momentum:</p>
-            <ul className="gx-insight-list">{insights.map((it) => <li key={it.text}><Link href={it.href}><span className="gx-insight-icon">{it.icon}</span>{it.text}<ChevronRight size={16} className="gx-push" /></Link></li>)}</ul>
-          </> : <p className="gx-insights-lead">Everything is on track. Nothing needs a follow-up right now.</p>}
-        </section>
+      <div className="gx-dash-pair">
+        {messages && (
+          <section className="gx-card gx-glass gx-rise gx-msg-card" style={rise(2)}>
+            <CardHead icon={<Inbox size={17} />} title="Messages"><Link href="/admin" className="gx-push gx-link">Open inbox <ArrowUpRight size={14} /></Link></CardHead>
+            {messages.inbox > 0 ? <>
+              <p className="gx-msg-lead"><strong><CountUp value={messages.inbox} /></strong> waiting for a reply{messages.fresh > 0 && <span className="gx-new-pill">{messages.fresh} new this week</span>}</p>
+              <ul className="gx-list">{messages.recent.map((m) => (
+                <li key={m.id}><Link href="/admin"><span className="gp-avatar">{initials(m.name)}</span><span className="gx-li-main"><strong>{m.name}</strong><small>{m.excerpt}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(m.createdAt)}</time></Link></li>
+              ))}</ul>
+            </> : <div className="gx-caught-up"><span><Check size={26} /></span><strong>Inbox clear</strong><p className="ga-muted">No website messages waiting for a reply.</p></div>}
+          </section>
+        )}
 
         <section className="gx-card gx-glass gx-rise" style={rise(3)}>
-          <CardHead icon={<Clock3 size={17} />} title="Recent Activity"><Link href={data.recentActivity[0] ? `/admin/projects/${data.recentActivity[0].project_id}?tab=activity` : "/admin/projects"} className="gx-push gx-link">View all <ArrowUpRight size={14} /></Link></CardHead>
-          {data.recentActivity.length ? (
-            <ol className="gx-feed">
-              {data.recentActivity.slice(0, 6).map((a) => (
-                <li key={a.id}><Link href={`/admin/projects/${a.project_id}?tab=activity`}><span className="gx-li-main"><strong>{humanize(a.action)}</strong><small>{a.project_title}{a.actor_name ? ` – by ${a.actor_name}` : ""}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(a.created_at)}</time></Link></li>
-              ))}
-            </ol>
-          ) : <p className="gx-empty-line">No project activity yet.</p>}
-        </section>
-
-        <section className="gx-card gx-glass gx-rise" style={rise(4)}>
           <CardHead icon={<UsersRound size={17} />} title="Assigned to Me"><span className="gx-count-pill">{data.myTasks.length}</span></CardHead>
           {data.myTasks.length ? (
             <ul className="gx-list">{data.myTasks.slice(0, 6).map((t) => <li key={t.id}><Link href={`/admin/projects/${t.project_id}?tab=tasks`}><span className="gx-li-main"><strong>{t.title}</strong><small>{t.project_title}</small></span>{t.due_at ? <Due value={t.due_at} /> : <span className="ga-muted ga-small">No date</span>}</Link></li>)}</ul>
@@ -324,7 +288,18 @@ export function DashboardPanel({ user, initial, finance }: { user: AppUser; init
             <div className="gx-caught-up"><span><Check size={26} /></span><strong>You&apos;re all caught up!</strong><p className="ga-muted">No open tasks assigned to you.</p></div>
           )}
         </section>
-      </aside>
+      </div>
+
+      <section className="gx-card gx-glass gx-rise gx-dash-bottom" style={rise(10)}>
+        <CardHead icon={<Clock3 size={17} />} title="Recent Activity"><Link href={data.recentActivity[0] ? `/admin/projects/${data.recentActivity[0].project_id}?tab=activity` : "/admin/projects"} className="gx-push gx-link">View all <ArrowUpRight size={14} /></Link></CardHead>
+        {data.recentActivity.length ? (
+          <ol className="gx-feed gx-feed-wide">
+            {data.recentActivity.slice(0, 8).map((a) => (
+              <li key={a.id}><Link href={`/admin/projects/${a.project_id}?tab=activity`}><span className="gx-li-main"><strong>{humanize(a.action)}</strong><small>{a.project_title}{a.actor_name ? ` – by ${a.actor_name}` : ""}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(a.created_at)}</time></Link></li>
+            ))}
+          </ol>
+        ) : <p className="gx-empty-line">No project activity yet.</p>}
+      </section>
     </section>
   );
 }
@@ -339,7 +314,7 @@ export function ProjectsPanel({ user, initial }: { user: AppUser; initial?: { pr
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
   return (
     <section className="ga-pad gx-page">
-      <Head title="Projects" description={<><CountUp value={data?.total ?? 0} /> projects · search, track and open your work.</>} action={canCreate(user) ? <Link className="ga-btn ga-btn-primary gx-glow" href="/admin/projects/new"><Plus size={15} />New project</Link> : undefined} />
+      <Head title="Projects" action={canCreate(user) ? <Link className="ga-btn ga-btn-primary gx-glow" href="/admin/projects/new"><Plus size={15} />New project</Link> : undefined} />
       <div className="gx-toolbar gx-glass gx-rise" style={rise(1)}>
         <label className="ga-search"><Search size={15} aria-hidden="true" /><input aria-label="Search projects" placeholder="Search project or client" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></label>
         <select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
@@ -364,9 +339,9 @@ export function ProjectsPanel({ user, initial }: { user: AppUser; initial?: { pr
 export function NewProjectPanel({ user }: { user: AppUser }) {
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [memberIds, setMemberIds] = useState<string[]>([]); const [createdId, setCreatedId] = useState<number | null>(null);
   const { data } = useLoad<{ members: { id: string; name: string; email: string }[] }>("/api/admin/staff");
-  const submit = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setBusy(true); setError(""); const form = new FormData(e.currentTarget); const fields = Object.fromEntries(form.entries()); try { const result = await api<{ id: number }>("/api/admin/projects", json("POST", { ...fields, memberIds })); setCreatedId(result.id); if (canFinance(user) && fields.contractValueMinor) await api(`/api/admin/projects/${result.id}/finance`, json("POST", { action: "contract", valueMinor: majorToMinor(String(fields.contractValueMinor)), currency: fields.currency || "EGP" })); window.location.assign(`/admin/projects/${result.id}`); } catch (err) { setError((err as Error).message); setBusy(false); } };
+  const submit = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setBusy(true); setError(""); const form = new FormData(e.currentTarget); const fields = Object.fromEntries(form.entries()); try { const result = await api<{ id: number }>("/api/admin/projects", json("POST", { ...fields, memberIds })); setCreatedId(result.id); if (canFinance(user) && fields.contractValueMinor) await api(`/api/admin/projects/${result.id}/finance`, json("PATCH", { valueMinor: majorToMinor(String(fields.contractValueMinor)), currency: fields.currency || "EGP", collectedMinor: "0" })); window.location.assign(`/admin/projects/${result.id}`); } catch (err) { setError((err as Error).message); setBusy(false); } };
   if (!canCreate(user)) return <p role="alert">Project creation is not available for this role.</p>;
-  return <><Head title="New project" description="Set up your project and its team." /><form className="gp-form" onSubmit={submit}><section className="gx-rise" style={rise(1)}><h2>Basic information</h2><label>Title<input name="title" required maxLength={160} /></label><label>Client<input name="clientName" required maxLength={160} /></label><label>Description<textarea name="description" rows={3} /></label><label>Status<select name="status"><option>PLANNED</option><option>ACTIVE</option><option>ON_HOLD</option></select></label><ProjectIconPicker /></section><section className="gx-rise" style={rise(2)}><h2>Team and schedule</h2><label>Team members<select aria-label="Add team member" value="" onChange={(e) => { if (e.target.value) setMemberIds([...new Set([...memberIds, e.target.value])]); }}><option value="">Select a member</option>{data?.members?.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}</select></label><div className="gp-chips">{memberIds.map((id) => <button type="button" className="gp-pill" key={id} onClick={() => setMemberIds(memberIds.filter((m) => m !== id))}>{data?.members?.find((m) => m.id === id)?.name || id} ×</button>)}</div><label>Start date<input name="startDate" type="date" /></label><label>Due date<input name="dueDate" type="date" /></label></section><section className="gx-rise" style={rise(3)}><h2>Environments</h2><label>Staging URL<input name="stagingUrl" type="url" placeholder="https://staging.example.com" /></label><label>Production URL<input name="productionUrl" type="url" placeholder="https://example.com" /></label></section>{canFinance(user) && <section className="gx-rise" style={rise(4)}><h2>Finance</h2><label>Contract value (whole currency units)<input name="contractValueMinor" type="text" inputMode="decimal" placeholder="80000.00" /></label><label>Currency<input name="currency" defaultValue="EGP" maxLength={3} pattern="[A-Z]{3}" /></label></section>}<ErrorLine message={error} />{createdId && <Link href={`/admin/projects/${createdId}`} className="ga-btn ga-btn-ghost">Open created project</Link>}<button className="ga-btn ga-btn-primary gx-glow" disabled={busy}>{busy ? "Creating…" : "Create project"}</button></form></>;
+  return <><Head title="New project" /><form className="gp-form" onSubmit={submit}><section className="gx-rise" style={rise(1)}><h2>Basic information</h2><label>Title<input name="title" required maxLength={160} /></label><label>Client<input name="clientName" required maxLength={160} /></label><label>Description<textarea name="description" rows={3} /></label><label>Status<select name="status"><option>PLANNED</option><option>ACTIVE</option><option>ON_HOLD</option></select></label><ProjectIconPicker /></section><section className="gx-rise" style={rise(2)}><h2>Team and schedule</h2><label>Team members<select aria-label="Add team member" value="" onChange={(e) => { if (e.target.value) setMemberIds([...new Set([...memberIds, e.target.value])]); }}><option value="">Select a member</option>{data?.members?.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}</select></label><div className="gp-chips">{memberIds.map((id) => <button type="button" className="gp-pill" key={id} onClick={() => setMemberIds(memberIds.filter((m) => m !== id))}>{data?.members?.find((m) => m.id === id)?.name || id} ×</button>)}</div><label>Start date<input name="startDate" type="date" /></label><label>Due date<input name="dueDate" type="date" /></label></section><section className="gx-rise" style={rise(3)}><h2>Environments</h2><label>Staging URL<input name="stagingUrl" type="url" placeholder="https://staging.example.com" /></label><label>Production URL<input name="productionUrl" type="url" placeholder="https://example.com" /></label></section>{canFinance(user) && <section className="gx-rise" style={rise(4)}><h2>Finance</h2><label>Contract value (whole currency units)<input name="contractValueMinor" type="text" inputMode="decimal" placeholder="80000.00" /></label><label>Currency<input name="currency" defaultValue="EGP" maxLength={3} pattern="[A-Z]{3}" /></label></section>}<ErrorLine message={error} />{createdId && <Link href={`/admin/projects/${createdId}`} className="ga-btn ga-btn-ghost">Open created project</Link>}<button className="ga-btn ga-btn-primary gx-glow" disabled={busy}>{busy ? "Creating…" : "Create project"}</button></form></>;
 }
 
 /* ───────────────────────── one project ───────────────────────── */
@@ -409,7 +384,6 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
       </nav>
       <ErrorLine message={message} />
       <div className="gx-tab-panel" key={tab}>
-        {tab === "overview" && <IntelligenceBlock projectId={id} />}
         {tab === "overview" && <div className="gp-section gx-glass"><p>{p.description || "No description yet."}</p><p className="ga-muted">Due {formatDate(p.due_date)} · {p.task_count} tasks</p>{canEditProject && <form className="gp-inline" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); mutate(`/api/admin/projects/${id}`, "PATCH", { status: f.get("status") }); }}><select name="status" defaultValue={p.status}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select><button className="ga-btn ga-btn-ghost">Update status</button></form>}{canEditProject && <><ProjectEditForm project={p} onSave={(v) => mutate(`/api/admin/projects/${id}`, "PATCH", v)} /><TeamForm id={id} user={user} onDone={reload} /><button type="button" className="ga-btn ga-btn-danger" onClick={async () => { if (confirm("Archive this project?")) { try { await api(`/api/admin/projects/${id}`, { method: "DELETE" }); window.location.assign("/admin/projects"); } catch (err) { setMessage((err as Error).message); } } }}>Archive project</button></>}</div>}
         {tab === "tasks" && <><TaskBoard projectId={id} tasks={data.tasks} members={data.members} milestones={data.milestones} userId={user.id} canEdit={canEditProject} onChange={reload} />{canEditProject && <details className="gp-milestone-admin gx-glass"><summary>Manage milestones</summary>{data.milestones.map((m) => <div className="gx-milestone" key={m.id}><span>{m.title}</span><Bar value={m.task_count ? (100 * m.done_count) / m.task_count : 0} /><small className="ga-muted">{m.done_count}/{m.task_count} tasks</small></div>)}<QuickForm label="Add milestone" fields={["title"]} onSubmit={(v) => mutate("/api/admin/projects/" + id + "/milestones", "POST", v)} /></details>}</>}
         {tab === "discussion" && <Discussion id={id} members={data.members} user={user} />}
@@ -448,11 +422,60 @@ function Discussion({ id, members, user }: { id: string; members: Detail["member
   return <div className="gp-section gx-glass"><h2>Discussion</h2><ErrorLine message={error || message} />{data?.comments?.map((c, i) => <article className="gp-card gx-comment gx-rise" style={rise(i)} id={`comment-${c.id}`} key={c.id}><header><span className="gp-avatar">{initials(c.author_name || "?")}</span><strong>{c.author_name || "Former member"}</strong> <small>{formatDate(c.created_at)}</small></header><p>{c.deleted_at ? "Comment deleted." : c.body}</p>{c.attachments.map((a) => <a key={a.id} href={`/api/admin/projects/${id}/documents/${a.id}`} target="_blank" rel="noopener noreferrer">{a.name}</a>)}{!c.deleted_at && (c.author_id === user.id || canCreate(user)) && <button type="button" className="ga-link-btn ga-link-danger" onClick={async () => { if (confirm("Delete this comment?")) { await api(`/api/admin/projects/${id}/comments/${c.id}`, { method: "DELETE" }); reload(); } }}>Delete</button>}</article>)}<form onSubmit={submit} className="gp-form"><label>New comment<textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} required maxLength={5000} placeholder="Share an update. Type @ to mention a teammate." /></label>{mentionMatch && <label>Mention teammates<select value="" onChange={(e) => { const member = members.find((m) => m.id === e.target.value); if (member) { setMentions([...new Set([...mentions, member.id])]); setBody(body.slice(0, body.length - mentionMatch[0].length) + `@${member.name} `); } }}><option value="">Select teammate</option>{members.filter((m) => m.name.toLowerCase().includes(mentionMatch[1].toLowerCase())).map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}</select></label>}<div className="gp-chips">{mentions.map((m) => <button type="button" className="gp-pill" key={m} onClick={() => setMentions(mentions.filter((id) => id !== m))}>@{members.find((member) => member.id === m)?.name} ×</button>)}</div><label>Attachment<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp" onChange={(e) => setFile(e.target.files?.[0] || null)} /></label><button className="ga-btn ga-btn-primary">Post comment</button></form></div>;
 }
 
+const DOC_KINDS: { test: RegExp; Icon: typeof FileText; tone: string; label: string }[] = [
+  { test: /\.pdf$/i, Icon: FileText, tone: "red", label: "PDF" },
+  { test: /\.(xlsx?|csv)$/i, Icon: FileSpreadsheet, tone: "green", label: "Sheet" },
+  { test: /\.(pptx?|key)$/i, Icon: Presentation, tone: "amber", label: "Slides" },
+  { test: /\.(png|jpe?g|webp|gif)$/i, Icon: FileImage, tone: "violet", label: "Image" },
+  { test: /\.(docx?|txt|rtf)$/i, Icon: FileText, tone: "blue", label: "Document" },
+];
+const docKind = (name: string) => DOC_KINDS.find((k) => k.test.test(name)) ?? { Icon: File, tone: "blue", label: "File" };
+const fileSize = (bytes: string) => { const n = Number(bytes); return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`; };
+
 function Documents({ id, members, user }: { id: string; members: Detail["members"]; user: AppUser }) {
   const { data, error, reload } = useLoad<{ documents: Document[] }>(`/api/admin/projects/${id}/documents`);
-  const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false); const [assigning, setAssigning] = useState<string | null>(null);
+  const canManage = user.role === "OWNER" || user.role === "ADMIN" || Boolean(members.find((m) => m.id === user.id)?.can_edit);
   const upload = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setBusy(true); const element = e.currentTarget; const form = new FormData(element); try { await api(`/api/admin/projects/${id}/documents`, { method: "POST", body: form }); element.reset(); reload(); setMessage(""); } catch (err) { setMessage((err as Error).message); } finally { setBusy(false); } };
-  return <div className="gp-section gx-glass"><h2>Documents</h2><ErrorLine message={error || message} />{data?.documents.map((d, i) => <article className="gp-card gx-rise" style={rise(i)} key={d.id}><a href={`/api/admin/projects/${id}/documents/${d.id}`} target="_blank" rel="noopener noreferrer">{d.original_name} ↗</a><p className="ga-muted">{d.description || `${Math.round(Number(d.byte_size) / 1024)} KB`} · {formatDate(d.created_at)}</p><small>Assigned: {d.assignments.map((a) => a.name + (a.acknowledgedAt ? " ✓" : "")).join(", ") || "Nobody"}</small><AssignmentForm projectId={id} documentId={d.id} members={members} onDone={reload} />{d.assignments.some((a) => a.userId === user.id && !a.acknowledgedAt) && <button type="button" className="ga-btn ga-btn-ghost" onClick={async () => { try { await api(`/api/admin/projects/${id}/documents/${d.id}/assignments`, { method: "PATCH" }); reload(); } catch (err) { setMessage((err as Error).message); } }}>Acknowledge</button>}</article>)}<form className="gp-inline" onSubmit={upload}><input name="file" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp" aria-label="Document" /><input name="description" placeholder="Description (optional)" aria-label="Description" /><button className="ga-btn ga-btn-primary" disabled={busy}>Upload</button></form></div>;
+  const remove = async (d: Document) => { if (!confirm(`Delete “${d.original_name}”? This can't be undone.`)) return; try { await api(`/api/admin/projects/${id}/documents/${d.id}`, { method: "DELETE" }); reload(); } catch (err) { setMessage((err as Error).message); } };
+  const docs = data?.documents ?? [];
+  return (
+    <div className="gp-section gx-glass">
+      <div className="gx-docs-head"><h2>Documents</h2><span className="ga-count">{docs.length}</span>
+        <form className="gx-doc-upload" onSubmit={upload}>
+          <input name="file" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.webp" aria-label="Document" />
+          <input name="description" placeholder="Description (optional)" aria-label="Description" />
+          <button className="ga-btn ga-btn-primary" disabled={busy}><Upload size={15} />{busy ? "Uploading…" : "Upload"}</button>
+        </form>
+      </div>
+      <ErrorLine message={error || message} />
+      {data && !docs.length && <p className="gx-empty-line">No documents yet. Upload the first one above.</p>}
+      <div className="gx-doc-grid">
+        {docs.map((d, i) => {
+          const k = docKind(d.original_name);
+          const mine = d.assignments.find((a) => a.userId === user.id && !a.acknowledgedAt);
+          return (
+            <article className={`gx-doc gx-tone-${k.tone} gx-rise`} style={rise(i)} key={d.id}>
+              <a className="gx-doc-main" href={`/api/admin/projects/${id}/documents/${d.id}`} download title={`Download ${d.original_name}`}>
+                <span className="gx-doc-icon"><k.Icon size={26} /><small>{k.label}</small></span>
+                <strong className="gx-doc-title">{d.original_name}</strong>
+                {d.description && <span className="gx-doc-desc">{d.description}</span>}
+                <span className="gx-doc-meta"><CalendarDays size={12} />{formatDate(d.created_at)}<span aria-hidden="true">·</span>{fileSize(d.byte_size)}</span>
+              </a>
+              <div className="gx-doc-actions">
+                {d.assignments.length > 0 && <span className="gx-doc-assigned" title={d.assignments.map((a) => a.name + (a.acknowledgedAt ? " ✓" : "")).join(", ")}><UsersRound size={13} />{d.assignments.length}</span>}
+                {mine && <button type="button" className="ga-link-btn" onClick={async () => { try { await api(`/api/admin/projects/${id}/documents/${d.id}/assignments`, { method: "PATCH" }); reload(); } catch (err) { setMessage((err as Error).message); } }}>Acknowledge</button>}
+                <button type="button" className="gx-doc-btn" aria-label={`Assign ${d.original_name}`} aria-expanded={assigning === d.id} onClick={() => setAssigning(assigning === d.id ? null : d.id)}><UserPlus size={15} /></button>
+                <a className="gx-doc-btn" href={`/api/admin/projects/${id}/documents/${d.id}`} download aria-label={`Download ${d.original_name}`}><Download size={15} /></a>
+                {(canManage || d.uploaded_by === user.id) && <button type="button" className="gx-doc-btn gx-doc-del" aria-label={`Delete ${d.original_name}`} onClick={() => remove(d)}><Trash2 size={15} /></button>}
+              </div>
+              {assigning === d.id && <div className="gx-doc-assign"><AssignmentForm projectId={id} documentId={d.id} members={members} onDone={() => { setAssigning(null); reload(); }} /></div>}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 /* ───────────────────────── finance ───────────────────────── */
@@ -477,6 +500,12 @@ function TrendChart({ items, currency }: { items: Finance["monthlyTrend"]; curre
   );
 }
 
+/** A slim meter for the finance cards: how big this figure is against its reference. */
+function Meter({ value, of, tone }: { value: number; of: number; tone: string }) {
+  const pct = of > 0 ? Math.max(0, Math.min(100, (100 * value) / of)) : 0;
+  return <span className={`gx-meter gx-meter-${tone}`} aria-hidden="true"><span style={{ ["--w" as string]: `${pct}%` }} /></span>;
+}
+
 export function FinancePanel({ user, initial }: { user: AppUser; initial?: Finance }) {
   const [search, setSearch] = useState(""); const [debounced, setDebounced] = useState(""); const [status, setStatus] = useState(""); const [currency, setCurrency] = useState(""); const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [sort, setSort] = useState("title");
   useEffect(() => { const t = window.setTimeout(() => setDebounced(search), 250); return () => window.clearTimeout(t); }, [search]);
@@ -484,62 +513,81 @@ export function FinancePanel({ user, initial }: { user: AppUser; initial?: Finan
   const { data, error, loading } = useLoad<Finance>(`/api/admin/finance?${query}`, initial);
   if (!canFinance(user)) return <p role="alert">Finance access denied.</p>;
   const rows = [...(data?.rows || [])].sort((a, b) => { if (sort === "title") return String(a.title).localeCompare(String(b.title)); const key = sort === "collected" ? "collected_minor" : "outstanding_minor"; const left = BigInt(String(a[key] || 0)); const right = BigInt(String(b[key] || 0)); return left === right ? 0 : left > right ? -1 : 1; });
+  const many = (data?.totalsByCurrency.length ?? 0) > 1;
   return (
     <section className="ga-pad gx-page">
-      <Head title="Finance" description="Contract commitments, charges and collected payments, per currency." action={<a className="ga-btn ga-btn-ghost" href={`/api/admin/finance/export?${query}`}>Download CSV</a>} />
-      <div className="gx-toolbar gx-glass gx-rise" style={rise(1)}>
+      <Head title="Finance" action={<a className="ga-btn ga-btn-ghost" href={`/api/admin/finance/export?${query}`}>Download CSV</a>} />
+      <ErrorLine message={error} />
+      {data && !data.totalsByCurrency.length && <div className="ga-empty gx-rise"><Wallet size={28} /><p>No financial records yet.</p></div>}
+      {data?.totalsByCurrency.map((total, ci) => {
+        const cur = String(total.currency);
+        const fmt = moneyFmt(cur);
+        const contract = major(total.contract_minor), collected = major(total.collected_minor), remaining = major(total.outstanding_minor);
+        const due = major(total.due_minor), overdue = major(total.overdue_minor), mrr = major(total.mrr_minor);
+        const pct = contract ? Math.round((100 * collected) / contract) : 0;
+        return (
+          <div key={cur} className="gx-currency">
+            {many && <h2 className="gx-currency-title gx-rise" style={rise(ci * 6)}><span className="gx-cur-badge">{cur}</span>totals</h2>}
+            <div className="gx-fin-row">
+              <article className="gx-fin-hero gx-glass gx-rise" style={rise(ci * 6 + 1)}>
+                <Donut size={132} stroke={16} label={`${pct}% of ${fmt(contract)} contracted is collected`} parts={[{ value: collected, className: "gx-arc-collected" }, { value: Math.max(0, contract - collected), className: "gx-arc-remaining" }]}>
+                  <strong><CountUp value={pct} format={(n) => `${Math.round(n)}%`} /></strong><small>collected</small>
+                </Donut>
+                <div className="gx-fin-hero-text">
+                  <div><span><i className="gx-dot gx-arc-contract" />Contracted</span><strong className="gx-money"><CountUp value={contract} format={fmt} /></strong></div>
+                  <div><span><i className="gx-dot gx-arc-collected" />Collected</span><strong className="gx-money gx-pos"><CountUp value={collected} format={fmt} /></strong></div>
+                </div>
+              </article>
+              <article className="gx-fin-tile gx-glass gx-rise" style={rise(ci * 6 + 2)}>
+                <span className="gx-fin-tile-top"><Wallet size={16} />Remaining</span>
+                <strong className="gx-money"><CountUp value={remaining} format={fmt} /></strong>
+                <Meter value={remaining} of={contract} tone="amber" /><small>{contract ? `${Math.round((100 * remaining) / contract)}% of contracted` : "No contracts"}</small>
+              </article>
+              <article className="gx-fin-tile gx-glass gx-rise" style={rise(ci * 6 + 3)}>
+                <span className="gx-fin-tile-top"><CalendarClock size={16} />Due to date</span>
+                <strong className="gx-money"><CountUp value={due} format={fmt} /></strong>
+                <Meter value={Math.min(collected, due)} of={due} tone="green" /><small>{due ? `${Math.round((100 * Math.min(collected, due)) / due)}% of it collected` : "Nothing due yet"}</small>
+              </article>
+              <article className={`gx-fin-tile gx-glass gx-rise ${overdue > 0 ? "is-alert" : ""}`} style={rise(ci * 6 + 4)}>
+                <span className="gx-fin-tile-top"><TriangleAlert size={16} />Overdue</span>
+                <strong className="gx-money"><CountUp value={overdue} format={fmt} /></strong>
+                <Meter value={overdue} of={due} tone="red" /><small>{overdue > 0 ? "past its due date" : "Nothing late"}</small>
+              </article>
+              <article className="gx-fin-tile gx-glass gx-rise" style={rise(ci * 6 + 5)}>
+                <span className="gx-fin-tile-top"><Repeat size={16} />Monthly income</span>
+                <strong className="gx-money"><CountUp value={mrr} format={fmt} /></strong>
+                <span className="gx-fin-bars" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} className={mrr ? "is-on" : ""} />)}</span><small>{mrr ? `${fmt(mrr * 12)} a year` : "No subscriptions"}</small>
+              </article>
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="gx-toolbar gx-glass gx-rise" style={rise(8)}>
         <label className="ga-search"><Search size={15} aria-hidden="true" /><input aria-label="Search finance projects" placeholder="Search project or client" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         <select aria-label="Project status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
         <input aria-label="Currency" placeholder="Currency (EGP)" value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} className="gx-narrow" />
         <input aria-label="From date" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
         <input aria-label="To date" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        <select aria-label="Sort finance projects" value={sort} onChange={(e) => setSort(e.target.value)}><option value="title">Title</option><option value="collected">Collected</option><option value="outstanding">Outstanding</option></select>
+        <select aria-label="Sort finance projects" value={sort} onChange={(e) => setSort(e.target.value)}><option value="title">Title</option><option value="collected">Collected</option><option value="outstanding">Remaining</option></select>
       </div>
-      <ErrorLine message={error} />
+
       <div className="gx-results" aria-busy={loading}>
-        {data && !data.totalsByCurrency.length && <div className="ga-empty gx-rise"><Wallet size={28} /><p>No financial records yet.</p></div>}
         {data?.totalsByCurrency.map((total, ci) => {
           const cur = String(total.currency);
-          const fmt = moneyFmt(cur);
-          const overdue = data.overdueByCurrency.find((r) => r.currency === cur)?.overdue_minor;
           const inRange = data.collectedInRangeByCurrency.find((r) => r.currency === cur)?.collected_minor;
-          const due = major(total.due_minor), collected = major(total.collected_minor);
-          const fees = [["development", "Development"], ["additional", "Additional"], ["bonus", "Bonus"], ["cancellation", "Cancellation"]] as const;
-          const feeTotal = fees.reduce((a, [k]) => a + major(total[`${k}_minor`]), 0);
           return (
-            <div key={cur} className="gx-currency">
-              <h2 className="gx-currency-title gx-rise" style={rise(ci * 8 + 2)}><span className="gx-cur-badge">{cur}</span>totals</h2>
-              <div className="gx-kpis gx-kpis-6">
-                <Kpi i={ci * 8 + 3} icon={<BriefcaseBusiness size={17} />} label="Contracted"><strong className="gx-kpi-value gx-money"><CountUp value={major(total.contract_minor)} format={fmt} /></strong></Kpi>
-                <Kpi i={ci * 8 + 4} icon={<CircleDollarSign size={17} />} label="Collected, all time" tone="gx-tone-green"><strong className="gx-kpi-value gx-money"><CountUp value={collected} format={fmt} /></strong></Kpi>
-                <Kpi i={ci * 8 + 5} icon={<CalendarClock size={17} />} label="Due to date"><strong className="gx-kpi-value gx-money"><CountUp value={due} format={fmt} /></strong></Kpi>
-                <Kpi i={ci * 8 + 6} icon={<Wallet size={17} />} label="Outstanding" tone="gx-tone-blue"><strong className="gx-kpi-value gx-money"><CountUp value={major(total.outstanding_minor)} format={fmt} /></strong></Kpi>
-                <Kpi i={ci * 8 + 7} icon={<TriangleAlert size={17} />} label="Overdue" tone={major(overdue) > 0 ? "gx-tone-red" : ""}><strong className="gx-kpi-value gx-money"><CountUp value={major(overdue)} format={fmt} /></strong></Kpi>
-                <Kpi i={ci * 8 + 8} icon={<Repeat size={17} />} label="MRR"><strong className="gx-kpi-value gx-money"><CountUp value={major(total.mrr_minor)} format={fmt} /></strong></Kpi>
-              </div>
-              <div className="gx-grid-fin">
-                <section className="gx-card gx-glass gx-rise" style={rise(ci * 8 + 9)}>
-                  <header className="gx-card-head"><span className="gx-card-icon"><TrendingUp size={16} /></span><h2>Collected per month</h2><span className="gx-push ga-small ga-muted">{(from || to) ? "selected period" : "last 12 months with payments"}: {money(inRange, cur)}</span></header>
-                  <TrendChart items={data.monthlyTrend} currency={cur} />
-                </section>
-                <section className="gx-card gx-glass gx-rise gx-collect" style={rise(ci * 8 + 10)}>
-                  <header className="gx-card-head"><span className="gx-card-icon"><CircleDollarSign size={16} /></span><h2>Collection</h2></header>
-                  <div className="gx-collect-ring"><Ring value={due ? Math.min(100, Math.round((100 * collected) / due)) : null} size={120} stroke={10} label="Collected as a share of the amount due to date" /><p className="ga-muted ga-small">of the amount due to date is collected</p></div>
-                  <h3 className="ga-label">Fee schedule</h3>
-                  {feeTotal ? <>
-                    <div className="gx-stack">{fees.filter(([k]) => major(total[`${k}_minor`]) > 0).map(([k], i) => <span key={k} className={`gx-fee-${k}`} style={{ flexGrow: major(total[`${k}_minor`]), ...rise(i) }} />)}</div>
-                    <ul className="gx-legend">{fees.map(([k, label]) => <li key={k}><i className={`gx-dot gx-fee-${k}`} />{label}<strong>{money(total[`${k}_minor`], cur)}</strong></li>)}</ul>
-                  </> : <p className="gx-empty-line">No fees yet.</p>}
-                </section>
-              </div>
-            </div>
+            <section key={cur} className="gx-card gx-glass gx-rise" style={rise(9 + ci)}>
+              <header className="gx-card-head"><span className="gx-card-icon"><TrendingUp size={16} /></span><h2>Collected per month{many ? ` · ${cur}` : ""}</h2><span className="gx-push ga-small ga-muted">{(from || to) ? "selected period" : "recent months"}: {money(inRange, cur)}</span></header>
+              <TrendChart items={data.monthlyTrend} currency={cur} />
+            </section>
           );
         })}
         {data && rows.length > 0 && (
-          <section className="gx-card gx-glass gx-rise" style={rise(4)}>
+          <section className="gx-card gx-glass gx-rise" style={rise(11)}>
             <header className="gx-card-head"><span className="gx-card-icon"><BriefcaseBusiness size={16} /></span><h2>Projects</h2><span className="ga-count">{rows.length}</span></header>
-            <div className="gx-fin-table" role="table" aria-label="Projects by collected and outstanding">
-              <div className="gx-fin-tr gx-fin-th" role="row"><span role="columnheader">Project</span><span role="columnheader">Contract</span><span role="columnheader">Collected</span><span role="columnheader">Outstanding</span><span role="columnheader">Collected share</span></div>
+            <div className="gx-fin-table" role="table" aria-label="Projects by collected and remaining">
+              <div className="gx-fin-tr gx-fin-th" role="row"><span role="columnheader">Project</span><span role="columnheader">Contract</span><span role="columnheader">Collected</span><span role="columnheader">Remaining</span><span role="columnheader">Collected share</span></div>
               {rows.map((r, i) => {
                 const c = major(r.collected_minor), o = major(r.outstanding_minor);
                 return (
@@ -558,9 +606,4 @@ export function FinancePanel({ user, initial }: { user: AppUser; initial?: Finan
       </div>
     </section>
   );
-}
-
-export function NotificationsPanel() {
-  const { data, error, reload } = useLoad<{ notifications: { id: string; title: string; href: string; read_at: string | null; created_at: string }[] }>("/api/admin/notifications");
-  return <><Head title="Notifications" description="Mentions and assignments." /><ErrorLine message={error} /><div className="gp-list">{data?.notifications?.length ? data.notifications.map((n, i) => <a href={n.href} className={`gp-row gx-rise ${n.read_at ? "" : "gx-unread"}`} style={rise(i)} key={n.id} onClick={() => { api("/api/admin/notifications", json("PATCH", { id: n.id })).then(reload).catch(() => {}); }}><strong>{n.title}</strong><span className="ga-muted">{formatDate(n.created_at)}</span>{!n.read_at && <span className="gp-pill">New</span>}</a>) : data ? <p className="ga-empty">No notifications.</p> : null}</div></>;
 }

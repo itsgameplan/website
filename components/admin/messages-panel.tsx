@@ -164,9 +164,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
       <section className="ga-pad gx-page">
         <div className="ga-head gx-rise">
           <div>
-            <p className="ga-label">Website inbox</p>
             <h1>Messages</h1>
-            <p className="ga-muted">Everything sent through the Contact, Venture Program and Advisory forms, in English and Arabic.</p>
           </div>
           <div className="ga-head-actions">
             <button type="button" className="ga-btn ga-btn-ghost" onClick={exportCsv} disabled={exporting}>

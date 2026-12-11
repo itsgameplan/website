@@ -133,6 +133,7 @@ model project {
   user                      user?                      @relation(fields: [created_by], references: [id], onUpdate: NoAction)
   project_activity          project_activity[]
   project_charge            project_charge[]
+  project_collection_event  project_collection_event[]
   project_comment           project_comment[]
   project_contract          project_contract?
   project_document          project_document[]
@@ -212,15 +213,20 @@ model project_comment_mention {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model project_contract {
-  project_id  BigInt    @id
-  value_minor BigInt    @default(0)
-  currency    String    @default("EGP") @db.Char(3)
-  signed_at   DateTime? @db.Date
-  notes       String?
-  updated_by  String?
-  updated_at  DateTime  @default(now()) @db.Timestamptz(6)
-  project     project   @relation(fields: [project_id], references: [id], onUpdate: NoAction)
-  user        user?     @relation(fields: [updated_by], references: [id], onUpdate: NoAction)
+  project_id         BigInt    @id
+  value_minor        BigInt    @default(0)
+  currency           String    @default("EGP") @db.Char(3)
+  signed_at          DateTime? @db.Date
+  notes              String?
+  plan               String    @default("UPFRONT")
+  instalments        Int       @default(1)
+  collected_minor    BigInt?
+  monthly_minor      BigInt    @default(0)
+  subscription_start DateTime? @db.Date
+  updated_by         String?
+  updated_at         DateTime  @default(now()) @db.Timestamptz(6)
+  project            project   @relation(fields: [project_id], references: [id], onUpdate: NoAction)
+  user               user?     @relation(fields: [updated_by], references: [id], onUpdate: NoAction)
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -264,6 +270,19 @@ model project_fee {
   @@index([project_id, type, state], map: "project_fee_project_idx")
 }
 
+/// Every change to a contract's collected amount (positive or negative), for the monthly collection trend.
+model project_collection_event {
+  id          BigInt   @id @default(autoincrement())
+  project_id  BigInt
+  currency    String   @db.Char(3)
+  delta_minor BigInt
+  recorded_by String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  project     project  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([project_id, created_at], map: "project_collection_event_project_idx")
+}
+
 model project_financial_summary {
   project_id         BigInt   @id
   currency           String   @db.Char(3)
@@ -276,6 +295,7 @@ model project_financial_summary {
   due_minor          BigInt   @default(0)
   collected_minor    BigInt   @default(0)
   outstanding_minor  BigInt   @default(0)
+  overdue_minor      BigInt   @default(0)
   calculated_at      DateTime @default(now()) @db.Timestamptz(6)
   project            project  @relation(fields: [project_id], references: [id], onUpdate: NoAction)
 

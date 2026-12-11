@@ -108,9 +108,11 @@ export async function uploadDocument(projectId: string, userId: string, file: Fi
 
 export async function documentUrl(projectId: string, documentId: string) {
   if (!/^[1-9]\d*$/.test(documentId)) throw new CollaborationError("Document not found.", 404);
-  const { rows } = await pool.query<{ object_key: string }>(`SELECT object_key FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL`, [documentId, projectId]);
+  const { rows } = await pool.query<{ object_key: string; original_name: string }>(`SELECT object_key, original_name FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL`, [documentId, projectId]);
   if (!rows[0]) throw new CollaborationError("Document not found.", 404);
-  return assets().url(rows[0].object_key, { expiresIn: 60 });
+  // always a download (never rendered inline at the storage origin), under its original file name
+  const ascii = rows[0].original_name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return assets().url(rows[0].object_key, { expiresIn: 60, responseContentDisposition: `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(rows[0].original_name)}` });
 }
 
 export async function assignDocument(projectId: string, documentId: string, assignedBy: string, userIds: string[], dueAt: string | null) {

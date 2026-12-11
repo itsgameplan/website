@@ -274,7 +274,7 @@
 }
 
 /* Settings → Integrations */
-.gi-int { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.gi-int { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .gi-int-card { display: grid; gap: 14px; }
 .gi-int-head { display: flex; gap: 12px; align-items: flex-start; }
 .gi-int-head h2 { margin: 0 0 4px; }

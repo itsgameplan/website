@@ -33,7 +33,6 @@ export function SettingsPanel({ me }: { me: Me }) {
       <div className="ga-head">
         <div>
           <h1>Settings</h1>
-          <p className="ga-muted">Manage who can sign in to this panel, your own password, and connected services.</p>
         </div>
       </div>
       <div className="ga-tabs ga-subtabs" role="tablist" aria-label="Settings">
