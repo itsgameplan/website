@@ -249,10 +249,10 @@ export async function intelligenceSummary(user: AppUser, projectId?: string) {
   const { financeProjectIds } = await import("@/lib/intelligence/access");
   const finance = await financeProjectIds(user);
   const { rows } = await pool.query<{ pending: number; high: number; risks: number; followups: number }>(`SELECT
-      count(*) FILTER (WHERE status='PENDING')::int AS pending,
-      count(*) FILTER (WHERE status='PENDING' AND (priority IN ('HIGH','URGENT') OR risk='HIGH'))::int AS high,
-      count(*) FILTER (WHERE status='PENDING' AND type IN ('ADD_PROJECT_RISK','ADD_BLOCKER','FLAG_SCOPE_CHANGE'))::int AS risks,
-      count(*) FILTER (WHERE status='PENDING' AND type='CREATE_FOLLOW_UP')::int AS followups
+      count(*) FILTER (WHERE s.status='PENDING')::int AS pending,
+      count(*) FILTER (WHERE s.status='PENDING' AND (s.priority IN ('HIGH','URGENT') OR s.risk='HIGH'))::int AS high,
+      count(*) FILTER (WHERE s.status='PENDING' AND s.type IN ('ADD_PROJECT_RISK','ADD_BLOCKER','FLAG_SCOPE_CHANGE'))::int AS risks,
+      count(*) FILTER (WHERE s.status='PENDING' AND s.type='CREATE_FOLLOW_UP')::int AS followups
     FROM ai_project_suggestion s JOIN project p ON p.id=s.project_id AND p.archived=false
     WHERE ($1::bigint[] IS NULL OR s.project_id = ANY($1::bigint[])) AND (NOT s.restricted_financial OR $2::bigint[] IS NULL OR s.project_id = ANY($2::bigint[]))
       AND (s.expires_at IS NULL OR s.expires_at > now())`, [visible, finance]);
