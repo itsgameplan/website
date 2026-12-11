@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { assertSameOrigin, requireAdmin } from "@/lib/permissions";
 import { getMessage } from "@/lib/messages";
-import { aiConfigured, describeAiError, draftModel, draftReply } from "@/lib/ai";
+import { aiConfigured, describeAiError, draftModel, draftReply, EmptyDraftError } from "@/lib/ai";
 
 /** POST /api/messages/:id/draft — admins only: a Claude-drafted first reply (Anthropic API). Never sends anything. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
@@ -19,8 +19,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({ draft, model: draftModel() }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     const { status, message: error } = describeAiError(err);
-    // status and error class only: never the prompt, the visitor's message or the key
-    console.error("[api/messages/draft] Anthropic call failed:", err instanceof Error ? `${err.name}${"status" in err ? ` ${String((err as { status: unknown }).status)}` : ""}` : "error");
+    // error class, HTTP status / stop reason and token count only: never the prompt, the visitor's message or the key
+    const detail = err instanceof EmptyDraftError ? `stop_reason=${err.stopReason} output_tokens=${err.outputTokens}`
+      : err instanceof Error && "status" in err ? `status=${String((err as { status: unknown }).status)}` : "";
+    console.error("[api/messages/draft] Anthropic call failed:", err instanceof Error ? err.name : "error", detail);
     return NextResponse.json({ error }, { status });
   }
 }

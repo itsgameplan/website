@@ -30,3 +30,26 @@ test("API failures name Anthropic and say what to do", () => {
   for (const s of [400, 401, 403, 404, 429, 500, 529]) assert.ok(!/gateway/i.test(describeAiError(err(s)).message));
   assert.equal(describeAiError(new Error("boom")).status, 500);
 });
+
+test("leaves room for thinking and keeps effort low; effort can be omitted for models without it", async () => {
+  const { draftRequest } = await import("@/lib/ai");
+  process.env.ANTHROPIC_FAST_MODEL = "fast-model";
+  delete process.env.AI_DRAFT_EFFORT;
+  const m = { id: 1, kind: "contact" as const, name: "Sam", email: "sam@visitor.example", company: null, phone: null, answers: {}, notes: null, message: "Hi", locale: "en" as const, page: null, createdAt: "2026-12-01T00:00:00Z" };
+  const req = draftRequest(m);
+  assert.ok(req.max_tokens >= 1500, "thinking counts toward max_tokens, so 400 can leave no room for text");
+  assert.deepEqual(req.output_config, { effort: "low" });
+  assert.ok(!("thinking" in req), "Haiku 5.5 / Opus 5.5 reject thinking: disabled; the param stays unset");
+  process.env.AI_DRAFT_EFFORT = "none";
+  assert.ok(!("output_config" in draftRequest(m)));
+  delete process.env.AI_DRAFT_EFFORT;
+});
+
+test("empty, cut-off and refused drafts get their own messages", async () => {
+  const { EmptyDraftError } = await import("@/lib/ai");
+  assert.match(describeAiError(new EmptyDraftError("max_tokens", 2000)).message, /ran out of room/);
+  assert.match(describeAiError(new EmptyDraftError("refusal", 3)).message, /declined/);
+  assert.equal(describeAiError(new EmptyDraftError("refusal", 3)).status, 422);
+  assert.match(describeAiError(new EmptyDraftError("end_turn", 0)).message, /empty draft/);
+  assert.equal(new EmptyDraftError("max_tokens", 1).name, "EmptyDraftError");
+});
