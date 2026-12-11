@@ -4,6 +4,7 @@ import { AccessError } from "@/lib/intelligence/access";
 import { intelligenceFlags, FeatureDisabledError } from "@/lib/intelligence/flags";
 import { dropScope, hasSendScope, OAuthError, SEND_SCOPE } from "@/lib/intelligence/google-oauth";
 import { gmail, GmailApiError } from "@/lib/intelligence/gmail-client";
+import { markReplied } from "@/lib/message-inbox";
 
 /**
  * Replies to website form messages, sent through the clicking member's own Gmail (gmail.send).
@@ -189,13 +190,17 @@ const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
  * Sends one reply the member wrote, from their own Gmail, to the form message's sender.
  * clientToken makes a double click or a retried request send at most once.
  */
-export async function sendReply(user: AppUser, formMessageId: number, input: { subject?: unknown; body?: unknown; clientToken?: unknown }) {
+export async function sendReply(user: AppUser, formMessageId: number, input: { subject?: unknown; body?: unknown; clientToken?: unknown; includeQuote?: unknown }) {
   requireMessagesAccess(user);
   if (!intelligenceFlags().gmailSend) throw new FeatureDisabledError("Sending from Gmail");
   const clientToken = typeof input.clientToken === "string" && TOKEN.test(input.clientToken) ? input.clientToken : null;
   if (!clientToken) throw new ReplyInputError("Refresh the page and try again.");
-  const subject = cleanSubject(input.subject), body = cleanBody(input.body);
+  const subject = cleanSubject(input.subject);
   const m = await formMessage(formMessageId);
+  // "Send email" straight from an AI draft: the original is quoted under the draft, as in the compose view
+  const body = cleanBody(input.includeQuote === true && typeof input.body === "string"
+    ? `${input.body.replace(/\s+$/, "")}\n\n${quoteOriginal({ name: m.name, email: m.email, message: m.message, createdAt: m.created_at })}`
+    : input.body);
   const conn = await myConnection(user.id);
   const block = blocked(conn);
   if (block) throw new SendBlockedError(block);
@@ -253,5 +258,7 @@ export async function sendReply(user: AppUser, formMessageId: number, input: { s
   } catch { /* threading still works through threadId */ }
   await pool.query(`UPDATE form_message_reply SET status='SENT', gmail_message_id=$2, gmail_thread_id=$3, rfc822_message_id=$4, sent_at=now() WHERE id=$1`,
     [replyId, sent.id, sent.threadId, rfcId]);
+  // a sent reply moves the message to Replied (best effort: the mail is already sent)
+  try { await markReplied(formMessageId, user.id, "SENT"); } catch { /* the reply record above still shows it */ }
   return { sent: true, replyId, gmailMessageId: sent.id, threadId: sent.threadId, duplicate: false };
 }

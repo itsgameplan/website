@@ -137,3 +137,9 @@ html, body { margin: 0; }
 .ga-draft input:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 2px; }
 .ga-reply-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ga-muted, #9a9a9a); }
 .ga-reply-history li { display: flex; align-items: center; gap: 6px; }
+
+/* Inbox / Replied */
+.ga-box-tabs { margin: 0 0 14px; }
+.ga-box-tabs .ga-tab { display: inline-flex; align-items: center; gap: 6px; }
+.ga-replied-tag { background: rgba(120, 200, 160, .16); color: #a7dcc4; }
+.ga-draft-send { display: grid; gap: 6px; margin-top: 8px; }

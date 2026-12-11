@@ -23,8 +23,9 @@ async function main() {
   const { pool } = await import("@/lib/db");
   const { MESSAGES_SCHEMA } = await import("@/lib/messages");
   const { DEMOS_SCHEMA } = await import("@/lib/demos-schema");
+  const { MESSAGE_STATUS_SCHEMA } = await import("@/lib/message-inbox");
   try {
-    await setup(getMigrations, auth, pool, MESSAGES_SCHEMA + DEMOS_SCHEMA);
+    await setup(getMigrations, auth, pool, MESSAGES_SCHEMA + DEMOS_SCHEMA + MESSAGE_STATUS_SCHEMA);
   } finally {
     await pool.end();
   }

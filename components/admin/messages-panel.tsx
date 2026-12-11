@@ -2,23 +2,31 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, Download, Mail, RefreshCw, Search, Sparkles } from "lucide-react";
-import type { FormMessage, MessageKind } from "@/lib/messages";
+import { CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Download, Inbox, Mail, RefreshCw, Search, Send, Sparkles, Undo2 } from "lucide-react";
+import type { MessageKind } from "@/lib/messages";
+import type { Box, InboxMessage } from "@/lib/message-inbox";
 import { formatStamp } from "@/lib/format";
 import { CountUp, rise } from "@/components/admin/motion";
 import { ReplyComposer } from "@/components/admin/reply-composer";
 
-type Result = { messages: FormMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number> };
+type Result = { messages: InboxMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number>; box: Box; boxes: Record<Box, number> };
 
 const KIND_LABEL: Record<MessageKind, string> = { venture: "Venture Program", advisory: "Advisory", contact: "Contact" };
 const TABS: (MessageKind | "all")[] = ["all", "venture", "advisory", "contact"];
 const PAGE_SIZE = 25;
 
 const fmtDate = (iso: string) => formatStamp(iso);
+const DEFAULT_SUBJECT = "Re: your message to Gameplan";
+const newToken = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
-/** All form messages from the site, newest first: filter by form, search, page through, expand to read. */
+/**
+ * All form messages from the site: Inbox (not dealt with yet) and Replied (a reply was sent from GamePlan, or an
+ * admin moved it by hand). Filter by form, search, page through, expand to read, reply.
+ */
 export function MessagesPanel({ initial }: { initial?: Result }) {
   const router = useRouter();
+  const [box, setBox] = useState<Box>("inbox");
+  const [moveNote, setMoveNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [kind, setKind] = useState<MessageKind | "all">("all");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -41,8 +49,8 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
       : { ok: false, text: "Gmail wasn't connected. You can try again from a message, or from Email settings." }));
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
-  // the server rendered page 1 of all forms; skip fetching that same view again on mount
-  const loadedKey = useRef(initial ? "all||1|0" : "");
+  // the server rendered page 1 of the inbox; skip fetching that same view again on mount
+  const loadedKey = useRef(initial ? "inbox|all||1|0" : "");
 
   // search as you type, without a request per keystroke
   useEffect(() => {
@@ -51,11 +59,11 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
   }, [query]);
 
   useEffect(() => {
-    const key = `${kind}|${search.trim()}|${page}|${reloadKey}`;
+    const key = `${box}|${kind}|${search.trim()}|${page}|${reloadKey}`;
     if (loadedKey.current === key) return;
     loadedKey.current = key;
     const ctrl = new AbortController();
-    const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+    const params = new URLSearchParams({ box, page: String(page), pageSize: String(PAGE_SIZE) });
     if (kind !== "all") params.set("kind", kind);
     if (search.trim()) params.set("q", search.trim());
     fetch(`/api/messages?${params}`, { signal: ctrl.signal, cache: "no-store" })
@@ -68,7 +76,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
       .catch((err) => { if (err.name !== "AbortError") setError(err.message || "Could not load messages."); })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
     return () => ctrl.abort();
-  }, [kind, search, page, reloadKey, router]);
+  }, [box, kind, search, page, reloadKey, router]);
 
   // Claude (Anthropic API): draft a first reply for one message
   const [drafts, setDrafts] = useState<Record<number, { busy?: boolean; text?: string; error?: string }>>({});
@@ -106,6 +114,48 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
   const refresh = useCallback(() => { setLoading(true); setReloadKey((k) => k + 1); }, []);
   const pickKind = (k: MessageKind | "all") => { setLoading(true); setKind(k); setPage(1); setOpen(null); };
   const goPage = (p: number) => { setLoading(true); setPage(p); setOpen(null); };
+  const pickBox = (b: Box) => { if (b === box) return; setLoading(true); setBox(b); setPage(1); setOpen(null); setComposing(null); setMoveNote(null); };
+
+  // move a message between Inbox and Replied by hand
+  const [moving, setMoving] = useState<number | null>(null);
+  const moveTo = async (id: number, to: Box) => {
+    setMoving(id); setMoveNote(null);
+    try {
+      const res = await fetch(`/api/messages/${id}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ box: to }) });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
+      setMoveNote({ ok: true, text: to === "replied" ? "Moved to Replied." : "Moved back to the Inbox." });
+      setOpen(null); refresh();
+    } catch (err) { setMoveNote({ ok: false, text: err instanceof Error ? err.message : "Could not move the message." }); }
+    finally { setMoving(null); }
+  };
+
+  // "Send email" under a finished AI draft: sends the (edited) draft with the original quoted, from your Gmail
+  const [sending, setSending] = useState<Record<number, { busy?: boolean; error?: string; token: string }>>({});
+  const sendDraft = async (m: InboxMessage) => {
+    const token = sending[m.id]?.token ?? newToken();
+    setSending((s) => ({ ...s, [m.id]: { busy: true, token } }));
+    try {
+      const ctxRes = await fetch(`/api/messages/${m.id}/reply`, { cache: "no-store" });
+      const ctx = await ctxRes.json().catch(() => null);
+      if (!ctxRes.ok) throw new Error(ctx?.error ?? `HTTP ${ctxRes.status}`);
+      // can't send from GamePlan yet (not connected / no send permission): the composer explains and offers the fix
+      if (!ctx.canSend) { setSending((s) => ({ ...s, [m.id]: { token } })); setComposing(m.id); return; }
+      const res = await fetch(`/api/messages/${m.id}/reply`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject: ctx.subject || DEFAULT_SUBJECT, body: drafts[m.id]?.text ?? "", includeQuote: true, clientToken: token }) });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (body?.reason) { setSending((s) => ({ ...s, [m.id]: { token } })); setComposing(m.id); return; }
+        throw new Error(body?.error ?? `HTTP ${res.status}`);
+      }
+      setSending((s) => { const next = { ...s }; delete next[m.id]; return next; });
+      setDrafts((d) => { const next = { ...d }; delete next[m.id]; return next; });
+      setMoveNote({ ok: true, text: `Sent to ${m.email} from your Gmail and moved to Replied.` });
+      setOpen(null); refresh();
+    } catch (err) {
+      setSending((s) => ({ ...s, [m.id]: { token, error: err instanceof Error ? err.message : "Could not send." } }));
+    }
+  };
 
   const allCount = data ? Object.values(data.byKind).reduce((a, b) => a + b, 0) : 0;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -127,13 +177,23 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
         </div>
         {exportNote && <p className={exportNote.ok ? "ga-note" : "ga-error"} role="status">{exportNote.text}</p>}
         {gmailNote && <p className={gmailNote.ok ? "ga-note" : "ga-error"} role="status">{gmailNote.text}</p>}
+        {moveNote && <p className={moveNote.ok ? "ga-note" : "ga-error"} role="status">{moveNote.text}</p>}
+
+        <div className="ga-tabs ga-box-tabs gx-rise" role="tablist" aria-label="Inbox or replied">
+          <button type="button" role="tab" aria-selected={box === "inbox"} className={`ga-tab ${box === "inbox" ? "is-on" : ""}`} onClick={() => pickBox("inbox")}>
+            <Inbox size={15} aria-hidden="true" />Inbox<span className="ga-count">{data ? data.boxes.inbox : "–"}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={box === "replied"} className={`ga-tab ${box === "replied" ? "is-on" : ""}`} onClick={() => pickBox("replied")}>
+            <CheckCheck size={15} aria-hidden="true" />Replied<span className="ga-count">{data ? data.boxes.replied : "–"}</span>
+          </button>
+        </div>
 
         <div className="gx-kpis gx-kpis-4">
           {TABS.map((t, i) => (
             <button key={t} type="button" className={`gx-kpi gx-glass gx-rise gx-kpi-btn gx-kind-tile-${t} ${kind === t ? "is-on" : ""}`} style={rise(i)} onClick={() => pickKind(t)} aria-pressed={kind === t}>
               <span className="gx-kpi-label">{t === "all" ? "All forms" : KIND_LABEL[t]}</span>
               <strong className="gx-kpi-value"><CountUp value={data ? (t === "all" ? allCount : data.byKind[t]) : 0} /></strong>
-              <small>{t === "all" ? "messages received" : "submissions"}</small>
+              <small>{box === "replied" ? "replied" : t === "all" ? "waiting for a reply" : "in the inbox"}</small>
             </button>
           ))}
         </div>
@@ -157,7 +217,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
 
         <div className="ga-list" aria-busy={loading} key={data?.messages.map((m) => m.id).join(",")}>
           {data && data.messages.length === 0 && !loading && (
-            <p className="ga-empty">{search || kind !== "all" ? "No messages match." : "No messages yet. They'll appear here as soon as someone sends a form."}</p>
+            <p className="ga-empty">{search || kind !== "all" ? "No messages match." : box === "replied" ? "Nothing here yet. Messages move here when you send a reply, or with Move to Replied." : "Inbox zero. New form messages appear here."}</p>
           )}
           {data?.messages.map((m, i) => {
             const isOpen = open === m.id;
@@ -170,7 +230,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
                     <span className="ga-muted">{m.company ? `${m.company} · ` : ""}{m.email}</span>
                   </span>
                   <span className="ga-msg-preview ga-muted">{m.notes || Object.values(m.answers).join(" · ") || m.message.split("\n").find((l) => l.trim() && !l.endsWith(","))}</span>
-                  <span className="ga-msg-date ga-muted">{fmtDate(m.createdAt)}{m.locale === "ar" && <span className="ga-lang">AR</span>}</span>
+                  <span className="ga-msg-date ga-muted">{fmtDate(m.createdAt)}{m.locale === "ar" && <span className="ga-lang">AR</span>}{m.replied && <span className="ga-lang ga-replied-tag">Replied</span>}</span>
                   <ChevronDown size={16} className="ga-chev" aria-hidden="true" />
                 </button>
                 {isOpen && (
@@ -182,6 +242,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
                       {Object.entries(m.answers).map(([q, a]) => <div key={q}><dt>{q}</dt><dd>{a}</dd></div>)}
                       {m.notes && <div><dt>Notes</dt><dd>{m.notes}</dd></div>}
                       <div><dt>Sent from</dt><dd>{m.page ? <a href={m.page} target="_blank" rel="noreferrer">{m.page.replace(/^https?:\/\//, "")}</a> : "—"}</dd></div>
+                      {m.replied && <div><dt>Replied</dt><dd>{m.replied.how === "SENT" ? "Reply sent from GamePlan" : "Marked as replied"}{m.replied.by ? ` by ${m.replied.by}` : ""} · {fmtDate(m.replied.at)}</dd></div>}
                     </dl>
                     <div className="ga-letter">
                       <span className="ga-label">Full message</span>
@@ -193,9 +254,12 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
                         <button type="button" className="ga-btn ga-btn-ghost" onClick={() => draftFor(m.id)} disabled={drafts[m.id]?.busy}>
                           <Sparkles size={15} />{drafts[m.id]?.busy ? "Drafting…" : drafts[m.id]?.text ? "Redraft" : "Draft a reply with AI"}
                         </button>
+                        {m.replied
+                          ? <button type="button" className="ga-btn ga-btn-ghost" onClick={() => moveTo(m.id, "inbox")} disabled={moving === m.id}><Undo2 size={15} />{moving === m.id ? "Moving…" : "Move back to Inbox"}</button>
+                          : <button type="button" className="ga-btn ga-btn-ghost" onClick={() => moveTo(m.id, "replied")} disabled={moving === m.id}><CheckCheck size={15} />{moving === m.id ? "Moving…" : "Move to Replied"}</button>}
                       </div>
                       {composing === m.id && (
-                        <ReplyComposer key={`${m.id}-${drafts[m.id]?.text ? "d" : "n"}`} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)}
+                        <ReplyComposer key={`${m.id}-${drafts[m.id]?.text ? "d" : "n"}`} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)} onSent={refresh}
                           mailto={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message to Gameplan")}${drafts[m.id]?.text ? `&body=${encodeURIComponent(drafts[m.id].text!)}` : ""}`} />
                       )}
                       {drafts[m.id]?.error && <p className="ga-error" role="alert">{drafts[m.id].error}</p>}
@@ -205,6 +269,17 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
                           <textarea dir={m.locale === "ar" ? "rtl" : "ltr"} rows={8} value={drafts[m.id].text}
                             onChange={(e) => setDrafts((d) => ({ ...d, [m.id]: { ...d[m.id], text: e.target.value } }))} />
                         </label>
+                      )}
+                      {drafts[m.id]?.text?.trim() && !drafts[m.id]?.busy && composing !== m.id && (
+                        <div className="ga-draft-send">
+                          <div className="ga-actions">
+                            <button type="button" className="ga-btn ga-btn-primary" onClick={() => sendDraft(m)} disabled={sending[m.id]?.busy}>
+                              <Send size={15} />{sending[m.id]?.busy ? "Sending…" : "Send email"}
+                            </button>
+                          </div>
+                          <small className="ga-muted">Sends this draft to {m.email} from your Gmail, with their message quoted below it.</small>
+                          {sending[m.id]?.error && <p className="ga-error" role="alert">{sending[m.id].error}</p>}
+                        </div>
                       )}
                     </div>
                   </div>

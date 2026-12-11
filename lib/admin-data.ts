@@ -6,7 +6,8 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { auth } from "@/lib/auth";
 import { isAdmin, type AppRole, type AppUser } from "@/lib/permissions";
 import { ProjectError } from "@/lib/projects";
-import { MESSAGE_KINDS, type FormMessage, type MessageKind } from "@/lib/messages";
+import type { FormMessage, MessageKind } from "@/lib/messages";
+import { listInbox, type Box } from "@/lib/message-inbox";
 
 /**
  * Read side of the admin workspace, on Prisma. Pages call these on the server and stream the result
@@ -320,21 +321,8 @@ export const toMessage = (r: MessageRow): FormMessage => ({
   createdAt: r.created_at.toISOString(),
 });
 
-export async function listMessages({ kind, search, page = 1, pageSize = 25 }: { kind?: MessageKind; search?: string; page?: number; pageSize?: number }) {
-  const q = search?.trim();
-  const where: Prisma.form_messageWhereInput = {
-    ...(kind ? { kind } : {}),
-    ...(q ? { OR: (["name", "email", "company", "message"] as const).map((f) => ({ [f]: { contains: q, mode: "insensitive" } })) } : {}),
-  };
-  const size = Math.min(100, Math.max(1, Math.floor(pageSize)));
-  const skip = (Math.max(1, Math.floor(page)) - 1) * size;
-  const [list, total, totals] = await Promise.all([
-    prisma.form_message.findMany({ where, orderBy: [{ created_at: "desc" }, { id: "desc" }], take: size, skip }),
-    prisma.form_message.count({ where }),
-    prisma.form_message.groupBy({ by: ["kind"], _count: { _all: true } }),
-  ]);
-  const byKind = Object.fromEntries(MESSAGE_KINDS.map((k) => [k, 0])) as Record<MessageKind, number>;
-  for (const t of totals) if (t.kind in byKind) byKind[t.kind as MessageKind] = t._count._all;
-  return { messages: list.map(toMessage), total, page: Math.floor(skip / size) + 1, pageSize: size, byKind };
+/** Admin message list: Inbox or Replied, filtered by form and search (see lib/message-inbox.ts). */
+export async function listMessages(opts: { kind?: MessageKind; search?: string; page?: number; pageSize?: number; box?: Box }) {
+  return listInbox(opts);
 }
 export type MessagesData = Awaited<ReturnType<typeof listMessages>>;

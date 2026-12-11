@@ -5,7 +5,7 @@ import { listMessages } from "@/lib/admin-data";
 
 /**
  * POST /api/messages — public: the site's forms store each submission here.
- * GET  /api/messages — admins only: ?kind=venture|advisory|contact&q=search&page=1&pageSize=25
+ * GET  /api/messages — admins only: ?box=inbox|replied&kind=venture|advisory|contact&q=search&page=1&pageSize=25
  */
 
 /* very small per-IP limiter for the public POST (per server instance) */
@@ -57,6 +57,7 @@ export async function GET(req: NextRequest) {
   try {
     const result = await listMessages({
       kind,
+      box: sp.get("box") === "replied" ? "replied" : "inbox",
       search: sp.get("q") ?? undefined,
       page: Number(sp.get("page")) || 1,
       pageSize: Number(sp.get("pageSize")) || 25,
