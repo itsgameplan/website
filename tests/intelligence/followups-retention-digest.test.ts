@@ -145,4 +145,16 @@ describe("digest", () => {
     assert.deepEqual(outbound, []);
     void pm; void fin; void admin;
   });
+
+  test("dashboard summary counts pending suggestions (columns shared with project are qualified)", async () => {
+    const { pool } = db;
+    await pool.query(`DELETE FROM ai_project_suggestion`);
+    await addSuggestion(pool, project, { type: "ADD_PROJECT_RISK", priority: "HIGH" });
+    await addSuggestion(pool, project, { type: "CREATE_FOLLOW_UP" });
+    await addSuggestion(pool, project, { type: "ADD_PROJECT_NOTE", status: "APPLIED" });
+    const { intelligenceSummary } = await import("@/lib/intelligence/mailbox");
+    const s = await intelligenceSummary({ id: "adm", role: "ADMIN" } as AppUser);
+    assert.deepEqual({ pending: s?.pending, high: s?.high, risks: s?.risks, followups: s?.followups }, { pending: 2, high: 1, risks: 1, followups: 1 });
+    assert.equal((await intelligenceSummary({ id: "adm", role: "ADMIN" } as AppUser, project))?.pending, 2);
+  });
 });
