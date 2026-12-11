@@ -137,4 +137,8 @@ Owners and admins can answer Contact, Venture Program and Advisory messages from
 3. The reply goes to the person who sent the form, from your own Gmail address. The original message is quoted underneath; edit anything you like.
 4. Press **Send**. The reply appears in your Gmail Sent folder, and the message shows who replied and when. Later replies stay in the same Gmail conversation.
 
+**Faster with AI:** after **Draft a reply with AI** finishes, edit the draft if you like and press **Send email**. It goes to the sender from your Gmail, with their message quoted underneath.
+
+**Inbox and Replied:** new messages are in the **Inbox**. A message moves to **Replied** on its own when a reply is sent from GamePlan. Use **Move to Replied** for messages you dealt with another way (a phone call, a reply from your own mail app), and **Move back to Inbox** to undo. Each replied message shows who handled it and when.
+
 If sending from GamePlan isn't available, **Open in my email app** works as before. You can remove the permission any time from your Google account's third-party access page.

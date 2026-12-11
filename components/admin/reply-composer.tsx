@@ -29,7 +29,7 @@ async function json<T>(res: Response): Promise<T> {
  * In-app reply to a website form message, sent from the signed-in member's own Gmail when they press Send.
  * Falls back to the member's email app (mailto) when sending from GamePlan isn't possible.
  */
-export function ReplyComposer({ messageId, rtl, draft, onClose, mailto }: { messageId: number; rtl: boolean; draft?: string; onClose: () => void; mailto: string }) {
+export function ReplyComposer({ messageId, rtl, draft, onClose, onSent, mailto }: { messageId: number; rtl: boolean; draft?: string; onClose: () => void; onSent?: () => void; mailto: string }) {
   const [ctx, setCtx] = useState<Context | null>(null);
   const [loadError, setLoadError] = useState("");
   const [subject, setSubject] = useState("");
@@ -93,9 +93,9 @@ export function ReplyComposer({ messageId, rtl, draft, onClose, mailto }: { mess
   if (sentTo) {
     return (
       <div className="ga-compose">
-        <p className="ga-note" role="status"><CircleCheck size={15} aria-hidden="true" /> Sent to {sentTo} from {ctx.from ?? "your Gmail"}. It&apos;s in your Gmail Sent folder too.</p>
+        <p className="ga-note" role="status"><CircleCheck size={15} aria-hidden="true" /> Sent to {sentTo} from {ctx.from ?? "your Gmail"}. It&apos;s in your Gmail Sent folder too, and the message moves to Replied.</p>
         {history}
-        <div className="ga-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={onClose}>Done</button></div>
+        <div className="ga-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={() => { onClose(); onSent?.(); }}>Done</button></div>
       </div>
     );
   }

@@ -34,6 +34,7 @@ before(async () => {
   db = await installTestDatabase();
   const { MESSAGES_SCHEMA } = await import("@/lib/messages");
   await db.pool.query(MESSAGES_SCHEMA);
+  await db.pool.query((await import("@/lib/message-inbox")).MESSAGE_STATUS_SCHEMA);
   admin = await addUser(db.pool, "owen", "ADMIN", "Owen Admin");
   member = await addUser(db.pool, "mia", "MEMBER");
 });
@@ -43,6 +44,7 @@ beforeEach(async () => {
   google = new FakeGoogle();
   (await oauth()).setGoogleFetchForTests(google.fetch);
   await db.pool.query(`DELETE FROM form_message_reply`);
+  await db.pool.query(`DELETE FROM form_message_status`);
   await db.pool.query(`DELETE FROM email_connection`);
   const { rows } = await db.pool.query(`INSERT INTO form_message(kind,name,email,message,locale) VALUES('contact','Sam Visitor','sam@visitor.example',$1,'en') RETURNING id`, ["Hello,\nI'd like a demo."]);
   formId = Number(rows[0].id);
@@ -159,6 +161,17 @@ describe("sending", () => {
     assert.equal(again.duplicate, true);
     assert.equal(google.sent.length, 1);
     assert.equal((await replyContext(admin, formId)).replies[0].sentBy, "Owen Admin");
+    // a sent reply moves the message to Replied on its own
+    const status = (await db.pool.query(`SELECT replied_how, replied_by FROM form_message_status WHERE form_message_id=$1`, [formId])).rows[0];
+    assert.deepEqual(status, { replied_how: "SENT", replied_by: admin.id });
+  });
+
+  test("Send email from an AI draft quotes the original under the draft", async () => {
+    const { sendReply } = await mod();
+    await grantSend(await addLiveConnection(db.pool, admin.id));
+    await sendReply(admin, formId, { subject: "Re: your message to Gameplan", body: "Thanks Sam!\n", includeQuote: true, clientToken: tok() });
+    const { body } = decode(google.sent[0].mime);
+    assert.match(body, /^Thanks Sam!\r\n\r\nOn .* UTC, Sam Visitor <sam@visitor\.example> wrote:\r\n> Hello,\r\n> I'd like a demo\.$/);
   });
 
   test("a second reply continues the Gmail thread", async () => {
