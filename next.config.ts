@@ -1,9 +1,14 @@
 import type { NextConfig } from "next";
+import { NOINDEX_SOURCES, REDIRECTS } from "./lib/seo/redirects";
 
 const nextConfig: NextConfig = {
-  // the demo sign-in became the client portal: keep old links (and bookmarks) working
+  // old addresses keep working: see lib/seo/redirects.ts
   async redirects() {
-    return [{ source: "/:lang(en|ar)/demo", destination: "/:lang/client", permanent: true }];
+    return REDIRECTS;
+  },
+  // private areas never show up in search results (sign-in is what protects them)
+  async headers() {
+    return NOINDEX_SOURCES.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }));
   },
   /* config options here */
   experimental: {

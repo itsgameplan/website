@@ -7,6 +7,8 @@
 .gp-block-hint { font-size: 10px; letter-spacing: .14em; color: rgba(245,242,233,.5); white-space: nowrap; }
 .gp-page-split .gp-block-head { display: block; }
 .gp-swap { animation: gp-swap .45s cubic-bezier(.2,.7,.2,1) both; }
+/* every option's panel is in the page (so it can be read without clicking); only the chosen one shows */
+.gp-swap[hidden] { display: none !important; }
 @keyframes gp-swap { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .gp-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .gp-checks > * { display: flex; gap: 11px; align-items: flex-start; line-height: 1.5; color: rgba(245,242,233,.86); }

@@ -21,9 +21,6 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
   const [model, setModel] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const [preset, setPreset] = useState<Record<string, string[]>>({});
-  const a = c.audiences[aud];
-  const k = c.capabilities[cap];
-  const s = c.process[step];
   const Prev = locale === "ar" ? ArrowRight : ArrowLeft;
   const Next = locale === "ar" ? ArrowLeft : ArrowRight;
   const MODEL_IDS = ["project", "programme", "embedded"];
@@ -57,7 +54,8 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   </button>
                 ))}
               </div>
-              <div key={a.id} className="gp-aud-panel gp-swap" role="tabpanel">
+              {c.audiences.map((a, i) => (
+              <div key={a.id} className="gp-aud-panel gp-swap" role="tabpanel" hidden={aud !== i}>
                 <h3 className="gp-display">{a.headline}</h3>
                 <div className="gp-aud-cols">
                   <div>
@@ -73,6 +71,7 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   {a.cta}<ArrowUpRight size={18} />
                 </button>
               </div>
+              ))}
             </div>
           </Reveal>
         </div>
@@ -93,13 +92,15 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   </li>
                 ))}
               </ol>
-              <div key={k.title} className="gp-caps-panel gp-swap">
-                <span className="gp-caps-num gp-display">0{cap + 1}</span>
+              {c.capabilities.map((k, i) => (
+              <div key={k.title} className="gp-caps-panel gp-swap" hidden={cap !== i}>
+                <span className="gp-caps-num gp-display">0{i + 1}</span>
                 <h3 className="gp-display">{k.title}</h3>
                 <p>{k.desc}</p>
                 <span className="gp-mono">{c.deliverablesLabel}</span>
                 <ul className="gp-checks">{k.deliverables.map((x) => <li key={x}><Check size={16} />{x}</li>)}</ul>
               </div>
+              ))}
             </div>
           </Reveal>
         </div>
@@ -139,7 +140,8 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
                 ))}
                 <span className="gp-stepper-bar"><i /></span>
               </div>
-              <div key={s.title} className="gp-stepper-panel gp-swap">
+              {c.process.map((s, i) => (
+              <div key={s.title} className="gp-stepper-panel gp-swap" hidden={step !== i}>
                 <div>
                   <h3 className="gp-display">{s.title}</h3>
                   <p>{s.desc}</p>
@@ -149,6 +151,7 @@ export function AdvisoryPage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   <ul className="gp-checks">{s.get.map((x) => <li key={x}><Check size={16} />{x}</li>)}</ul>
                 </div>
               </div>
+              ))}
               <div className="gp-stepper-nav">
                 <button type="button" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0} aria-label={p.prev}><Prev size={18} /></button>
                 <span className="gp-mono">0{step + 1} / 0{c.process.length}</span>

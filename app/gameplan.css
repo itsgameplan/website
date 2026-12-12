@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800;900&family=Anton&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root{--sky:#4090E0;--haze:#B8D6EB;--paper:#F5F4EC;--red:#EA4926;--ink:#111111}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0}button,a{ -webkit-tap-highlight-color:transparent}button{font:inherit;cursor:pointer}a{text-decoration:none}button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--red);outline-offset:5px}
