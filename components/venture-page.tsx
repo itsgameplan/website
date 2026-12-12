@@ -45,7 +45,6 @@ export function VenturePage({ locale, t }: { locale: Locale; t: Dictionary }) {
   const [preset, setPreset] = useState<Record<string, string[]>>({});
   const [journeyRef, progress] = useScrollProgress<HTMLOListElement>();
   const d = c.deal[deal];
-  const st = c.stages[stage];
 
   return (
     <PageShell locale={locale} t={t} page="venture">
@@ -76,10 +75,12 @@ export function VenturePage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   ))}
                   <span className="gp-seg-thumb" style={{ "--i": deal, "--n": c.deal.length } as CSSProperties} />
                 </div>
-                <div key={d.id} className="gp-swap">
-                  <h3 className="gp-display">{d.headline}</h3>
-                  <ul className="gp-checks">{d.points.map((pt) => <li key={pt}><Check size={16} />{pt}</li>)}</ul>
-                </div>
+                {c.deal.map((o, i) => (
+                  <div key={o.id} className="gp-swap" hidden={deal !== i}>
+                    <h3 className="gp-display">{o.headline}</h3>
+                    <ul className="gp-checks">{o.points.map((pt) => <li key={pt}><Check size={16} />{pt}</li>)}</ul>
+                  </div>
+                ))}
                 <p className="gp-deal-note gp-mono">{c.dealNote}</p>
               </div>
             </div>
@@ -101,14 +102,16 @@ export function VenturePage({ locale, t }: { locale: Locale; t: Dictionary }) {
                   </button>
                 ))}
               </div>
-              <div key={st.id} className="gp-stage-panel gp-swap">
-                <h3 className="gp-display">{st.headline}</h3>
-                <p>{st.desc}</p>
-                <div className="gp-tags">{st.focus.map((f) => <span key={f}>{f}</span>)}</div>
-                <button type="button" className="gp-page-other gp-mono" onClick={() => { /* stage ids match the form */ setPreset({ stage: [st.id] }); scrollToBrief(); }}>
-                  {c.cta} · {st.label}<ArrowUpRight size={15} />
-                </button>
-              </div>
+              {c.stages.map((st, i) => (
+                <div key={st.id} className="gp-stage-panel gp-swap" hidden={stage !== i}>
+                  <h3 className="gp-display">{st.headline}</h3>
+                  <p>{st.desc}</p>
+                  <div className="gp-tags">{st.focus.map((f) => <span key={f}>{f}</span>)}</div>
+                  <button type="button" className="gp-page-other gp-mono" onClick={() => { /* stage ids match the form */ setPreset({ stage: [st.id] }); scrollToBrief(); }}>
+                    {c.cta} · {st.label}<ArrowUpRight size={15} />
+                  </button>
+                </div>
+              ))}
             </div>
           </Reveal>
         </div>
