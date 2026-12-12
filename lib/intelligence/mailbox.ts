@@ -4,7 +4,8 @@ import { AccessError, isId, projectAccess, requireProjectView, requireThreadOwne
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { hasSendScope } from "@/lib/intelligence/google-oauth";
 import { defaultPreferences, hasAnySource, validatePreferences } from "@/lib/intelligence/eligibility";
-import { cancelBackfill, loadPreferences, savePreferences, startBackfill } from "@/lib/intelligence/sync";
+import { cancelBackfill, effectivePreferences, loadPreferences, savePreferences, startBackfill } from "@/lib/intelligence/sync";
+import { projectContactEmails } from "@/lib/contacts";
 import { enqueue } from "@/lib/intelligence/jobs";
 import { withdrawThread } from "@/lib/intelligence/retention";
 import { MATCH_THRESHOLDS } from "@/lib/intelligence/types";
@@ -26,6 +27,8 @@ export async function connectionStatus(user: AppUser) {
   const flags = intelligenceFlags();
   const c = await myConnection(user.id);
   const prefs = c ? await loadPreferences(String(c.id)) : defaultPreferences();
+  // client contacts of the user's projects are approved automatically (shown read-only beside their own list)
+  const projectAddresses = await projectContactEmails(user.id);
   const counts = c ? (await pool.query<{ state: string; n: number }>(`SELECT match_state AS state, count(*)::int AS n FROM email_thread WHERE connection_id=$1 GROUP BY match_state`, [c.id])).rows : [];
   return {
     available: flags.gmail, configured: flags.googleConfigured, requested: flags.gmailRequested, push: flags.gmailPush, aiAvailable: flags.claudeEmailProcessing,
@@ -36,7 +39,7 @@ export async function connectionStatus(user: AppUser) {
       backfill: { status: c.backfill_status, scanned: c.backfill_scanned, imported: c.backfill_imported, startedAt: iso(c.backfill_started_at), finishedAt: iso(c.backfill_finished_at) },
       lastIncrementalAt: iso(c.last_incremental_at), watchExpiresAt: iso(c.watch_expiration),
     } : null,
-    preferences: prefs, hasRules: hasAnySource(prefs),
+    preferences: prefs, projectAddresses, hasRules: hasAnySource({ ...prefs, approvedAddresses: [...prefs.approvedAddresses, ...projectAddresses] }),
     threads: Object.fromEntries(counts.map((r) => [r.state, r.n])) as Record<string, number>,
   };
 }
@@ -61,7 +64,7 @@ export async function requestSync(user: AppUser, mode: "incremental" | "historic
   if (c.status !== "ACTIVE") throw new AccessError("Reconnect Gmail to sync.", 409);
   const id = String(c.id);
   if (mode === "cancel") { await cancelBackfill(id); return { queued: false }; }
-  if (!hasAnySource(await loadPreferences(id))) throw new AccessError("Add at least one sync rule (label, client address or domain, or thread) first.", 400);
+  if (!hasAnySource(await effectivePreferences(id))) throw new AccessError("Add at least one sync rule (label, client address or domain, or thread) first.", 400);
   if (mode === "historical") { await startBackfill(id); return { queued: true }; }
   await enqueue("GMAIL_INCREMENTAL", { connectionId: id, idempotencyKey: `incremental:${id}` });
   return { queued: true };

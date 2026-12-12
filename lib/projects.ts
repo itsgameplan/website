@@ -120,12 +120,14 @@ export async function setProjectMember(id: string, input: Record<string,unknown>
     await client.query("BEGIN");
     const found=await client.query<{role:string}>(`SELECT r.role FROM "user" u JOIN app_user_role r ON r.user_id=u.id AND r.disabled_at IS NULL WHERE u.id=$1`,[userId]);
     if (!found.rowCount) throw new ProjectError("Member not found.",404);
-    if (requestedFinance && found.rows[0].role!=="PROJECT_MANAGER") throw new ProjectError("Only project managers can receive a finance grant.");
+    // the edit and finance grants only mean something for project managers: owners and admins have full access by role,
+    // finance staff see finance by role, and members never edit; for them the grants are stored as false, never refused
+    const grantable=found.rows[0].role==="PROJECT_MANAGER";
     const project=await client.query(`SELECT 1 FROM project WHERE id=$1 AND archived=false`,[valid]);
     if (!project.rowCount) throw new ProjectError("Project not found.",404);
     const existing=await client.query<{can_view_finance:boolean;can_edit:boolean}>(`SELECT can_view_finance,can_edit FROM project_member WHERE project_id=$1 AND user_id=$2`,[valid,userId]);
-    const canEdit=input.canEdit===undefined ? (existing.rows[0]?.can_edit ?? false) : requestedEdit;
-    const canViewFinance=input.canViewFinance===undefined ? (existing.rows[0]?.can_view_finance ?? false) : requestedFinance;
+    const canEdit=grantable && (input.canEdit===undefined ? (existing.rows[0]?.can_edit ?? false) : requestedEdit);
+    const canViewFinance=grantable && (input.canViewFinance===undefined ? (existing.rows[0]?.can_view_finance ?? false) : requestedFinance);
     await client.query(`INSERT INTO project_member(project_id,user_id,can_edit,can_view_finance) VALUES($1,$2,$3,$4)
       ON CONFLICT(project_id,user_id) DO UPDATE SET can_edit=excluded.can_edit,can_view_finance=excluded.can_view_finance`,[valid,userId,canEdit,canViewFinance]);
     await log(client,valid,actor,"member.assigned",{userId,canEdit,canViewFinance});

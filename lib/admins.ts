@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { randomPassword } from "@/lib/passwords";
 import { requireAdmin, type AppRole } from "@/lib/permissions";
+import { canAssignRole, canManageRole } from "@/lib/roles";
 
 export type AdminMember = { id: string; name: string; email: string; role: AppRole; createdAt: string };
 
@@ -22,9 +23,10 @@ export async function listAdmins(): Promise<AdminMember[]> {
   return rows.map((r) => ({ id: r.id, name: r.name, email: r.email, role: r.role, createdAt: r.createdAt.toISOString() }));
 }
 
-/** Creates a staff account. The first password is returned once. Only an owner may create another owner. */
+/** Creates a staff account. The first password is returned once. You can add only roles below your own (an owner may add owners). */
 export async function createAdmin(name: string, email: string, role: AppRole = "ADMIN", actor?: { role: AppRole }) {
   if (role === "OWNER" && actor?.role !== "OWNER") throw new AdminError("Only an owner can add another owner.", 403);
+  if (actor && !canAssignRole(actor.role, role)) throw new AdminError("You can only add people with a role below your own.", 403);
   const ctx = await auth.$context;
   if (await ctx.internalAdapter.findUserByEmail(email)) throw new AdminError("There is already an admin with that email.", 409);
   const password = randomPassword();
@@ -35,8 +37,18 @@ export async function createAdmin(name: string, email: string, role: AppRole = "
   return { member: { id: user.id, name: user.name, email: user.email, role, createdAt: new Date(user.createdAt).toISOString() } as AdminMember, password };
 }
 
-/** Gives an admin a fresh random password (and signs them out everywhere). */
-export async function resetAdminPassword(id: string) {
+/** The target's active role, after checking the actor ranks above them. */
+async function assertCanManage(actor: { id: string; role: AppRole }, id: string) {
+  if (id === actor.id) throw new AdminError("You can't do that to your own account here.", 400);
+  const { rows } = await pool.query<{ role: AppRole }>(`SELECT role FROM app_user_role WHERE user_id = $1 AND disabled_at IS NULL`, [id]);
+  if (!rows[0]) throw new AdminError("Member not found.", 404);
+  if (!canManageRole(actor.role, rows[0].role)) throw new AdminError(rows[0].role === "OWNER" ? "Owners can't be changed or removed by other members." : "You can only manage people with a role below your own.", 403);
+  return rows[0].role;
+}
+
+/** Gives a member a fresh random password (and signs them out everywhere). Only for people below the actor. */
+export async function resetAdminPassword(id: string, actor: { id: string; role: AppRole }) {
+  await assertCanManage(actor, id);
   const ctx = await auth.$context;
   const found = await ctx.internalAdapter.findUserById(id);
   if (!found) throw new AdminError("Admin not found.", 404);
@@ -46,7 +58,8 @@ export async function resetAdminPassword(id: string) {
   return password;
 }
 
-export async function removeAdmin(id: string) {
+export async function removeAdmin(id: string, actor: { id: string; role: AppRole }) {
+  await assertCanManage(actor, id);
   const ctx = await auth.$context;
   const { rows } = await pool.query<{ count: string }>(`SELECT count(*) FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL`);
   if (!(await ctx.internalAdapter.findUserById(id))) throw new AdminError("Admin not found.", 404);
@@ -68,8 +81,8 @@ export async function removeAdmin(id: string) {
 export const ROLES: AppRole[] = ["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE"];
 
 /**
- * Changes another member's role. Only an owner may make someone an owner or change an owner's role, and the
- * workspace always keeps at least one active owner/admin. Takes effect on their next request (roles are read
+ * Changes another member's role. You can change only people below you, only to a role below your own (an owner may
+ * make owners), and the workspace always keeps at least one active owner/admin. Takes effect on their next request (roles are read
  * from the database every time); their open sessions stay signed in.
  */
 export async function changeRole(actor: { id: string; role: AppRole }, id: string, role: AppRole) {
@@ -84,6 +97,8 @@ export async function changeRole(actor: { id: string; role: AppRole }, id: strin
     const from = current.rows[0]?.role;
     if (!from) throw new AdminError("Member not found.", 404);
     if ((from === "OWNER" || role === "OWNER") && actor.role !== "OWNER") throw new AdminError("Only an owner can make someone an owner or change an owner's role.", 403);
+    if (!canManageRole(actor.role, from)) throw new AdminError("You can only change people with a role below your own.", 403);
+    if (!canAssignRole(actor.role, role)) throw new AdminError("You can only give roles below your own.", 403);
     const isAdminRole = (r: AppRole) => r === "OWNER" || r === "ADMIN";
     if (isAdminRole(from) && !isAdminRole(role) && admins.rows.length <= 1) throw new AdminError("You can't remove the last admin.", 400);
     if (from !== role) await client.query(`UPDATE app_user_role SET role = $2, updated_at = now() WHERE user_id = $1`, [id, role]);

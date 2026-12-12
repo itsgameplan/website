@@ -802,3 +802,22 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
   color: var(--ga-text); background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .2s, border-color .2s, transform .25s var(--gx-ease); }
 .gx-back:hover { background: rgba(255, 255, 255, .09); border-color: var(--gx-glass-hi); transform: translateX(-2px); }
 .gx-back:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 2px; }
+
+/* ── project client contacts ── */
+.gx-contacts { margin-top: 16px; }
+.gx-contacts-note { margin: -8px 0 14px; }
+.gx-contact-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.gx-contact { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border-radius: 14px; min-width: 0;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--gx-glass-line); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: border-color .2s; }
+.gx-contact:hover { border-color: var(--gx-glass-hi); }
+.gx-contact:has(.gx-contact-form) { grid-column: 1 / -1; }
+.gx-contact-avatar { width: 40px; height: 40px; font-size: 13px; flex: none; background: rgba(216, 164, 93, .14); border-color: rgba(216, 164, 93, .35); color: #f0c387; }
+.gx-contact-main { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.gx-contact-main strong { overflow-wrap: anywhere; }
+.gx-contact-line { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ga-text) !important; opacity: .85; overflow-wrap: anywhere; }
+.gx-contact-line:hover { color: var(--ga-amber) !important; opacity: 1; }
+.gx-contact-line svg { flex: none; color: var(--ga-muted); }
+.gx-contact-actions { display: flex; gap: 2px; flex: none; }
+.gx-contact-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; width: 100%; margin-bottom: 12px; }
+.gx-contact .gx-contact-form { margin: 0; }
+.gx-contact-form .ga-actions { grid-column: 1 / -1; justify-content: flex-end; }

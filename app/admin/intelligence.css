@@ -286,3 +286,5 @@
 .gi-int-setup { border: 1px dashed var(--ga-amber); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; opacity: 0.95; }
 .gi-int-setup p { margin: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .gi-int-env { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.gi-from-projects { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gx-glass-line); background: rgba(111, 220, 174, .05); }
+.gi-from-projects p { margin: 0; }
