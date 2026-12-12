@@ -1,3 +1,4 @@
+import { gmailThreadId } from "@/lib/intelligence/thread-id";
 import { domainOf, type ParsedMessage } from "@/lib/intelligence/email-parse";
 
 /**
@@ -70,7 +71,6 @@ export function checkEligibility(m: Pick<ParsedMessage, "threadId" | "labelIds" 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const LABEL = /^[A-Za-z0-9_\-/ .]{1,100}$/;
-const GMAIL_ID = /^[0-9a-f]{6,32}$/i;
 
 function list(value: unknown, test: RegExp, max: number, lower = true): string[] {
   if (value == null) return [];
@@ -81,13 +81,24 @@ function list(value: unknown, test: RegExp, max: number, lower = true): string[]
   return [...new Set(out)];
 }
 
+/** Thread entries may be API IDs, Gmail web codes or whole Gmail addresses; all are stored as API IDs. */
+function threadIds(value: unknown, max: number): string[] {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > max) throw new Error(`Too many entries (maximum ${max}).`);
+  return [...new Set(value.map((v) => {
+    const id = typeof v === "string" ? gmailThreadId(v) : null;
+    if (!id) throw new Error(`Invalid entry: ${String(v).slice(0, 60) || "(empty)"}`);
+    return id;
+  }))];
+}
+
 /** Validates a preferences update from the API. Throws Error with a user-facing message. */
 export function validatePreferences(input: Record<string, unknown>, current: SyncPreferences, now = new Date()): SyncPreferences {
   const next = { ...current };
   if ("labelIds" in input) next.labelIds = list(input.labelIds, LABEL, 50, false);
   if ("approvedAddresses" in input) next.approvedAddresses = list(input.approvedAddresses, EMAIL, 500);
   if ("approvedDomains" in input) next.approvedDomains = list(input.approvedDomains, DOMAIN, 200);
-  if ("selectedThreadIds" in input) next.selectedThreadIds = list(input.selectedThreadIds, GMAIL_ID, 500, false);
+  if ("selectedThreadIds" in input) next.selectedThreadIds = threadIds(input.selectedThreadIds, 500);
   if ("excludedAddresses" in input) next.excludedAddresses = list(input.excludedAddresses, EMAIL, 500);
   if ("excludedDomains" in input) next.excludedDomains = list(input.excludedDomains, DOMAIN, 200);
   if ("excludedLabelIds" in input) next.excludedLabelIds = list(input.excludedLabelIds, LABEL, 50, false);

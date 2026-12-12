@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { CircleCheck, CloudDownload, Link2, Link2Off, Lock, Mail, Plus, RefreshCw, Send, ShieldCheck, Square, TriangleAlert, X } from "lucide-react";
 import { ago, call, ErrorNote, label, NotEnabled, OkNote, plural, Rows, send, Tag, toneOf, useApi, usePoll, when } from "@/components/admin/intelligence/shared";
+import { gmailThreadId } from "@/lib/intelligence/thread-id";
 
 type Prefs = {
   labelIds: string[]; approvedAddresses: string[]; approvedDomains: string[]; selectedThreadIds: string[];
@@ -42,18 +43,19 @@ const SCOPE_NAMES: Record<string, string> = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DOMAIN = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-const THREAD = /^[0-9a-f]{6,32}$/i;
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Chips with remove buttons plus an input that adds on Enter or comma. */
-function ListEditor({ id, title, hint, values, onChange, placeholder, test, lower = true }: { id: string; title: string; hint: string; values: string[]; onChange: (v: string[]) => void; placeholder: string; test: RegExp; lower?: boolean }) {
+/** Chips with remove buttons plus an input that adds on Enter or comma. `read` turns one entry into its stored form, or null when it isn't valid. */
+function ListEditor({ id, title, hint, values, onChange, placeholder, test, read, invalid, lower = true }: { id: string; title: string; hint: string; values: string[]; onChange: (v: string[]) => void; placeholder: string; test?: RegExp; read?: (v: string) => string | null; invalid?: string; lower?: boolean }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const add = () => {
-    const items = text.split(/[\s,;]+/).map((v) => (lower ? v.trim().toLowerCase().replace(/^@/, "") : v.trim())).filter(Boolean);
-    if (!items.length) return;
-    const bad = items.find((v) => !test.test(v));
-    if (bad) return setError(`"${bad.slice(0, 60)}" doesn't look right.`);
+    const raw = text.split(/[\s,;]+/).map((v) => (lower ? v.trim().toLowerCase().replace(/^@/, "") : v.trim())).filter(Boolean);
+    if (!raw.length) return;
+    const parsed = raw.map((v) => (read ? read(v) : test?.test(v) ? v : null));
+    const badAt = parsed.findIndex((v) => v === null);
+    if (badAt >= 0) return setError(`"${raw[badAt].slice(0, 60)}" ${invalid ?? "doesn't look right."}`);
+    const items = parsed as string[];
     onChange([...new Set([...values, ...items])]);
     setText(""); setError("");
   };
@@ -248,7 +250,7 @@ export function GmailCard() {
             )}
             <ListEditor id="approved-addresses" title="Approved client addresses" hint="Mail from, to or copying these people is imported." values={prefs.approvedAddresses} onChange={(v) => set("approvedAddresses", v)} placeholder="client@example.com" test={EMAIL} />
             <ListEditor id="approved-domains" title="Approved client domains" hint="Everyone at these domains. Newsletters and no-reply senders are still skipped." values={prefs.approvedDomains} onChange={(v) => set("approvedDomains", v)} placeholder="example.com" test={DOMAIN} />
-            <ListEditor id="selected-threads" title="Specific threads" hint="Gmail thread IDs (the long code at the end of a Gmail thread's address)." values={prefs.selectedThreadIds} onChange={(v) => set("selectedThreadIds", v)} placeholder="18c2f4a9b7d3e1f0" test={THREAD} lower={false} />
+            <ListEditor id="selected-threads" title="Specific threads" hint="Open the thread in Gmail and paste its address (or the code at the end of it)." values={prefs.selectedThreadIds} onChange={(v) => set("selectedThreadIds", v)} placeholder="https://mail.google.com/mail/u/0/#inbox/FMfcgz…" read={gmailThreadId} invalid="isn't a Gmail thread address. Open the conversation in Gmail and copy the address from the browser's address bar." lower={false} />
           </fieldset>
 
           <fieldset className="gi-fieldset">
