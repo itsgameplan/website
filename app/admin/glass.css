@@ -821,3 +821,17 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
 .gx-contact-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; width: 100%; margin-bottom: 12px; }
 .gx-contact .gx-contact-form { margin: 0; }
 .gx-contact-form .ga-actions { grid-column: 1 / -1; justify-content: flex-end; }
+.gx-portal-grant { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 10px; border-radius: 100px; cursor: pointer;
+  font: inherit; font-size: 12px; color: #f0c387; background: rgba(216, 164, 93, .1); border: 1px dashed rgba(216, 164, 93, .45); transition: background .2s, border-color .2s; }
+.gx-portal-grant:hover:not(:disabled) { background: rgba(216, 164, 93, .2); border-style: solid; }
+.gx-portal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+.gx-portal-line.is-on { padding: 7px 9px; border-radius: 10px; background: rgba(111, 220, 174, .08); border: 1px solid rgba(111, 220, 174, .25); color: var(--ga-text); }
+.gx-portal-line.is-on > svg { color: var(--gx-green, #6fdcae); flex: none; }
+.gx-portal-line.is-on > span { flex: 1 1 140px; min-width: 0; }
+.gx-portal-mini { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 100px; cursor: pointer; font: inherit; font-size: 11px;
+  color: var(--ga-text); background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); }
+.gx-portal-mini:hover:not(:disabled) { border-color: var(--ga-amber); color: var(--ga-amber); }
+.gx-portal-mini.is-danger:hover:not(:disabled) { border-color: var(--gx-red, #ff8f7a); color: var(--gx-red, #ff8f7a); }
+.gx-portal-grant:disabled, .gx-portal-mini:disabled { opacity: .55; cursor: default; }
+.gx-contacts .ga-cred { margin-bottom: 14px; }
+.gx-client-badge { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: 100px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #f0c387; background: rgba(216, 164, 93, .14); border: 1px solid rgba(216, 164, 93, .4); vertical-align: middle; }

@@ -8,7 +8,7 @@ import type { Chapter, Dictionary, Locale } from "@/i18n/translations";
 import { pagePath, type NavPage, type SitePage } from "@/lib/site-links";
 import { LangLabel } from "@/components/ui/lang-label";
 import { KeyRound } from "lucide-react";
-import { demoAccess } from "@/i18n/demo-access";
+import { clientPortal } from "@/i18n/client-portal";
 
 export const NAV_PAGES: NavPage[] = ["venture", "advisory", "contact"];
 
@@ -32,8 +32,8 @@ export function PageShell({ locale, t, page, children }: { locale: Locale; t: Di
               {p.nav[k]}
             </a>
           ))}
-          <a className={`gp-nav-link gp-nav-demo ${page === "demo" ? "is-current" : ""}`} href={pagePath(locale, "demo")} aria-current={page === "demo" ? "page" : undefined}>
-            <KeyRound size={13} aria-hidden="true" />{demoAccess[locale].nav}
+          <a className={`gp-nav-link gp-nav-demo ${page === "client" ? "is-current" : ""}`} href={pagePath(locale, "client")} aria-current={page === "client" ? "page" : undefined}>
+            <KeyRound size={13} aria-hidden="true" />{clientPortal[locale].nav}
           </a>
           <a className="gp-lang" href={pagePath(other, page)} hrefLang={other} aria-label={t.switchLanguage}>
             <LangLabel locale={locale} />

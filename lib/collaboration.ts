@@ -22,10 +22,10 @@ export async function projectMembers(projectId: string) {
 
 export async function listComments(projectId: string) {
   const { rows } = await pool.query(`SELECT c.id,c.project_id,c.parent_id,CASE WHEN c.deleted_at IS NULL THEN c.body ELSE NULL END AS body,c.edited_at,c.deleted_at,c.created_at,
-    u.id AS author_id,u.name AS author_name,
+    u.id AS author_id,COALESCE(u.name,ca.name) AS author_name,(c.client_author_id IS NOT NULL) AS from_client,
     COALESCE((SELECT json_agg(cm.user_id) FROM project_comment_mention cm WHERE cm.comment_id=c.id),'[]'::json) AS mentions,
     COALESCE((SELECT json_agg(json_build_object('id',d.id,'name',d.original_name)) FROM comment_attachment a JOIN project_document d ON d.id=a.document_id WHERE a.comment_id=c.id AND d.deleted_at IS NULL),'[]'::json) AS attachments
-    FROM project_comment c LEFT JOIN "user" u ON u.id=c.author_id WHERE c.project_id=$1 ORDER BY c.created_at ASC LIMIT 500`, [projectId]);
+    FROM project_comment c LEFT JOIN "user" u ON u.id=c.author_id LEFT JOIN client_account ca ON ca.id=c.client_author_id WHERE c.project_id=$1 ORDER BY c.created_at ASC LIMIT 500`, [projectId]);
   return rows;
 }
 
