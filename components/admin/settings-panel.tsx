@@ -6,6 +6,7 @@ import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+import { canAssignRole, canManageRole } from "@/lib/roles";
 import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
 type Me = { id: string; name: string; email: string; role?: AppRole };
@@ -89,9 +90,8 @@ function Members({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
   const [notice, setNotice] = useState("");
-  // only owners may hand out (or take away) Owner; the server enforces the same rule
-  const iAmOwner = me.role === "OWNER";
-  const assignable = iAmOwner ? ROLE_OPTIONS : ROLE_OPTIONS.filter((o) => o.value !== "OWNER");
+  // the role ladder (lib/roles.ts): you manage only people below you and hand out only roles below yours (owners may add owners)
+  const assignable = ROLE_OPTIONS.filter((o) => canAssignRole(me.role ?? "MEMBER", o.value));
 
   const load = useCallback(() => {
     api<{ members: AdminMember[] }>("/api/admin/members").then((b) => { setMembers(b.members); setError(""); }).catch((e) => setError(e.message));
@@ -165,12 +165,11 @@ function Members({ me }: { me: Me }) {
                 <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
                 <span className="ga-muted">{m.email} · {roleLabel(m.role)} · added {fmtDate(m.createdAt)}</span>
               </span>
-              {m.id !== me.id && (
+              {m.id !== me.id && canManageRole(me.role ?? "MEMBER", m.role) && (
                 <span className="ga-row-actions">
                   <label className="ga-role-pick">
-                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}
-                      disabled={m.role === "OWNER" && !iAmOwner} title={m.role === "OWNER" && !iAmOwner ? "Only an owner can change an owner's role" : undefined}>
-                      {(m.role === "OWNER" ? ROLE_OPTIONS : assignable).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as AppRole)} aria-label={`Role for ${m.name}`}>
+                      {assignable.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </label>
                   <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>

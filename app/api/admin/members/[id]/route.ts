@@ -19,7 +19,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/admin/memb
   if (!body?.resetPassword) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   if (id === session.user.id) return NextResponse.json({ error: "Use Change password for your own account." }, { status: 400 });
   try {
-    return NextResponse.json({ password: await resetAdminPassword(id) }, { headers: noStore });
+    return NextResponse.json({ password: await resetAdminPassword(id, session.user) }, { headers: noStore });
   } catch (err) { return failure(err, "api/admin/members/[id]", "Could not reset the password."); }
 }
 
@@ -30,7 +30,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/admin/mem
   const { id } = await ctx.params;
   if (id === session.user.id) return NextResponse.json({ error: "You can't remove yourself." }, { status: 400 });
   try {
-    await removeAdmin(id);
+    await removeAdmin(id, session.user);
     return NextResponse.json({ ok: true });
   } catch (err) { return failure(err, "api/admin/members/[id]", "Could not remove the admin."); }
 }

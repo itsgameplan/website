@@ -17,7 +17,7 @@ type Status = {
     backfill: { status: string | null; scanned: number | null; imported: number | null; startedAt: string | null; finishedAt: string | null };
     lastIncrementalAt: string | null; watchExpiresAt: string | null;
   };
-  preferences: Prefs; hasRules: boolean; threads: Record<string, number>;
+  preferences: Prefs; projectAddresses?: string[]; hasRules: boolean; threads: Record<string, number>;
 };
 type GmailLabel = { id: string; name: string; type: string };
 
@@ -239,6 +239,13 @@ export function GmailCard() {
               )}
               {prefs.labelIds.some((id) => !labels.find((l) => l.id === id)) && labelData && <p className="ga-small ga-muted">Also selected: {prefs.labelIds.filter((id) => !labels.find((l) => l.id === id)).join(", ")}</p>}
             </div>
+            {(data.projectAddresses?.length ?? 0) > 0 && (
+              <div className="gi-from-projects">
+                <strong>From your projects</strong>
+                <p className="ga-small ga-muted">Client contacts on projects you&apos;re assigned to are approved automatically, for as long as you&apos;re on the project.</p>
+                <ul className="gi-chips">{data.projectAddresses!.map((a) => <li key={a}>{a}</li>)}</ul>
+              </div>
+            )}
             <ListEditor id="approved-addresses" title="Approved client addresses" hint="Mail from, to or copying these people is imported." values={prefs.approvedAddresses} onChange={(v) => set("approvedAddresses", v)} placeholder="client@example.com" test={EMAIL} />
             <ListEditor id="approved-domains" title="Approved client domains" hint="Everyone at these domains. Newsletters and no-reply senders are still skipped." values={prefs.approvedDomains} onChange={(v) => set("approvedDomains", v)} placeholder="example.com" test={DOMAIN} />
             <ListEditor id="selected-threads" title="Specific threads" hint="Gmail thread IDs (the long code at the end of a Gmail thread's address)." values={prefs.selectedThreadIds} onChange={(v) => set("selectedThreadIds", v)} placeholder="18c2f4a9b7d3e1f0" test={THREAD} lower={false} />

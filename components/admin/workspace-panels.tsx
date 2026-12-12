@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { AppUser } from "@/lib/permissions";
+import { ClientContacts } from "@/components/admin/client-contacts";
 import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
 import { majorToMinor } from "@/lib/money-input";
 import {
@@ -385,6 +386,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
       <ErrorLine message={message} />
       <div className="gx-tab-panel" key={tab}>
         {tab === "overview" && <div className="gp-section gx-glass"><p>{p.description || "No description yet."}</p><p className="ga-muted">Due {formatDate(p.due_date)} · {p.task_count} tasks</p>{canEditProject && <form className="gp-inline" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); mutate(`/api/admin/projects/${id}`, "PATCH", { status: f.get("status") }); }}><select name="status" defaultValue={p.status}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select><button className="ga-btn ga-btn-ghost">Update status</button></form>}{canEditProject && <><ProjectEditForm project={p} onSave={(v) => mutate(`/api/admin/projects/${id}`, "PATCH", v)} /><TeamForm id={id} user={user} onDone={reload} /><button type="button" className="ga-btn ga-btn-danger" onClick={async () => { if (confirm("Archive this project?")) { try { await api(`/api/admin/projects/${id}`, { method: "DELETE" }); window.location.assign("/admin/projects"); } catch (err) { setMessage((err as Error).message); } } }}>Archive project</button></>}</div>}
+        {tab === "overview" && <ClientContacts id={id} canEdit={canEditProject} />}
         {tab === "tasks" && <><TaskBoard projectId={id} tasks={data.tasks} members={data.members} milestones={data.milestones} userId={user.id} canEdit={canEditProject} onChange={reload} />{canEditProject && <details className="gp-milestone-admin gx-glass"><summary>Manage milestones</summary>{data.milestones.map((m) => <div className="gx-milestone" key={m.id}><span>{m.title}</span><Bar value={m.task_count ? (100 * m.done_count) / m.task_count : 0} /><small className="ga-muted">{m.done_count}/{m.task_count} tasks</small></div>)}<QuickForm label="Add milestone" fields={["title"]} onSubmit={(v) => mutate("/api/admin/projects/" + id + "/milestones", "POST", v)} /></details>}</>}
         {tab === "discussion" && <Discussion id={id} members={data.members} user={user} />}
         {tab === "documents" && <Documents id={id} members={data.members} user={user} />}
@@ -400,9 +402,18 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
 function QuickForm({ label, fields, onSubmit }: { label: string; fields: string[]; onSubmit: (v: Record<string, string>) => void }) { return <form className="gp-inline" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); onSubmit(Object.fromEntries(f.entries()) as Record<string, string>); e.currentTarget.reset(); }}>{fields.map((f) => <input key={f} name={f} aria-label={f} placeholder={f[0].toUpperCase() + f.slice(1)} required />)}<button className="ga-btn ga-btn-primary">{label}</button></form>; }
 
 function TeamForm({ id, user, onDone }: { id: string; user: AppUser; onDone: () => void }) {
-  const { data } = useLoad<{ members: { id: string; name: string }[] }>("/api/admin/staff");
-  const [error, setError] = useState("");
-  return <form className="gp-inline" onSubmit={async (e) => { e.preventDefault(); const fields = Object.fromEntries(new FormData(e.currentTarget)); try { await api(`/api/admin/projects/${id}/members`, json("POST", { userId: fields.userId, canEdit: fields.canEdit === "on", ...(user.role === "OWNER" || user.role === "ADMIN" ? { canViewFinance: fields.canViewFinance === "on" } : {}) })); setError(""); onDone(); } catch (err) { setError((err as Error).message); } }}><select name="userId" aria-label="Team member" required><option value="">Add a member</option>{data?.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select><label><input name="canEdit" type="checkbox" /> Project manager edit</label>{(user.role === "OWNER" || user.role === "ADMIN") && <label><input name="canViewFinance" type="checkbox" /> Finance view</label>}<button className="ga-btn ga-btn-primary">Add to team</button><ErrorLine message={error} /></form>;
+  const { data } = useLoad<{ members: { id: string; name: string; role: string }[] }>("/api/admin/staff");
+  const [error, setError] = useState(""); const [picked, setPicked] = useState("");
+  const admin = user.role === "OWNER" || user.role === "ADMIN";
+  // edit and finance grants only apply to project managers; everyone else's access comes from their role
+  const pm = data?.members.find((m) => m.id === picked)?.role === "PROJECT_MANAGER";
+  const roleNote: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", PROJECT_MANAGER: "Project manager", FINANCE: "Finance", MEMBER: "Member" };
+  return <form className="gp-inline" onSubmit={async (e) => { e.preventDefault(); const fields = Object.fromEntries(new FormData(e.currentTarget)); try { await api(`/api/admin/projects/${id}/members`, json("POST", { userId: fields.userId, ...(pm ? { canEdit: fields.canEdit === "on", ...(admin ? { canViewFinance: fields.canViewFinance === "on" } : {}) } : {}) })); setError(""); setPicked(""); e.currentTarget.reset(); onDone(); } catch (err) { setError((err as Error).message); } }}>
+    <select name="userId" aria-label="Team member" required value={picked} onChange={(e) => setPicked(e.target.value)}><option value="">Add a member</option>{data?.members.map((m) => <option key={m.id} value={m.id}>{m.name} · {roleNote[m.role] ?? m.role}</option>)}</select>
+    {pm && <label><input name="canEdit" type="checkbox" /> Can edit project</label>}
+    {pm && admin && <label><input name="canViewFinance" type="checkbox" /> Can view finance</label>}
+    <button className="ga-btn ga-btn-primary">Add to team</button><ErrorLine message={error} />
+  </form>;
 }
 
 function AssignmentForm({ projectId, documentId, members, onDone }: { projectId: string; documentId: string; members: Detail["members"]; onDone: () => void }) {

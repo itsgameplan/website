@@ -324,4 +324,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS form_message_reply_token ON form_message_reply
 CREATE INDEX IF NOT EXISTS form_message_reply_message_idx ON form_message_reply(form_message_id, created_at);
 CREATE INDEX IF NOT EXISTS form_message_reply_sender_idx ON form_message_reply(sent_by, created_at);
 
+-- client contacts on a project: optional phone and job title (additive)
+ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '';
 `;

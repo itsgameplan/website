@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { projectContactEmails } from "@/lib/contacts";
 import { pool } from "@/lib/db";
 import { parseGmailMessage, type ParsedMessage } from "@/lib/intelligence/email-parse";
 import { checkEligibility, defaultPreferences, gmailQuery, type SyncPreferences } from "@/lib/intelligence/eligibility";
@@ -33,6 +34,20 @@ export async function loadPreferences(connectionId: string): Promise<SyncPrefere
     historyStartDate: asDate(r.history_start_date), includeIncoming: r.include_incoming, includeOutgoing: r.include_outgoing,
     allowProjectSharing: r.allow_project_sharing, allowAiProcessing: r.allow_ai_processing,
   };
+}
+
+/**
+ * The preferences the importer actually uses: the user's own rules, plus the client contact emails of every live
+ * project they are assigned to (lib/contacts.ts) as approved addresses. Computed at use time, so a contact added to
+ * a project, or the user joining or leaving it, takes effect on the next sync without editing anyone's saved list.
+ */
+export async function effectivePreferences(connectionId: string): Promise<SyncPreferences> {
+  const prefs = await loadPreferences(connectionId);
+  const { rows } = await pool.query<{ user_id: string }>(`SELECT user_id FROM email_connection WHERE id=$1`, [connectionId]);
+  if (!rows[0]) return prefs;
+  const fromProjects = await projectContactEmails(rows[0].user_id);
+  if (!fromProjects.length) return prefs;
+  return { ...prefs, approvedAddresses: [...new Set([...prefs.approvedAddresses.map((a) => a.toLowerCase()), ...fromProjects])] };
 }
 
 export async function savePreferences(connectionId: string, p: SyncPreferences) {
@@ -121,7 +136,7 @@ export async function runBackfillPage(connectionId: string) {
     await pool.query(`UPDATE email_sync_state SET backfill_status='CANCELLED', backfill_finished_at=now(), backfill_page_token=NULL, updated_at=now() WHERE connection_id=$1`, [connectionId]);
     return { done: true, reason: "cancelled" };
   }
-  const prefs = await loadPreferences(connectionId);
+  const prefs = await effectivePreferences(connectionId);
   const q = gmailQuery(prefs);
   if (!q) {
     await pool.query(`UPDATE email_sync_state SET backfill_status='COMPLETED', backfill_finished_at=now(), updated_at=now() WHERE connection_id=$1`, [connectionId]);
@@ -180,7 +195,7 @@ export async function runIncremental(connectionId: string) {
   if (!info || info.status !== "ACTIVE") return { done: true, reason: "not connected" };
   const cursor = (await pool.query<{ history_id: string | null }>(`SELECT history_id FROM email_sync_state WHERE connection_id=$1`, [connectionId])).rows[0]?.history_id;
   if (!cursor) { await startBackfill(connectionId); return { done: true, reason: "no cursor, backfill started" }; }
-  const prefs = await loadPreferences(connectionId);
+  const prefs = await effectivePreferences(connectionId);
   const own = [info.email_address, info.user_email].filter(Boolean) as string[];
   let pageToken: string | undefined;
   let latest = cursor;
@@ -235,7 +250,7 @@ export async function runIncremental(connectionId: string) {
 /** Registers or renews the Gmail push watch (expires after 7 days; renewed daily). */
 export async function renewWatch(connectionId: string) {
   if (!intelligenceFlags().gmailPush) return { skipped: true };
-  const prefs = await loadPreferences(connectionId);
+  const prefs = await effectivePreferences(connectionId);
   const res = await gmail.watch(connectionId, process.env.GMAIL_PUBSUB_TOPIC!, prefs.labelIds.length && !prefs.approvedAddresses.length && !prefs.approvedDomains.length ? prefs.labelIds : undefined);
   await pool.query(`UPDATE email_sync_state SET watch_expiration=$2, history_id=COALESCE(history_id,$3), updated_at=now() WHERE connection_id=$1`, [connectionId, new Date(Number(res.expiration)), String(res.historyId)]);
   return { expiration: res.expiration };
