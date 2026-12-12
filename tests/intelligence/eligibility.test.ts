@@ -74,10 +74,10 @@ describe("validatePreferences", () => {
   const bad = (input: Record<string, unknown>, re: RegExp) => assert.throws(() => validatePreferences(input, current, NOW), re);
 
   test("accepts, lowercases and de-duplicates", () => {
-    const next = validatePreferences({ approvedDomains: ["Client.Example", "client.example "], approvedAddresses: ["Pat@Client.Example"], labelIds: ["Label_1"], selectedThreadIds: ["18C0FFEE00000001"], allowAiProcessing: true, historyStartDate: "2026-06-01" }, current, NOW);
+    const next = validatePreferences({ approvedDomains: ["Client.Example", "client.example "], approvedAddresses: ["Pat@Client.Example"], labelIds: ["Label_1"], selectedThreadIds: ["18C0FFEE00000001", "https://mail.google.com/mail/u/0/#inbox/FMfcgzQjhKcJKbXDjqDcXLbhvqRQQNWN"], allowAiProcessing: true, historyStartDate: "2026-06-01" }, current, NOW);
     assert.deepEqual(next.approvedDomains, ["client.example"]);
     assert.deepEqual(next.approvedAddresses, ["pat@client.example"]);
-    assert.deepEqual(next.selectedThreadIds, ["18C0FFEE00000001"], "thread ids keep case");
+    assert.deepEqual(next.selectedThreadIds, ["18c0ffee00000001", BigInt("1883916488679749992").toString(16)], "thread ids and Gmail addresses are stored as lowercase API ids");
     assert.equal(next.allowAiProcessing, true);
     assert.equal(next.historyStartDate, "2026-06-01");
     assert.equal(current.allowAiProcessing, false, "input preferences are not mutated");
