@@ -60,6 +60,7 @@ export async function installTestDatabase() {
   const { COLLABORATION_SCHEMA } = await import("@/lib/collaboration-schema");
   const { FINANCE_SCHEMA } = await import("@/lib/finance-schema");
   const { INTELLIGENCE_SCHEMA } = await import("@/lib/intelligence/schema");
-  for (const sql of [BASE_AUTH_SCHEMA, ROLE_SCHEMA, PROJECT_SCHEMA, COLLABORATION_SCHEMA, FINANCE_SCHEMA, INTELLIGENCE_SCHEMA]) await db.exec(sql);
+  const { CLIENT_PORTAL_SCHEMA } = await import("@/lib/client-portal-schema");
+  for (const sql of [BASE_AUTH_SCHEMA, ROLE_SCHEMA, PROJECT_SCHEMA, COLLABORATION_SCHEMA, FINANCE_SCHEMA, INTELLIGENCE_SCHEMA, CLIENT_PORTAL_SCHEMA]) await db.exec(sql);
   return { pool, db };
 }

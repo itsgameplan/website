@@ -6,6 +6,7 @@ import "../globals.css";
 import "../gameplan.css";
 import "../pages.css";
 import "../demo.css";
+import "../client-portal.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });

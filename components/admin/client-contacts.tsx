@@ -1,10 +1,22 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Mail, Pencil, Phone, Plus, Trash2, UserRound } from "lucide-react";
+import { KeyRound, Mail, MonitorSmartphone, Pencil, Phone, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { rise } from "@/components/admin/motion";
+import { CredentialsBox } from "@/components/admin/credentials-box";
 
 type Contact = { id: string; name: string; email: string; phone: string; title: string; company: string };
+type Access = { clientId: string; email: string; name: string; grantedAt: string; lastLoginAt: string | null };
+type Issued = { email: string; name: string; password: string | null };
+
+async function portal<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json" } : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not change portal access.");
+  return data as T;
+}
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 async function call(path: string, init?: RequestInit) {
   const res = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json" } : undefined });
@@ -39,12 +51,37 @@ export function ClientContacts({ id, canEdit }: { id: string; canEdit: boolean }
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const portalBase = `/api/admin/projects/${id}/portal`;
+  const [access, setAccess] = useState<Access[]>([]);
+  const [issued, setIssued] = useState<Issued | null>(null);
 
   useEffect(() => {
     let live = true;
     call(base).then((c) => { if (live) setContacts(c); }).catch((e: Error) => { if (live) setError(e.message); });
+    portal<{ access: Access[] }>(portalBase).then((r) => { if (live) setAccess(r.access); }).catch(() => {});
     return () => { live = false; };
-  }, [base]);
+  }, [base, portalBase]);
+
+  const accessFor = (email: string) => access.find((a) => a.email.toLowerCase() === email.toLowerCase());
+  const portalRun = async (fn: () => Promise<void>) => {
+    setBusy(true); setError("");
+    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  const grant = (c: Contact) => portalRun(async () => {
+    const r = await portal<{ granted: Issued; access: Access[] }>(portalBase, { method: "POST", body: JSON.stringify({ contactId: c.id }) });
+    setAccess(r.access); setIssued(r.granted);
+  });
+  const reset = (a: Access) => portalRun(async () => {
+    if (!confirm(`Make a new client portal password for ${a.name}? Their current password stops working and they are signed out.`)) return;
+    const r = await portal<{ reset: Issued }>(`${portalBase}/${a.clientId}`, { method: "PATCH", body: JSON.stringify({ resetPassword: true }) });
+    setIssued(r.reset);
+  });
+  const revoke = (a: Access) => portalRun(async () => {
+    if (!confirm(`Remove ${a.name}’s client portal access to this project?`)) return;
+    const r = await portal<{ access: Access[] }>(`${portalBase}/${a.clientId}`, { method: "DELETE" });
+    setAccess(r.access);
+  });
+  const loginUrl = typeof window === "undefined" ? "/en/client" : `${window.location.origin}/en/client`;
 
   const run = async (path: string, method: string, body?: unknown) => {
     setBusy(true); setError("");
@@ -60,8 +97,14 @@ export function ClientContacts({ id, canEdit }: { id: string; canEdit: boolean }
         {contacts && <span className="ga-count">{contacts.length}</span>}
         {canEdit && !adding && <button type="button" className="ga-btn ga-btn-ghost gx-push" onClick={() => { setAdding(true); setEditing(null); }}><Plus size={15} />Add contact</button>}
       </header>
-      <p className="ga-small ga-muted gx-contacts-note">Their emails are approved automatically for the Gmail import of everyone assigned to this project.</p>
+      <p className="ga-small ga-muted gx-contacts-note">Their emails are approved automatically for the Gmail import of everyone assigned to this project. Give a contact client portal access to let them follow progress, the discussion and the activity log at /client.</p>
       {error && <p className="ga-error" role="alert">{error}</p>}
+      {issued && (issued.password
+        ? <CredentialsBox title={`Client portal login for ${issued.name}`} email={issued.email} password={issued.password} loginUrl={loginUrl}
+            note="Send these to the client. Only a scrambled copy of the password is stored, so it can’t be shown again." onClose={() => setIssued(null)} />
+        : <div className="ga-cred" role="status"><div className="ga-cred-head"><KeyRound size={16} aria-hidden="true" /><strong>{issued.name} can now see this project</strong>
+            <button type="button" className="ga-icon-btn" onClick={() => setIssued(null)} aria-label="Dismiss"><X size={15} /></button></div>
+            <p className="ga-muted">They already have a client portal login from another project, so they keep their current password. Use “New password” if they’ve lost it.</p></div>)}
       {adding && <ContactForm busy={busy} onCancel={() => setAdding(false)} onSubmit={async (v) => { if (await run(base, "POST", v)) setAdding(false); }} />}
       {contacts && !contacts.length && !adding && <p className="gx-empty-line">No client contacts yet.{canEdit ? " Add the people you work with at the client." : ""}</p>}
       <ul className="gx-contact-grid">
@@ -77,6 +120,7 @@ export function ClientContacts({ id, canEdit }: { id: string; canEdit: boolean }
                   {(c.title || c.company) && <small className="ga-muted">{[c.title, c.company].filter(Boolean).join(" · ")}</small>}
                   <a href={`mailto:${c.email}`} className="gx-contact-line"><Mail size={13} />{c.email}</a>
                   {c.phone && <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="gx-contact-line"><Phone size={13} />{c.phone}</a>}
+                  <PortalLine access={accessFor(c.email)} canEdit={canEdit} busy={busy} onGrant={() => grant(c)} onReset={reset} onRevoke={revoke} />
                 </span>
                 {canEdit && (
                   <span className="gx-contact-actions">
@@ -92,5 +136,26 @@ export function ClientContacts({ id, canEdit }: { id: string; canEdit: boolean }
       </ul>
       {!contacts && !error && <p className="ga-muted ga-small">Loading contacts…</p>}
     </section>
+  );
+}
+
+/** A contact's client portal status, with the controls for project editors. */
+function PortalLine({ access, canEdit, busy, onGrant, onReset, onRevoke }: {
+  access?: Access; canEdit: boolean; busy: boolean; onGrant: () => void; onReset: (a: Access) => void; onRevoke: (a: Access) => void;
+}) {
+  if (!access) {
+    return canEdit
+      ? <button type="button" className="gx-portal-grant" disabled={busy} onClick={onGrant}><MonitorSmartphone size={13} />Give client portal access</button>
+      : <small className="ga-muted gx-portal-line">No client portal access</small>;
+  }
+  return (
+    <span className="gx-portal-line is-on">
+      <MonitorSmartphone size={13} />
+      <span>Client portal · {access.lastLoginAt ? `last signed in ${when(access.lastLoginAt)}` : "not signed in yet"}</span>
+      {canEdit && <>
+        <button type="button" className="gx-portal-mini" disabled={busy} onClick={() => onReset(access)}><RotateCcw size={12} />New password</button>
+        <button type="button" className="gx-portal-mini is-danger" disabled={busy} onClick={() => onRevoke(access)}><X size={12} />Remove access</button>
+      </>}
+    </span>
   );
 }

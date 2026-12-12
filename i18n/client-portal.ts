@@ -1,0 +1,148 @@
+import type { Locale } from "@/i18n/translations";
+
+/**
+ * Copy for the Client portal: the header button, the sign-in page (/en/client, /ar/client) and the client
+ * dashboard. Review the Arabic before launch.
+ */
+export type ClientPortalCopy = {
+  nav: string; tag: string; title: string; accent: string; intro: string;
+  email: string; password: string; submit: string; checking: string;
+  invalid: string; notYet: (when: string) => string; expired: string; limited: string; error: string;
+  redirecting: string; choose: string; until: (when: string) => string; other: string; help: string;
+  // dashboard
+  hello: (name: string) => string; dashIntro: string; signOut: string; yourProjects: string; noProjects: string;
+  yourDemos: string; openDemo: string; staging: string; production: string; notLive: string;
+  progress: string; tasksDone: (done: number, total: number) => string; noTasks: string; due: (when: string) => string;
+  nextMilestone: string; open: string; back: string;
+  tabProgress: string; tabDiscussion: string; tabActivity: string;
+  milestones: string; noMilestones: string; status: Record<string, string>; taskStatus: Record<string, string>;
+  discussionIntro: string; write: string; send: string; sending: string; noComments: string; removed: string; edited: string; you: string; team: string;
+  noActivity: string; actions: Record<string, string>; someone: string; signedOut: string;
+};
+
+export const clientPortal: Record<Locale, ClientPortalCopy> = {
+  en: {
+    nav: "CLIENT PORTAL",
+    tag: "CLIENT PORTAL",
+    title: "Your project,",
+    accent: "in view.",
+    intro: "Sign in with the email and password Gameplan sent you to follow your project's progress, open the staging and live links, and talk with the team.",
+    email: "Email",
+    password: "Password",
+    submit: "Sign in",
+    checking: "Checking…",
+    invalid: "That email and password don't match a client login. Check the details you were sent and try again.",
+    notYet: (when) => `Your access hasn't started yet. You can sign in from ${when}.`,
+    expired: "Your access has ended. Get in touch if you need more time.",
+    limited: "Too many attempts. Please wait a few minutes and try again.",
+    error: "Something went wrong on our side. Please try again in a moment.",
+    redirecting: "Signed in. Taking you there…",
+    choose: "You have access to more than one demo. Pick one:",
+    until: (when) => `Available until ${when}`,
+    other: "Sign in with different details",
+    help: "No login yet? Ask your Gameplan contact, or write to",
+    hello: (name) => `Welcome, ${name}`,
+    dashIntro: "Everything about your project with Gameplan, in one place.",
+    signOut: "Sign out",
+    yourProjects: "Your projects",
+    noProjects: "No projects are shared with you right now.",
+    yourDemos: "Your demos",
+    openDemo: "Open demo",
+    staging: "Staging",
+    production: "Live site",
+    notLive: "Not live yet",
+    progress: "Progress",
+    tasksDone: (done, total) => `${done} of ${total} tasks done`,
+    noTasks: "Planning in progress",
+    due: (when) => `Due ${when}`,
+    nextMilestone: "Next milestone",
+    open: "Open project",
+    back: "All projects",
+    tabProgress: "Progress",
+    tabDiscussion: "Discussion",
+    tabActivity: "Activity",
+    milestones: "Milestones",
+    noMilestones: "Milestones will appear here once they're planned.",
+    status: { PLANNED: "Planned", ACTIVE: "In progress", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELLED: "Cancelled" },
+    taskStatus: { TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done" },
+    discussionIntro: "Questions, feedback and updates between you and the Gameplan team.",
+    write: "Write a message to the team…",
+    send: "Send",
+    sending: "Sending…",
+    noComments: "No messages yet. Start the conversation.",
+    removed: "This message was removed.",
+    edited: "edited",
+    you: "You",
+    team: "Gameplan",
+    noActivity: "No activity yet.",
+    actions: {
+      "project.created": "Project started", "project.updated": "Project details updated",
+      "milestone.created": "Milestone added", "milestone.updated": "Milestone updated", "milestone.deleted": "Milestone removed",
+      "task.created": "Task added", "task.updated": "Task moved", "task.deleted": "Task removed", COMMENT_ADDED: "New message in the discussion",
+    },
+    someone: "Gameplan team",
+    signedOut: "Your session has ended. Please sign in again.",
+  },
+  ar: {
+    nav: "بوابة العملاء",
+    tag: "بوابة العملاء",
+    title: "مشروعك،",
+    accent: "أمام عينيك.",
+    intro: "سجّل الدخول بالبريد الإلكتروني وكلمة المرور التي أرسلها لك فريق Gameplan لمتابعة تقدّم مشروعك وفتح رابطي النسخة التجريبية والموقع المباشر والتواصل مع الفريق.",
+    email: "البريد الإلكتروني",
+    password: "كلمة المرور",
+    submit: "تسجيل الدخول",
+    checking: "جارٍ التحقق…",
+    invalid: "البريد الإلكتروني وكلمة المرور لا يطابقان أي حساب عميل. تحقّق من البيانات المرسلة إليك وحاول مرة أخرى.",
+    notYet: (when) => `لم يبدأ وصولك بعد. يمكنك تسجيل الدخول ابتداءً من ${when}.`,
+    expired: "انتهت مدة وصولك. تواصل معنا إن احتجت إلى وقت إضافي.",
+    limited: "محاولات كثيرة. يُرجى الانتظار بضع دقائق ثم المحاولة مجددًا.",
+    error: "حدث خطأ من جهتنا. يُرجى المحاولة بعد قليل.",
+    redirecting: "تم تسجيل الدخول. جارٍ نقلك…",
+    choose: "لديك صلاحية الوصول إلى أكثر من عرض. اختر واحدًا:",
+    until: (when) => `متاح حتى ${when}`,
+    other: "تسجيل الدخول ببيانات أخرى",
+    help: "لا تملك بيانات دخول؟ اسأل جهة اتصالك في Gameplan أو راسلنا على",
+    hello: (name) => `مرحبًا، ${name}`,
+    dashIntro: "كل ما يخص مشروعك مع Gameplan في مكان واحد.",
+    signOut: "تسجيل الخروج",
+    yourProjects: "مشاريعك",
+    noProjects: "لا توجد مشاريع مشتركة معك حاليًا.",
+    yourDemos: "عروضك",
+    openDemo: "فتح العرض",
+    staging: "النسخة التجريبية",
+    production: "الموقع المباشر",
+    notLive: "لم يُطلق بعد",
+    progress: "التقدّم",
+    tasksDone: (done, total) => `${done} من ${total} مهام مكتملة`,
+    noTasks: "التخطيط جارٍ",
+    due: (when) => `موعد التسليم ${when}`,
+    nextMilestone: "المرحلة التالية",
+    open: "فتح المشروع",
+    back: "كل المشاريع",
+    tabProgress: "التقدّم",
+    tabDiscussion: "النقاش",
+    tabActivity: "سجل النشاط",
+    milestones: "المراحل",
+    noMilestones: "ستظهر المراحل هنا بعد التخطيط لها.",
+    status: { PLANNED: "مخطّط", ACTIVE: "قيد التنفيذ", ON_HOLD: "متوقف مؤقتًا", COMPLETED: "مكتمل", CANCELLED: "ملغى" },
+    taskStatus: { TODO: "للتنفيذ", IN_PROGRESS: "قيد التنفيذ", BLOCKED: "متعثّر", DONE: "مكتمل" },
+    discussionIntro: "أسئلة وملاحظات وتحديثات بينك وبين فريق Gameplan.",
+    write: "اكتب رسالة إلى الفريق…",
+    send: "إرسال",
+    sending: "جارٍ الإرسال…",
+    noComments: "لا توجد رسائل بعد. ابدأ المحادثة.",
+    removed: "حُذفت هذه الرسالة.",
+    edited: "معدّلة",
+    you: "أنت",
+    team: "Gameplan",
+    noActivity: "لا يوجد نشاط بعد.",
+    actions: {
+      "project.created": "بدأ المشروع", "project.updated": "تم تحديث تفاصيل المشروع",
+      "milestone.created": "أُضيفت مرحلة", "milestone.updated": "تم تحديث مرحلة", "milestone.deleted": "أُزيلت مرحلة",
+      "task.created": "أُضيفت مهمة", "task.updated": "تم نقل مهمة", "task.deleted": "أُزيلت مهمة", COMMENT_ADDED: "رسالة جديدة في النقاش",
+    },
+    someone: "فريق Gameplan",
+    signedOut: "انتهت جلستك. يُرجى تسجيل الدخول مجددًا.",
+  },
+};

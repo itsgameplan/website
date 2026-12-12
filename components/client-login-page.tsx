@@ -1,29 +1,35 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight, KeyRound, Mail } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { PageShell } from "@/components/page-shell";
-import { demoAccess } from "@/i18n/demo-access";
+import { clientPortal } from "@/i18n/client-portal";
 import type { Dictionary, Locale } from "@/i18n/translations";
 import type { GuestDemo } from "@/lib/demos";
 import { CONTACT_EMAIL } from "@/lib/site-links";
 
 type Reply =
-  | { ok: true; demos: GuestDemo[] }
+  | { ok: true; kind: "client" }
+  | { ok: true; kind: "demo"; demos: GuestDemo[] }
   | { ok: false; reason: "invalid" | "expired" | "limited" | "error" }
   | { ok: false; reason: "not-yet"; startsAt: string };
 
-/** Access Demo: a guest signs in with the login an admin made for them and is sent to their demo. */
-export function DemoAccessPage({ locale, t }: { locale: Locale; t: Dictionary }) {
-  const c = demoAccess[locale];
+/**
+ * Client portal sign-in. A client account opens their dashboard; a demo-only guest login still goes
+ * straight to the demo (or a choice of demos), as the old Access Demo page did.
+ */
+export function ClientLoginPage({ locale, t, notice }: { locale: Locale; t: Dictionary; notice?: string }) {
+  const c = clientPortal[locale];
+  const router = useRouter();
   const Forward = locale === "ar" ? ArrowLeft : ArrowRight;
   const fmt = (iso: string) => new Intl.DateTimeFormat(locale === "ar" ? "ar" : "en-GB", { dateStyle: "long", timeStyle: "short" }).format(new Date(iso));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(notice ?? "");
   const [choices, setChoices] = useState<GuestDemo[] | null>(null);
   const [redirecting, setRedirecting] = useState(false);
 
@@ -33,10 +39,15 @@ export function DemoAccessPage({ locale, t }: { locale: Locale; t: Dictionary })
     setMessage("");
     let reply: Reply;
     try {
-      const res = await fetch("/api/demo-access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const res = await fetch("/api/client/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
       reply = (await res.json().catch(() => ({ ok: false, reason: "error" }))) as Reply;
     } catch {
       reply = { ok: false, reason: "error" };
+    }
+    if (reply.ok && reply.kind === "client") {
+      setRedirecting(true);
+      router.push(`/${locale}/client/dashboard`);
+      return;
     }
     if (reply.ok) {
       if (reply.demos.length === 1) {
@@ -54,7 +65,7 @@ export function DemoAccessPage({ locale, t }: { locale: Locale; t: Dictionary })
   const reset = () => { setChoices(null); setPassword(""); setMessage(""); };
 
   return (
-    <PageShell locale={locale} t={t} page="demo">
+    <PageShell locale={locale} t={t} page="client">
       <section className="gp-page-hero gp-demo-hero">
         <div className="gp-page-inner gp-demo-inner">
           <div>

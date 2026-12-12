@@ -14,6 +14,7 @@ async function main() {
   const { FINANCE_SCHEMA } = await import("@/lib/finance-schema");
   const { INTELLIGENCE_SCHEMA } = await import("@/lib/intelligence/schema");
   const { MESSAGE_STATUS_SCHEMA } = await import("@/lib/message-inbox");
+  const { CLIENT_PORTAL_SCHEMA } = await import("@/lib/client-portal-schema");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -32,6 +33,7 @@ async function main() {
     await client.query(FINANCE_SCHEMA);
     await client.query(INTELLIGENCE_SCHEMA);
     await client.query(MESSAGE_STATUS_SCHEMA);
+    await client.query(CLIENT_PORTAL_SCHEMA);
     await client.query("COMMIT");
     console.log("Workspace schema ready.");
   } catch (error) {
