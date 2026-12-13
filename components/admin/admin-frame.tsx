@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Search, Settings, Sparkles } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { NotificationBell } from "@/components/admin/notification-bell";
+import { QualityPicker } from "@/components/admin/quality";
 
 const SECTIONS = [
   { href: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard, admin: false, finance: false },
@@ -64,6 +65,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
               </summary>
               <div className="gx-me-pop">
                 <span className="ga-muted ga-small">{user.email}</span>
+                <QualityPicker />
                 <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Mail size={15} />Email settings</Link>
                 <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
               </div>

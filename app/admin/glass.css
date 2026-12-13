@@ -20,13 +20,16 @@
 }
 
 /* ── backdrop: slow drifting colour fields behind the glass ── */
-.ga-body { background: radial-gradient(120% 90% at 0% 0%, #0f2236 0%, #07111c 55%, #050c15 100%) fixed; isolation: isolate; }
+/* the base gradient sits on its own fixed layer (a fixed background on a scrolling body repaints on every scroll on phones) */
+.ga-body { background: #07111c; isolation: isolate; }
+.gx-backdrop { position: fixed; inset: 0; z-index: -2; pointer-events: none; background: radial-gradient(120% 90% at 0% 0%, #0f2236 0%, #07111c 55%, #050c15 100%); }
+/* the colour fields are plain soft gradients on their own layers: no blur filter to compute, and the drift is a pure transform */
 .ga-body::before, .ga-body::after {
-  content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(90px); opacity: .55;
+  content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; opacity: .5; will-change: transform;
 }
 .ga-body::before {
   width: 46vw; height: 46vw; left: -8vw; top: -12vw;
-  background: radial-gradient(circle at 40% 40%, rgba(216, 164, 93, .55), rgba(216, 164, 93, 0) 65%);
+  background: radial-gradient(circle at 40% 40%, rgba(216, 164, 93, .5), rgba(216, 164, 93, .16) 38%, rgba(216, 164, 93, 0) 68%);
   animation: gx-drift-a 28s ease-in-out infinite alternate;
 }
 .ga-body::after {
@@ -103,7 +106,7 @@
 
 /* ── page motion ── */
 .gx-rise { animation: gx-rise .65s var(--gx-ease) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
-@keyframes gx-rise { from { opacity: 0; transform: translateY(14px) scale(.985); filter: blur(4px); } }
+@keyframes gx-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
 .gx-tab-panel { animation: gx-fade .45s var(--gx-ease) both; }
 @keyframes gx-fade { from { opacity: 0; transform: translateY(8px); } }
 .gx-results { transition: opacity .25s; }
@@ -413,11 +416,13 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
 
 /* ambient smoke ribbons (fixed, behind everything) */
 .gx-ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.gx-smoke { position: absolute; overflow: visible; mix-blend-mode: screen; }
-.gx-smoke-wisp { animation: gx-wisp 9s ease-in-out infinite alternate; transform-origin: center; }
+.gx-smoke { position: absolute; display: block; mix-blend-mode: screen; }
+.gx-smoke-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gx-smoke-wisp { opacity: .45; will-change: transform, opacity; animation: gx-wisp 9s ease-in-out infinite alternate; transform-origin: center; }
 .gx-smoke-core { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: gx-core 2.6s var(--gx-ease) .3s forwards; }
 @keyframes gx-smoke-drift { to { transform: translate(-3vw, 2vh) scale(1.04); } }
 @keyframes gx-wisp { to { opacity: .25; transform: translateY(-6px) scaleY(1.08); } }
+@keyframes gx-line-wisp { to { opacity: .24; transform: translateY(-6px) scaleY(1.08); } }
 @keyframes gx-core { to { stroke-dashoffset: 0; } }
 
 /* top bar: logo column lines up with the side panel */
@@ -589,14 +594,16 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
 /* ── background line: one random line per page, fading up on arrival and dimming on the way out ── */
 .gx-line { position: absolute; inset: 0; opacity: 0; mix-blend-mode: screen; will-change: opacity; animation: gx-line-in 2.4s cubic-bezier(.2, .7, .2, 1) .15s forwards; }
 .gx-line.is-leaving, .gx-ambient.is-unloading .gx-line { animation: gx-line-out .9s ease forwards; }
-.gx-line-svg { position: absolute; inset: -4%; width: 108%; height: 108%; overflow: visible; will-change: transform; animation: gx-smoke-drift 24s ease-in-out 2s infinite alternate; }
-.gx-line-glow { opacity: 0; animation: gx-line-glow 2.6s ease .7s forwards; }
+.gx-line-drift { position: absolute; inset: -4%; will-change: transform; animation: gx-smoke-drift 24s ease-in-out 2s infinite alternate; }
+.gx-line-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gx-line-glow { position: absolute; inset: 0; opacity: 0; will-change: opacity; animation: gx-line-glow 2.6s ease .7s forwards; }
+.gx-line-wisp { opacity: .42; will-change: transform, opacity; transform-origin: center; animation: gx-line-wisp 9s ease-in-out infinite alternate; }
 .gx-line-core { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gx-core 2.2s cubic-bezier(.45, .05, .25, 1) .2s forwards; }
 @keyframes gx-line-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gx-line-out { from { opacity: var(--gx-line-from, 1); } to { opacity: 0; } }
 @keyframes gx-line-glow { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .gx-line, .gx-line-svg, .gx-line-glow, .gx-line-core { animation: none !important; }
+  .gx-line, .gx-line-drift, .gx-line-wisp, .gx-line-glow, .gx-line-core { animation: none !important; }
   .gx-line, .gx-line-glow { opacity: 1; }
   .gx-line-core { stroke-dashoffset: 0; }
   .gx-line.is-leaving, .gx-ambient.is-unloading .gx-line { opacity: 0; }

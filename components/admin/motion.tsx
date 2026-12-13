@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { currentQuality } from "@/components/admin/quality";
 
 /** True when the visitor asked the OS for less motion. */
 function reducedMotion() {
@@ -12,7 +13,7 @@ export function CountUp({ value, duration = 900, format = (n: number) => Math.ro
   const [shown, setShown] = useState(0);
   const from = useRef(0);
   useEffect(() => {
-    const span = reducedMotion() ? 0 : duration;
+    const span = reducedMotion() || currentQuality() === "low" ? 0 : duration; // light quality: show the number, skip the count
     const start = performance.now();
     const origin = from.current;
     let frame = 0;

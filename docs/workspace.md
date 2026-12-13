@@ -88,3 +88,19 @@ Project progress equals completed task weight divided by total task weight. An e
 7. Dashboard shows project deadlines. Finance shows currency-scoped totals, payment trends, and CSV export.
 
 Uploads allow up to 20 MB and only PDF, Word, Excel, PowerPoint, UTF-8 text, PNG, JPEG, and WebP. Private API responses use `Cache-Control: no-store`. CSV export is limited to 100 projects per request; filter before exporting larger workspaces.
+
+## Display quality (performance)
+
+The admin panel draws at one of three quality tiers so it stays smooth on weaker computers and phones. The tier is set as `data-gx-quality` on `<html>` and styled in `app/admin/quality.css`.
+
+| Tier | Menu label | What it draws |
+| --- | --- | --- |
+| `high` | High | Everything: frosted glass, the moving background light, all motion. |
+| `medium` | Balanced | Solid panels instead of backdrop blur, the background light drawn once and left still, no looping effects. |
+| `low` | Light | As Balanced, plus no background light or ribbons, no entrance animations or transitions, lighter shadows. |
+
+**Auto** (the default) picks a tier per device: `low` for 2 or fewer CPU cores, 2 GB of memory or less, or a browser in data-saver mode; `medium` for 4 or fewer cores, 4 GB or less, or a touch-only device; `high` otherwise. It then measures how smoothly the page really draws and steps down one tier at a time when it is under about 40 frames a second. A step-down is remembered on that device for a week; Auto never steps up by itself, so the look does not flip back and forth.
+
+Anyone can override it under their name in the top bar (**Display quality**: Auto, High, Balanced, Light). The choice is stored in the browser (`localStorage`), so it is per device, not per account. Choosing Auto again forgets the earlier measurement.
+
+The decision lives in `lib/admin-quality.ts` (also as a small script that runs before first paint, so the page never flashes the wrong tier); `components/admin/quality.tsx` has the monitor, the picker and `useQuality()` / `currentQuality()` for code that draws differently per tier.
