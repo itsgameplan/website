@@ -56,6 +56,53 @@ const PALETTES: [number, number, number][] = [
   [0x3d150b, 0x100503, 0xff8a5a], // apply — ember
 ];
 
+/**
+ * Light-ray layout: four rays per section, six random numbers per ray (origin x, origin y, angle,
+ * width, intensity, reach). They used to be hashed in the fragment shader with
+ * fract(sin(n) * 43758.5453), which magnifies the last bits of sin() ten-thousand-fold: a GPU that
+ * does not return bit-identical sin() on every frame redrew all the rays somewhere else for a
+ * frame, which showed as flicker. These are the values that hash gave, frozen, so every device
+ * draws the same steady rays.
+ */
+const RAYS_PER_SET = 4;
+const RAY_RANDOM: number[][] = [
+  // home
+  [0.70702, 0.13073, 0.71093, 0.19531, 0.55859, 0.01172], [0.74999, 0.39453, 0.03125, 0.53515, 0.33984, 0.3789],
+  [0.94824, 0.30468, 0.51952, 0.37109, 0.93163, 0.71093], [0.00391, 0.94824, 0.62499, 0.63532, 0.66405, 0.03417],
+  // ventures (Cairo Tech)
+  [0.78124, 0.53466, 0.15234, 0.40429, 0.62108, 0.94725], [0.08984, 0.88671, 0.89256, 0.26953, 0.01953, 0.17187],
+  [0.15136, 0.77343, 0.66699, 0.65624, 0.44921, 0.91991], [0.71874, 0.38867, 0.44921, 0.9558, 0.66405, 0.53075],
+  // advisory (vault, ASL)
+  [0.90624, 0.19823, 0.26953, 0.23314, 0.3125, 0.03808], [0.01562, 0.91014, 0.98827, 0.78905, 0.35156, 0.27734],
+  [0.22448, 0.14453, 0.15917, 0.17968, 0.28515, 0.70311], [0.15234, 0.55663, 0.24218, 0.01024, 0, 0.76514],
+  // momentum
+  [0.53124, 0.31054, 0.58202, 0.44738, 0.46874, 0.58983], [0.12109, 0.26562, 0.84764, 0.17187, 0.04297, 0.6328],
+  [0.86865, 0.87499, 0.22656, 0.94139, 0.34374, 0.1914], [0.82811, 0.40429, 0.30468, 0.96092, 0.19531, 0.65464],
+  // about (sport balls)
+  [0.39453, 0.85936, 0.26171, 0.02636, 0.1289, 0.43799], [0.33984, 0.88475, 0.27343, 0.62108, 0.125, 0.07422],
+  [0.02831, 0.92967, 0.95605, 0.36328, 0.07617, 0.36718], [0.95311, 0.58983, 0.2539, 0.71483, 0.78124, 0.80005],
+  // process
+  [0.98436, 0.48437, 0.7578, 0.25487, 0.49218, 0.31737], [0.23437, 0.69725, 0.84764, 0.791, 0.78124, 0.76952],
+  [0.79882, 0.30468, 0.78954, 0.02734, 0.06151, 0.125], [0.4121, 0.35351, 0.85155, 0.86131, 0.98045, 0.44286],
+  // apply
+  [0.42187, 0.24609, 0.49218, 0.31346, 0.98827, 0.21922], [0.02344, 0.65038, 0.04687, 0.81444, 0.86717, 0.05078],
+  [0.99316, 0.79686, 0.04834, 0.78124, 0.79199, 0.68749], [0.77538, 0.42187, 0.87889, 0.5664, 0.32421, 0.92186],
+];
+/**
+ * Writes one section's rays into the shader's uRays array, two vec4 per ray:
+ * (origin x as a fraction of the aspect, origin y, angle, width) and (intensity, extra reach, seed, flicker rate).
+ */
+function writeRaySet(out: Float32Array, slot: number, set: number) {
+  const k = Math.min(Math.max(set, 0), RAY_RANDOM.length / RAYS_PER_SET - 1);
+  for (let j = 0; j < RAYS_PER_SET; j++) {
+    const r = RAY_RANDOM[k * RAYS_PER_SET + j];
+    out.set([
+      (r[0] - 0.5) * 1.7, 0.6 + r[1] * 0.3, (r[2] - 0.5) * 1.1, 0.022 + r[3] * 0.06,
+      0.55 + r[4] * 0.6, r[5] * 0.4, k * 11 + j * 3.7 + 1, 0.35 + r[0] * 0.3,
+    ], (slot * RAYS_PER_SET + j) * 8);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Background: coloured void + a distinct set of light rays per section */
 /* ------------------------------------------------------------------ */
@@ -75,7 +122,8 @@ const backgroundFragment = /* glsl */ `
   uniform float uAspect;
   uniform float uTime;
   uniform float uScroll;
-  uniform float uTone;
+  uniform vec4 uRays[16];      // the outgoing section's four rays, then the incoming one's (see writeRaySet)
+  uniform float uRayMix;       // 0 = only the outgoing set, 1 = only the incoming set
   uniform sampler2D uMap;      // Cairo Tech survey map (R lines, G labels, B grid)
   uniform vec4 uMapRect;       // section rect on screen: x, y (from top), w, h — fractions of the viewport
   uniform float uMapOn;
@@ -89,7 +137,6 @@ const backgroundFragment = /* glsl */ `
   varying vec2 vUv;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float h1(float n) { return fract(sin(n * 127.1 + 0.3) * 43758.5453); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
@@ -105,7 +152,7 @@ const backgroundFragment = /* glsl */ `
   float fbm2(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 17.1) + 0.09375; }
 
   // A soft volumetric shaft entering from above the frame; 'reach' is how far down it has struck.
-  float beam(vec2 p, vec2 origin, float angle, float width, float seed, float reach) {
+  float beam(vec2 p, vec2 origin, float angle, float width, float seed, float rate, float reach) {
     vec2 d = vec2(sin(angle), -cos(angle));
     vec2 rel = p - origin;
     float along = dot(rel, d);
@@ -119,22 +166,22 @@ const backgroundFragment = /* glsl */ `
     float lit = (shaft + core) * falloff * strike;
     if (lit < 0.002) return 0.0;
     float dust = 0.55 + 0.45 * fbm2(vec2(across * 7.0 + seed, along * 1.6 - uTime * 0.07 + uScroll * 0.6));
-    float flicker = 0.8 + 0.2 * sin(uTime * (0.35 + h1(seed) * 0.3) + seed * 4.0);
+    float flicker = 0.8 + 0.2 * sin(uTime * rate + seed * 4.0);
     return lit * dust * flicker;
   }
 
-  // Each section owns four rays with their own origins, angles and widths.
-  float beamSet(vec2 p, float k, float w) {
+  // Each section owns four rays with their own origins, angles and widths; the layout comes in as
+  // uniforms (never hashed here: see RAY_RANDOM). 'first' is where the set starts in uRays.
+  float beamSet(vec2 p, int first, float w) {
     if (w < 0.002) return 0.0;
     float reach = mix(0.0, 2.8, smoothstep(0.0, 0.85, w));
     float total = 0.0;
     for (int j = 0; j < 4; j++) {
-      float s = k * 11.0 + float(j) * 3.7 + 1.0;
-      vec2 origin = vec2((h1(s) - 0.5) * 1.7 * uAspect, 0.6 + h1(s + 1.0) * 0.3);
-      float angle = (h1(s + 2.0) - 0.5) * 1.1 + sin(uTime * 0.05 + s) * 0.04;
-      float width = 0.022 + h1(s + 3.0) * 0.06;
-      float intensity = 0.55 + h1(s + 4.0) * 0.6;
-      total += beam(p, origin, angle, width, s, reach + h1(s + 5.0) * 0.4) * intensity;
+      vec4 a = uRays[first + j * 2];
+      vec4 b = uRays[first + j * 2 + 1];
+      vec2 origin = vec2(a.x * uAspect, a.y);
+      float angle = a.z + sin(uTime * 0.05 + b.z) * 0.04;
+      total += beam(p, origin, angle, a.w, b.z, b.w, reach + b.y) * b.x;
     }
     return total * smoothstep(0.0, 0.5, w);
   }
@@ -191,9 +238,7 @@ const backgroundFragment = /* glsl */ `
     col += uTop * (haze - 0.5) * 0.45;
 
     // old rays retract while the next section's rays strike in
-    float k0 = floor(uTone);
-    float f = uTone - k0;
-    float b = beamSet(p, k0, 1.0 - f) + beamSet(p, k0 + 1.0, f);
+    float b = beamSet(p, 0, 1.0 - uRayMix) + beamSet(p, 8, uRayMix);
     col += uBeam * b * 0.4;
     col += uBeam * b * b * 0.12;
 
@@ -670,7 +715,8 @@ export function MorphingParticleScene() {
       uAspect: { value: 1 },
       uTime: { value: 0 },
       uScroll: { value: 0 },
-      uTone: { value: 0 },
+      uRays: { value: new Float32Array(RAYS_PER_SET * 2 * 8) },
+      uRayMix: { value: 0 },
       uMap: { value: null as THREE.Texture | null },
       uMapRect: { value: new THREE.Vector4(0, 2, 1, 1) },
       uMapOn: { value: 0 },
@@ -1068,6 +1114,20 @@ export function MorphingParticleScene() {
     const dollyScale = new THREE.Vector3();
     const homeCamInverse = new THREE.Matrix4();
 
+    /** The two ray sets on screen: the section being left and the one being entered. */
+    let raySet = -1;
+    function applyRays(tone: number) {
+      const t = clamp(tone, 0, PALETTES.length - 1);
+      const k = Math.floor(t);
+      if (k !== raySet) {
+        raySet = k;
+        writeRaySet(bgUniforms.uRays.value, 0, k);
+        writeRaySet(bgUniforms.uRays.value, 1, k + 1);
+      }
+      bgUniforms.uRayMix.value = t - k;
+    }
+    applyRays(initial.tone);
+
     function applyPalette(tone: number) {
       const t = clamp(tone, 0, PALETTES.length - 1);
       const i = Math.min(PALETTES.length - 2, Math.floor(t));
@@ -1290,7 +1350,7 @@ export function MorphingParticleScene() {
       bgUniforms.uFocusAmount.value = Math.max(1 - dolly, state.toGlass * (1 - sp), mP, sR) * (1 - uniforms.uDisperse.value);
       bgUniforms.uTime.value = t * idle;
       bgUniforms.uScroll.value = state.scroll / viewH;
-      bgUniforms.uTone.value = clamp(state.tone, 0, PALETTES.length - 1);
+      applyRays(state.tone);
       updateSurveyMap(t, target.y);
       // the art deco line-work belongs to the vault section and moves with the scroll position
       bgUniforms.uDeco.value = smooth(clamp(1 - Math.abs(state.tone - VAULT) * 1.3));
