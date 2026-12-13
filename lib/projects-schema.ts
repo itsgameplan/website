@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS project_folder (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS project_folder_name_idx ON project_folder(lower(name));
+-- a folder's colour as a hue (0-359); NULL = the automatic colour for its id
+ALTER TABLE project_folder ADD COLUMN IF NOT EXISTS hue SMALLINT CHECK (hue BETWEEN 0 AND 359);
 ALTER TABLE project ADD COLUMN IF NOT EXISTS folder_id BIGINT REFERENCES project_folder(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS project_folder_id_idx ON project(folder_id) WHERE archived = false;
 `;

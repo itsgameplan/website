@@ -104,3 +104,9 @@ The admin panel draws at one of three quality tiers so it stays smooth on weaker
 Anyone can override it under their name in the top bar (**Display quality**: Auto, High, Balanced, Light). The choice is stored in the browser (`localStorage`), so it is per device, not per account. Choosing Auto again forgets the earlier measurement.
 
 The decision lives in `lib/admin-quality.ts` (also as a small script that runs before first paint, so the page never flashes the wrong tier); `components/admin/quality.tsx` has the monitor, the picker and `useQuality()` / `currentQuality()` for code that draws differently per tier.
+
+## Folder cards and colours
+
+On **All projects** and **All demos**, every folder that holds something shows as a folder card in its own colour, naming the first few things inside; the list underneath ("Not in a folder") holds only what is unfiled. Clicking a card opens that folder, and a project or demo can be dragged onto it. On Projects, searching or filtering switches back to one flat list, so nothing inside a folder is hidden from a search.
+
+A folder's colour is a hue (0–359, column `hue` on `project_folder` / `demo_folder`). Until someone picks one, the folder uses an automatic colour derived from its id, spread around the colour wheel so folders made one after another look different (`lib/folder-color.ts`). To change it, use the pencil on the card or on the selected folder in the bar: the palette button opens a hue slider, the folder recolours live while it moves, and **Auto** goes back to the automatic colour. `PATCH /api/admin/folders/[id]` and `/api/admin/demo-folders/[id]` take `{name?, hue?}`.

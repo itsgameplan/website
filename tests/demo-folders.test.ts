@@ -65,3 +65,21 @@ test("deleting a folder keeps its demos and their guests, without a folder", asy
   assert.equal((await db.pool.query(`SELECT count(*)::int AS n FROM demo_guest WHERE demo_id=$1`, [demo])).rows[0].n, 1);
   await assert.rejects(deleteDemoFolder(f.id), (e) => status(e) === 404);
 });
+
+test("a folder has an automatic colour until one is chosen; the colour can be reset", async () => {
+  const { createDemoFolder, renameDemoFolder, listDemoFolders } = await lib();
+  const { autoHue } = await import("@/lib/folder-color");
+  const f = await createDemoFolder({ name: "Coloured" });
+  const hue = async () => (await listDemoFolders()).folders.find((x) => x.id === f.id)?.hue;
+  assert.equal(await hue(), autoHue(f.id));
+  await renameDemoFolder(f.id, { hue: 210 });
+  assert.equal(await hue(), 210);
+  assert.equal((await listDemoFolders()).folders.find((x) => x.id === f.id)?.name, "Coloured", "setting the colour keeps the name");
+  await renameDemoFolder(f.id, { name: "Coloured 2", hue: 0 });
+  assert.equal(await hue(), 0);
+  await renameDemoFolder(f.id, { hue: null });
+  assert.equal(await hue(), autoHue(f.id));
+  await assert.rejects(renameDemoFolder(f.id, { hue: 400 }), (e) => status(e) === 400);
+  await assert.rejects(renameDemoFolder(f.id, { hue: "blue" }), (e) => status(e) === 400);
+  await assert.rejects(renameDemoFolder(f.id, {}), (e) => status(e) === 400);
+});

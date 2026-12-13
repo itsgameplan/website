@@ -1,11 +1,12 @@
 import { pool } from "@/lib/db";
 import { DemoError } from "@/lib/demos";
+import { folderHue, parseHue } from "@/lib/folder-color";
 
 /**
  * Folders on the Demos page: a demo sits in one folder at most, and deleting a folder keeps its demos (unfiled).
  * They only organise the admin's list; guests never see them and they change nothing about guest access.
  */
-export type DemoFolders = { folders: { id: number; name: string; count: number }[]; unfiled: number; total: number };
+export type DemoFolders = { folders: { id: number; name: string; count: number; hue: number }[]; unfiled: number; total: number };
 
 const isId = (v: unknown) => /^[1-9]\d{0,17}$/.test(String(v));
 const duplicate = (error: unknown) => (error as { code?: string }).code === "23505";
@@ -27,10 +28,10 @@ export async function demoFolderId(value: unknown) {
 
 export async function listDemoFolders(): Promise<DemoFolders> {
   const [folders, totals] = await Promise.all([
-    pool.query<{ id: string; name: string; n: number }>(`SELECT f.id, f.name, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id)::int AS n FROM demo_folder f ORDER BY lower(f.name), f.id`),
+    pool.query<{ id: string; name: string; hue: number | null; n: number }>(`SELECT f.id, f.name, f.hue, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id)::int AS n FROM demo_folder f ORDER BY lower(f.name), f.id`),
     pool.query<{ total: number; unfiled: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE folder_id IS NULL)::int AS unfiled FROM demo`),
   ]);
-  return { folders: folders.rows.map((f) => ({ id: Number(f.id), name: f.name, count: f.n })), unfiled: totals.rows[0]?.unfiled ?? 0, total: totals.rows[0]?.total ?? 0 };
+  return { folders: folders.rows.map((f) => ({ id: Number(f.id), name: f.name, count: f.n, hue: folderHue(Number(f.id), f.hue) })), unfiled: totals.rows[0]?.unfiled ?? 0, total: totals.rows[0]?.total ?? 0 };
 }
 
 export async function createDemoFolder(input: { name?: unknown }) {
@@ -41,11 +42,19 @@ export async function createDemoFolder(input: { name?: unknown }) {
   } catch (error) { if (duplicate(error)) throw new DemoError(EXISTS, 409); throw error; }
 }
 
-export async function renameDemoFolder(id: unknown, input: { name?: unknown }) {
+/** Changes a folder's name and/or colour ({name?, hue?}; hue null = back to the automatic colour). */
+export async function renameDemoFolder(id: unknown, input: { name?: unknown; hue?: unknown }) {
   if (!isId(id)) throw new DemoError("Folder not found.", 404);
-  const name = folderName(input.name);
+  const values: unknown[] = [String(id)], sets: string[] = [];
+  const name = input.name === undefined ? undefined : folderName(input.name);
+  if (name !== undefined) { values.push(name); sets.push(`name=$${values.length}`); }
+  if (input.hue !== undefined) {
+    try { values.push(parseHue(input.hue)); } catch (error) { throw new DemoError((error as Error).message, 400); }
+    sets.push(`hue=$${values.length}`);
+  }
+  if (!sets.length) throw new DemoError("Nothing to change.", 400);
   try {
-    const result = await pool.query(`UPDATE demo_folder SET name=$2 WHERE id=$1`, [String(id), name]);
+    const result = await pool.query(`UPDATE demo_folder SET ${sets.join(",")} WHERE id=$1`, values);
     if (!result.rowCount) throw new DemoError("Folder not found.", 404);
     return { id: Number(id), name };
   } catch (error) { if (duplicate(error)) throw new DemoError(EXISTS, 409); throw error; }

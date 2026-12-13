@@ -2,6 +2,7 @@ import "server-only";
 import { pool } from "@/lib/db";
 import type { PoolClient } from "pg";
 import { PROJECT_ICON_IDS } from "@/lib/project-icons";
+import { parseHue } from "@/lib/folder-color";
 
 export class ProjectError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -68,11 +69,19 @@ export async function createFolder(input: Record<string, unknown>, actor: string
     return { id: Number(rows[0].id), name };
   } catch (error) { if (duplicateFolder(error)) throw new ProjectError("A folder with that name already exists.", 409); throw error; }
 }
+/** Changes a folder's name and/or colour ({name?, hue?}; hue null = back to the automatic colour). */
 export async function renameFolder(id: string, input: Record<string, unknown>) {
   if (!idPattern.test(id)) throw new ProjectError("Folder not found.", 404);
-  const name = folderName(input.name);
+  const values: unknown[] = [id], sets: string[] = [];
+  const name = input.name === undefined ? undefined : folderName(input.name);
+  if (name !== undefined) { values.push(name); sets.push(`name=$${values.length}`); }
+  if (input.hue !== undefined) {
+    try { values.push(parseHue(input.hue)); } catch (error) { throw new ProjectError((error as Error).message, 400); }
+    sets.push(`hue=$${values.length}`);
+  }
+  if (!sets.length) throw new ProjectError("Nothing to change.", 400);
   try {
-    const result = await pool.query(`UPDATE project_folder SET name=$2,updated_at=now() WHERE id=$1`, [id, name]);
+    const result = await pool.query(`UPDATE project_folder SET ${sets.join(",")},updated_at=now() WHERE id=$1`, values);
     if (!result.rowCount) throw new ProjectError("Folder not found.", 404);
     return { id: Number(id), name };
   } catch (error) { if (duplicateFolder(error)) throw new ProjectError("A folder with that name already exists.", 409); throw error; }

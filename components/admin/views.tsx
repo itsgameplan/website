@@ -34,7 +34,10 @@ export async function DashboardView({ user }: { user: AppUser }) {
 }
 
 export async function ProjectsView({ user }: { user: AppUser }) {
-  const [projects, folders] = await Promise.all([listProjects(user, new URLSearchParams(PROJECTS_FIRST_QUERY)), listFolders(user)]);
+  // with folders in use, the first view shows them as cards and lists only the unfiled projects (as ProjectsPanel asks)
+  const folders = await listFolders(user);
+  const grouped = folders.folders.some((f) => f.count > 0);
+  const projects = await listProjects(user, new URLSearchParams({ ...PROJECTS_FIRST_QUERY, ...(grouped ? { folder: "none" } : {}) }));
   return <ProjectsPanel user={user} initial={projects} initialFolders={folders} />;
 }
 

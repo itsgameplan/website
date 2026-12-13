@@ -19,7 +19,7 @@ import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { CommunicationsTab, ProjectIntelligenceTab } from "@/components/admin/intelligence/communications-tab";
-import { FolderBar, FolderSelect, PROJECT_DRAG, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
+import { FolderBar, FolderCards, FolderSelect, PROJECT_DRAG, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
 
 type Filing = { folders: FolderItem[]; onMove: (projectId: number, folderId: number | null) => void };
 type Project = { folder_id?: number | null; id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
@@ -320,7 +320,10 @@ export function ProjectsPanel({ user, initial, initialFolders }: { user: AppUser
   const folders = useLoad<Folders>("/api/admin/folders", initialFolders);
   const [search, setSearch] = useState(""); const [debounced, setDebounced] = useState(""); const [status, setStatus] = useState(""); const [sort, setSort] = useState("updated"); const [page, setPage] = useState(1); const [memberId, setMemberId] = useState(""); const [dueFrom, setDueFrom] = useState(""); const [dueTo, setDueTo] = useState(""); const [view, setView] = useState<"list" | "cards">("cards");
   useEffect(() => { const t = window.setTimeout(() => setDebounced(search), 250); return () => window.clearTimeout(t); }, [search]);
-  const query = new URLSearchParams({ ...PROJECTS_FIRST_QUERY, search: debounced, status, sort, memberId, dueFrom, dueTo, folder, page: String(page) });
+  // "All projects" with nothing filtered: folders show as cards and the list below holds only the unfiled projects.
+  // Searching or filtering goes back to one flat list, so nothing inside a folder is hidden from a search.
+  const grouped = folder === "" && !debounced && !status && !memberId && !dueFrom && !dueTo && Boolean(folders.data?.folders.some((f) => f.count > 0));
+  const query = new URLSearchParams({ ...PROJECTS_FIRST_QUERY, search: debounced, status, sort, memberId, dueFrom, dueTo, folder: grouped ? "none" : folder, page: String(page) });
   const { data, error, loading, reload } = useLoad<{ projects: Project[]; total: number }>(`/api/admin/projects?${query}`, initial);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
   // file a project under a folder (drag and drop, or the folder menu on its card); the server checks edit rights
@@ -347,8 +350,12 @@ export function ProjectsPanel({ user, initial, initialFolders }: { user: AppUser
       </div>
       <FolderBar data={folders.data} active={folder} onPick={(f) => { setFolder(f); setPage(1); }} onMove={move} onChanged={() => { folders.reload(); reload(); }} canManage={canCreate(user)} />
       <ErrorLine message={error || moveError || folders.error} />
+      {grouped && folders.data && (
+        <FolderCards folders={folders.data.folders} onOpen={(f) => { setFolder(f); setPage(1); }} onMove={move} onChanged={() => { folders.reload(); reload(); }} canManage={canCreate(user)} itemHref={(id) => `/admin/projects/${id}`} />
+      )}
+      {grouped && data && data.projects.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
       <div className="gx-results" aria-busy={loading} key={`${view}-${folder}-${data?.projects.map((p) => p.id).join(",")}`}>
-        {!data ? null : view === "list" ? <ProjectRows projects={data.projects} filing={filing} /> : <ProjectCards projects={data.projects} filing={filing} />}
+        {!data || (grouped && !data.projects.length) ? null : view === "list" ? <ProjectRows projects={data.projects} filing={filing} /> : <ProjectCards projects={data.projects} filing={filing} />}
       </div>
       <div className="ga-pager"><span className="ga-muted">{data?.total || 0} projects</span><div className="ga-actions"><button className="ga-btn ga-btn-ghost" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="ga-muted">Page {page} of {pages}</span><button className="ga-btn ga-btn-ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div></div>
     </section>

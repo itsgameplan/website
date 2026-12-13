@@ -6,7 +6,7 @@ import type { Demo, DemoGuest } from "@/lib/demos";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { CountUp, rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
-import { DEMO_DRAG, FolderBar, FolderSelect, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
+import { DEMO_DRAG, FolderBar, FolderCards, FolderSelect, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
 
 const fmt = (iso: string) => formatStamp(iso);
 /** ISO → value for <input type="datetime-local"> in the admin's own time zone */
@@ -55,7 +55,9 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
   const filing: Filing | undefined = folders ? { folders: folders.folders, onMove: move } : undefined;
   // a folder that was deleted elsewhere falls back to everything
   const activeFolder: FolderFilter = folder && folder !== "none" && !folders?.folders.some((f) => String(f.id) === folder) ? "" : folder;
-  const shown = demos?.filter((d) => activeFolder === "" || (activeFolder === "none" ? d.folderId == null : String(d.folderId) === activeFolder)) ?? null;
+  // "All demos": folders that hold something show as cards, and the grid below holds only the unfiled demos
+  const grouped = activeFolder === "" && Boolean(folders?.folders.some((f) => f.count > 0));
+  const shown = demos?.filter((d) => (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder)) ?? null;
   // the server rendered the list; only fetch on mount when it did not
   const skipFirst = useRef(Boolean(initial));
   useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
@@ -115,7 +117,12 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
         <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} hint="Drag a demo by its cover onto a folder, or use the folder menu on a demo." />
       )}
-      {demos && demos.length > 0 && shown?.length === 0 && <p className="ga-empty">{activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
+      {grouped && folders && demos && (
+        <FolderCards folders={folders.folders} itemsOf={(id) => demos.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage
+          api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} />
+      )}
+      {grouped && shown && shown.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
+      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
         {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
