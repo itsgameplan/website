@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import { CalendarClock, ExternalLink, ImagePlus, MonitorPlay, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { CountUp, rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
+import { DEMO_DRAG, FolderBar, FolderSelect, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
 
 const fmt = (iso: string) => formatStamp(iso);
 /** ISO → value for <input type="datetime-local"> in the admin's own time zone */
@@ -21,20 +22,38 @@ function guestStatus(g: DemoGuest, now = Date.now()) {
 
 type Cred = { title: string; email: string; password: string };
 
-/** Demos: links (with a cover image) shown as cards, each with its own guests and their access windows. */
-export function DemosPanel({ initial }: { initial?: Demo[] }) {
+type Filing = { folders: FolderItem[]; onMove: (demoId: number, folderId: number | null) => void };
+
+/**
+ * Demos: links (with a cover image) shown as cards, each with its own guests and their access windows.
+ * Folders group the cards: pick one to filter, drag a card's cover onto a folder, or use the folder menu on a card.
+ */
+export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; initialFolders?: Folders }) {
   const [demos, setDemos] = useState<Demo[] | null>(initial ?? null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!initial);
   const [adding, setAdding] = useState(false);
   const [cred, setCred] = useState<Cred | null>(null);
+  const [folders, setFolders] = useState<Folders | null>(initialFolders ?? null);
+  const [folder, setFolder] = useState<FolderFilter>("");
 
   const load = useCallback(() => {
     api<{ demos: Demo[] }>("/api/admin/demos")
       .then((b) => { setDemos(b.demos); setError(""); })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    api<Folders>("/api/admin/demo-folders").then(setFolders).catch((e) => setError(e.message));
   }, []);
+  // file a demo under a folder (drag and drop, or the folder menu on its card)
+  const move = async (demoId: number, folderId: number | null) => {
+    setError("");
+    try { await api(`/api/admin/demos/${demoId}`, jsonInit("PATCH", { folderId })); load(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not move the demo."); }
+  };
+  const filing: Filing | undefined = folders ? { folders: folders.folders, onMove: move } : undefined;
+  // a folder that was deleted elsewhere falls back to everything
+  const activeFolder: FolderFilter = folder && folder !== "none" && !folders?.folders.some((f) => String(f.id) === folder) ? "" : folder;
+  const shown = demos?.filter((d) => activeFolder === "" || (activeFolder === "none" ? d.folderId == null : String(d.folderId) === activeFolder)) ?? null;
   // the server rendered the list; only fetch on mount when it did not
   const skipFirst = useRef(Boolean(initial));
   useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
@@ -72,7 +91,7 @@ export function DemosPanel({ initial }: { initial?: Demo[] }) {
         </div>
       )}
 
-      {adding && <NewDemoForm onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+      {adding && <NewDemoForm folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
 
@@ -84,14 +103,22 @@ export function DemosPanel({ initial }: { initial?: Demo[] }) {
         </div>
       )}
 
+      {demos && demos.length > 0 && (
+        <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage
+          api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} hint="Drag a demo by its cover onto a folder, or use the folder menu on a demo." />
+      )}
+      {demos && demos.length > 0 && shown?.length === 0 && <p className="ga-empty">{activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
+
       <div className="ga-demo-grid" aria-busy={loading}>
-        {demos?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
 }
 
-function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => void }) {
+function NewDemoForm({ folders, defaultFolder, onCancel, onSaved }: { folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
+  // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id
+  const [folderChoice, setFolderChoice] = useState(defaultFolder);
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -109,7 +136,17 @@ function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () 
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      await api("/api/admin/demos", { method: "POST", body: new FormData(e.currentTarget) });
+      const form = new FormData(e.currentTarget);
+      const newName = String(form.get("newFolderName") ?? "").trim();
+      form.delete("newFolderName"); form.delete("folderChoice");
+      let folderId = folderChoice === "new" ? "" : folderChoice;
+      if (folderChoice === "new") {
+        const existing = folders.find((f) => f.name.toLowerCase() === newName.toLowerCase());
+        folderId = String(existing ? existing.id : (await api<{ id: number }>("/api/admin/demo-folders", jsonInit("POST", { name: newName }))).id);
+        setFolderChoice(folderId); // a retry after a failed save reuses the folder just made
+      }
+      if (folderId) form.set("folderId", folderId);
+      await api("/api/admin/demos", { method: "POST", body: form });
       onSaved();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save the demo."); setBusy(false); }
   };
@@ -129,6 +166,15 @@ function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () 
           <label><span>Title</span><input name="title" required maxLength={160} placeholder="Stadium ticketing prototype" /></label>
           <label><span>Demo link</span><input name="url" type="url" required placeholder="https://demo.example.com" /></label>
           <label><span>Description <em className="ga-muted">optional, shown to guests</em></span><textarea name="description" rows={3} maxLength={600} /></label>
+          <label><span>Folder <em className="ga-muted">optional</em></span>
+            <select name="folderChoice" value={folderChoice} onChange={(e) => setFolderChoice(e.target.value)}>
+              <option value="">No folder</option>
+              {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              {folderChoice && folderChoice !== "new" && !folders.some((f) => String(f.id) === folderChoice) && <option value={folderChoice}>New folder</option>}
+              <option value="new">+ New folder…</option>
+            </select>
+          </label>
+          {folderChoice === "new" && <label><span>New folder name</span><input name="newFolderName" required maxLength={80} placeholder="e.g. Client demos" /></label>}
         </div>
       </div>
       {error && <p className="ga-error" role="alert">{error}</p>}
@@ -140,17 +186,19 @@ function NewDemoForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () 
   );
 }
 
-function DemoCard({ demo, index = 0, onRemove, onChanged, onCredentials, onError }: {
-  demo: Demo; index?: number; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+function DemoCard({ demo, index = 0, filing, onRemove, onChanged, onCredentials, onError }: {
+  demo: Demo; index?: number; filing?: Filing; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
   const [addingGuest, setAddingGuest] = useState(false);
+  // the cover is the drag handle, so the guest forms below stay ordinary inputs
+  const drag = filing ? { draggable: true, title: "Drag onto a folder", onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(DEMO_DRAG, String(demo.id)); e.dataTransfer.setData("text/plain", demo.title); e.dataTransfer.effectAllowed = "move"; } } : {};
   const active = demo.guests.filter((g) => guestStatus(g).key === "active").length;
   return (
     <article className="ga-demo gx-glass gx-rise gx-shine" style={rise(index)}>
-      <div className="ga-demo-cover">
+      <div className={`ga-demo-cover ${filing ? "gx-draggable" : ""}`} {...drag}>
         {demo.imageUrl
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={demo.imageUrl} alt="" />
+          ? <img src={demo.imageUrl} alt="" draggable={false} />
           : <MonitorPlay size={30} aria-hidden="true" />}
       </div>
       <div className="ga-demo-body">
@@ -160,6 +208,7 @@ function DemoCard({ demo, index = 0, onRemove, onChanged, onCredentials, onError
         </div>
         <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
         {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}
+        {filing && <FolderSelect projectId={demo.id} title={demo.title} value={demo.folderId} folders={filing.folders} onMove={filing.onMove} />}
 
         <div className="ga-guests">
           <div className="ga-guests-head">

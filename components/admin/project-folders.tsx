@@ -5,20 +5,22 @@ import { Check, Folder, FolderOpen, FolderPlus, Inbox, Layers, Pencil, Trash2, X
 
 export type FolderItem = { id: number; name: string; count: number };
 export type Folders = { folders: FolderItem[]; unfiled: number; total: number };
-/** "" = all projects, "none" = projects without a folder, otherwise a folder id */
+/** "" = everything, "none" = items without a folder, otherwise a folder id */
 export type FolderFilter = "" | "none" | `${number}`;
 
-/** Drag payload type: a project card being dragged onto a folder. */
+/** Drag payload types: a project card or a demo card being dragged onto a folder. */
 export const PROJECT_DRAG = "application/x-gameplan-project";
+export const DEMO_DRAG = "application/x-gameplan-demo";
 
 /**
- * The folder strip above the project list. Each folder filters the list when clicked and accepts a dragged
- * project card. Owners, admins and project managers can add, rename and delete folders; deleting a folder
- * never deletes its projects (they become unfiled).
+ * The folder strip above the project list (and, with noun "demo", the demo list). Each folder filters the list
+ * when clicked and accepts a dragged card. Whoever can manage them can add, rename and delete folders; deleting a
+ * folder never deletes what is in it (those items become unfiled).
  */
-export function FolderBar({ data, active, onPick, onMove, onChanged, canManage }: {
+export function FolderBar({ data, active, onPick, onMove, onChanged, canManage, api = "/api/admin/folders", noun = "project", dragType = PROJECT_DRAG, hint }: {
   data: Folders | null; active: FolderFilter; onPick: (f: FolderFilter) => void;
-  onMove: (projectId: number, folderId: number | null) => void; onChanged: () => void; canManage: boolean;
+  onMove: (itemId: number, folderId: number | null) => void; onChanged: () => void; canManage: boolean;
+  api?: string; noun?: string; dragType?: string; hint?: string;
 }) {
   const [over, setOver] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -39,34 +41,34 @@ export function FolderBar({ data, active, onPick, onMove, onChanged, canManage }
   const add = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const name = String(new FormData(e.currentTarget).get("name") ?? "");
-    const made = await write("/api/admin/folders", "POST", { name });
+    const made = await write(api, "POST", { name });
     if (made?.id) { setAdding(false); onPick(String(made.id) as FolderFilter); }
   };
   const rename = async (e: FormEvent<HTMLFormElement>, id: number) => {
     e.preventDefault();
-    if (await write(`/api/admin/folders/${id}`, "PATCH", { name: String(new FormData(e.currentTarget).get("name") ?? "") })) setRenaming(null);
+    if (await write(`${api}/${id}`, "PATCH", { name: String(new FormData(e.currentTarget).get("name") ?? "") })) setRenaming(null);
   };
   const remove = async (f: FolderItem) => {
-    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} project${f.count === 1 ? "" : "s"} stay in the workspace, without a folder.`)) return;
-    if (await write(`/api/admin/folders/${f.id}`, "DELETE")) onPick("");
+    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} ${noun}${f.count === 1 ? " stays" : "s stay"}, without a folder.`)) return;
+    if (await write(`${api}/${f.id}`, "DELETE")) onPick("");
   };
 
-  // a folder tile is a drop target for project cards
+  // a folder tile is a drop target for dragged cards
   const drop = (key: string, folderId: number | null) => ({
-    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(PROJECT_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(key); } },
+    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes(dragType)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(key); } },
     onDragLeave: () => setOver((o) => (o === key ? null : o)),
     onDrop: (e: DragEvent) => {
       e.preventDefault(); setOver(null);
-      const id = Number(e.dataTransfer.getData(PROJECT_DRAG));
+      const id = Number(e.dataTransfer.getData(dragType));
       if (Number.isInteger(id) && id > 0) onMove(id, folderId);
     },
   });
 
   return (
-    <div className="gx-folders gx-rise" aria-label="Project folders">
+    <div className="gx-folders gx-rise" aria-label={`${noun[0].toUpperCase()}${noun.slice(1)} folders`}>
       <div className="gx-folder-row" role="group" aria-label="Filter by folder">
         <button type="button" className={`gx-folder ${active === "" ? "is-on" : ""}`} aria-pressed={active === ""} onClick={() => onPick("")}>
-          <Layers size={16} aria-hidden="true" /><span>All projects</span><b>{data?.total ?? "–"}</b>
+          <Layers size={16} aria-hidden="true" /><span>All {noun}s</span><b>{data?.total ?? "–"}</b>
         </button>
         {data?.folders.map((f) => {
           const key = String(f.id) as FolderFilter;
@@ -108,13 +110,13 @@ export function FolderBar({ data, active, onPick, onMove, onChanged, canManage }
           <button type="button" className="gx-folder gx-folder-add" onClick={() => setAdding(true)}><FolderPlus size={16} aria-hidden="true" /><span>New folder</span></button>
         ))}
       </div>
-      {canManage && data && data.folders.length > 0 && <p className="ga-small ga-muted gx-folder-hint">Drag a project onto a folder, or use the folder menu on a project.</p>}
+      {canManage && data && data.folders.length > 0 && <p className="ga-small ga-muted gx-folder-hint">{hint ?? `Drag a ${noun} onto a folder, or use the folder menu on a ${noun}.`}</p>}
       {error && <p role="alert" className="ga-error">{error}</p>}
     </div>
   );
 }
 
-/** The folder menu on a project card or row. */
+/** The folder menu on a project (or demo) card or row. */
 export function FolderSelect({ projectId, title, value, folders, onMove }: { projectId: number; title: string; value: number | null; folders: FolderItem[]; onMove: (projectId: number, folderId: number | null) => void }) {
   return (
     <label className="gx-folder-select" title="Move to folder">
