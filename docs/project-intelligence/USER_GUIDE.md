@@ -142,3 +142,17 @@ Owners and admins can answer Contact, Venture Program and Advisory messages from
 **Inbox and Replied:** new messages are in the **Inbox**. A message moves to **Replied** on its own when a reply is sent from GamePlan. Use **Move to Replied** for messages you dealt with another way (a phone call, a reply from your own mail app), and **Move back to Inbox** to undo. Each replied message shows who handled it and when.
 
 If sending from GamePlan isn't available, **Open in my email app** works as before. You can remove the permission any time from your Google account's third-party access page.
+
+## Your email in Messages
+
+The **Messages** page has a switch at the top: **Website messages** (the forms) and **Email** (your own connected Gmail). Only you see your email there, whatever your role.
+
+- **Needs reply / All email / Handled**: a thread needs a reply while the other side wrote last. It moves to Handled when you reply from GamePlan or press **Mark as handled**.
+- **Filters**: by sender domain, by project, a search box, and **Approved domains only** (the domains in your sync rules, plus the client contacts and tracked email of your projects).
+- **AI summary**: open a thread to get a short summary, a suggested reply and suggested actions. This needs AI on email to be enabled for the workspace and your own **Allow AI summaries** choice (the banner on the page, or Email settings).
+- **One click**: **Send reply** sends the reply (edit it first if you like) from your Gmail, in the same conversation, to the person who wrote last. **File under a project** shares the thread with that project. **Create a task** adds a task there. **Ignore sender** hides their mail. Nothing is sent or changed until you press a button.
+- **Notifications**: new mail shows in the bell, and "Reply needed" when the AI thinks an answer is expected. The notification opens the thread.
+
+## Tracked email on a project
+
+On a project's **Communications** tab, people with edit access can add a client's address or domain under **Tracked email**. From then on every thread with them in your Gmail is filed under the project by itself, shown under Shared email and read by the AI for summaries and suggestions. Mail you already synced is filed straight away, and your Gmail is checked for earlier mail. Tracking shares that mail with the project team, so only track addresses whose mail belongs to the project. Removing a tracked address stops new filing; threads already filed stay.

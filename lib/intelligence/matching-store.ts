@@ -15,7 +15,7 @@ export async function loadProjectFacts(threadId: string | null): Promise<Project
   if (!projects.rows.length) return [];
   const ids = projects.rows.map((p) => p.id);
   const [contacts, rules, tasks, members, links] = await Promise.all([
-    pool.query<{ project_id: string; kind: string; value: string }>(`SELECT project_id, kind, value FROM project_contact WHERE project_id = ANY($1::bigint[])`, [ids]),
+    pool.query<{ project_id: string; kind: "ADDRESS" | "DOMAIN"; value: string; track: boolean; tracked_by: string | null }>(`SELECT project_id, kind, value, track, tracked_by FROM project_contact WHERE project_id = ANY($1::bigint[])`, [ids]),
     pool.query<{ project_id: string; kind: string; value: string; auto_share: boolean; owner_user_id: string | null }>(`SELECT project_id, kind, value, auto_share, owner_user_id FROM project_matching_rule WHERE project_id = ANY($1::bigint[])`, [ids]),
     pool.query<{ project_id: string; title: string }>(`SELECT project_id, title FROM project_task WHERE project_id = ANY($1::bigint[]) AND status <> 'DONE' ORDER BY updated_at DESC LIMIT 5000`, [ids]),
     pool.query<{ project_id: string; user_id: string }>(`SELECT project_id, user_id FROM project_member WHERE project_id = ANY($1::bigint[])`, [ids]),
@@ -29,6 +29,7 @@ export async function loadProjectFacts(threadId: string | null): Promise<Project
       id, slug: p.slug, title: p.title, clientName: p.client_name,
       contactAddresses: (c.get(id) ?? []).filter((x) => x.kind === "ADDRESS").map((x) => x.value),
       contactDomains: (c.get(id) ?? []).filter((x) => x.kind === "DOMAIN").map((x) => x.value),
+      tracked: (c.get(id) ?? []).filter((x) => x.track).map((x) => ({ kind: x.kind, value: x.value, by: x.tracked_by })),
       rules: (r.get(id) ?? []).map((x): ProjectRule => ({ kind: x.kind, value: x.value, autoShare: x.auto_share, ownerUserId: x.owner_user_id })),
       taskTitles: (t.get(id) ?? []).map((x) => x.title),
       memberIds: (mem.get(id) ?? []).map((x) => x.user_id),

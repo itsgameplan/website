@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, AtSign, Clock3, FileText, Mail, RefreshCw, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, AtSign, Clock3, FileText, Mail, Radar, RefreshCw, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { ago, call, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, useApi, when } from "@/components/admin/intelligence/shared";
 import { ThreadDrawer } from "@/components/admin/intelligence/thread-drawer";
 import { SuggestionList } from "@/components/admin/intelligence/suggestion-card";
@@ -12,6 +12,7 @@ type Comms = {
   threads: { id: string; subject: string; message_count: number; last_message_at: string | null; source: string; decided_at: string | null; shared_by: string; snippet: string | null; last_direction: string | null }[];
   summaries: { summary: string; categories: string[] | null; at: string | null; model: string; threadId: string; subject: string }[];
   suggestionCounts: Record<string, number>;
+  tracked: { id: string; kind: "ADDRESS" | "DOMAIN"; value: string; name: string | null; threads: number }[];
 };
 type Matching = {
   canEdit: boolean;
@@ -59,6 +60,8 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
       </div>
       <OkNote message={note} />
       <ErrorNote message={actionError || error} />
+
+      <TrackedEmail projectId={projectId} tracked={data.tracked ?? []} canEdit={data.canEdit} onChanged={reload} />
 
       <section className="gp-section gx-glass gi-section">
         <header className="gx-card-head">
@@ -115,6 +118,55 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
       <MatchingSettings projectId={projectId} />
       <ThreadDrawer threadId={thread} onClose={() => setThread(null)} onChanged={reload} projectId={projectId} canEdit={data.canEdit} />
     </div>
+  );
+}
+
+/**
+ * Tracked email: addresses and domains whose mail belongs to this project. Every thread with one of them, in the
+ * mailbox of the person who added it, is filed here, shown under Shared email and analysed by the AI.
+ */
+function TrackedEmail({ projectId, tracked, canEdit, onChanged }: { projectId: string; tracked: Comms["tracked"]; canEdit: boolean; onChanged: () => void }) {
+  const [msg, setMsg] = useState({ ok: "", err: "" });
+  const [busy, setBusy] = useState(false);
+  const write = async (body: Record<string, unknown>, ok: (r: { rematched?: number; syncing?: boolean }) => string) => {
+    setBusy(true); setMsg({ ok: "", err: "" });
+    try {
+      const r = await call<{ rematched?: number; syncing?: boolean }>(`/api/admin/intelligence/projects/${projectId}/matching`, send("PATCH", body));
+      setMsg({ ok: ok(r), err: "" }); onChanged();
+      // filing runs in the background: show what it found shortly after
+      window.setTimeout(onChanged, 5000);
+      return true;
+    } catch (err) { setMsg({ ok: "", err: (err as Error).message }); return false; }
+    finally { setBusy(false); }
+  };
+  const add = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget, value = String(new FormData(form).get("value") ?? "").trim();
+    if (await write({ value }, (r) => `Tracking ${value}. ${r.rematched ? `${r.rematched} existing thread${r.rematched === 1 ? " is" : "s are"} being filed here now` : "New mail will be filed here as it arrives"}${r.syncing ? ", and your Gmail is being checked for earlier mail" : ""}.`)) form.reset();
+  };
+  return (
+    <section className="gp-section gx-glass gi-section">
+      <header className="gx-card-head"><span className="gx-card-icon"><Radar size={16} /></span><h2>Tracked email</h2><span className="gx-count-pill gx-push">{tracked.length}</span></header>
+      <p className="ga-small ga-muted gi-lead">Add a client&apos;s email address or domain. All mail with them, from the Gmail of the person who added it, is filed under this project, shown below and read by the AI for summaries and suggestions.</p>
+      <OkNote message={msg.ok} />
+      <ErrorNote message={msg.err} />
+      {tracked.length ? (
+        <ul className="gi-chiplist">
+          {tracked.map((t) => (
+            <li key={t.id}><AtSign size={13} aria-hidden="true" /><span>{t.value}{t.name ? <small className="ga-muted"> · {t.name}</small> : null}</span>
+              <Tag tone={t.threads ? "green" : "muted"}>{t.threads} {t.threads === 1 ? "thread" : "threads"}</Tag>
+              {canEdit && <button type="button" className="ga-icon-btn ga-icon-danger" aria-label={`Stop tracking ${t.value}`} disabled={busy} onClick={() => write({ id: t.id, track: false }, () => `Stopped tracking ${t.value}. Threads already filed stay on the project.`)}><Trash2 size={13} /></button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="gx-empty-line">Nothing is tracked yet.</p>}
+      {canEdit && (
+        <form className="gi-mini-form" onSubmit={add}>
+          <input name="value" aria-label="Email address or domain to track" placeholder="client@example.com or example.com" required maxLength={320} />
+          <button className="ga-btn ga-btn-primary" disabled={busy}>{busy ? "Adding…" : "Track email"}</button>
+        </form>
+      )}
+    </section>
   );
 }
 

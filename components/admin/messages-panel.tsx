@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Download, Inbox, Mail, RefreshCw, Search, Send, Sparkles, Undo2 } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Inbox, Mail, RefreshCw, Search, Send, Sparkles, Undo2 } from "lucide-react";
 import type { MessageKind } from "@/lib/messages";
 import type { Box, InboxMessage } from "@/lib/message-inbox";
 import { formatStamp } from "@/lib/format";
 import { CountUp, rise } from "@/components/admin/motion";
 import { ReplyComposer } from "@/components/admin/reply-composer";
+import { EmailInbox } from "@/components/admin/email-inbox";
 
 type Result = { messages: InboxMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number>; box: Box; boxes: Record<Box, number> };
 
@@ -19,11 +20,35 @@ const fmtDate = (iso: string) => formatStamp(iso);
 const DEFAULT_SUBJECT = "Re: your message to Gameplan";
 const newToken = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, "");
 
+type Source = "site" | "email";
+
+/**
+ * Messages: a switch between the form messages from the site and the member's own Gmail (Messages → Email).
+ * ?view=email opens the email side; notifications about new mail link there.
+ */
+export function MessagesPanel({ initial }: { initial?: Result }) {
+  const [source, setSource] = useState<Source>("site");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") === "email") queueMicrotask(() => setSource("email"));
+  }, []);
+  const pick = (s: Source) => {
+    setSource(s);
+    window.history.replaceState(null, "", s === "email" ? "/admin?view=email" : "/admin");
+  };
+  const toggle = (
+    <div className="ge-source gx-rise" role="tablist" aria-label="Message source">
+      <button type="button" role="tab" aria-selected={source === "site"} className={source === "site" ? "is-on" : ""} onClick={() => pick("site")}><Globe size={15} aria-hidden="true" />Website messages</button>
+      <button type="button" role="tab" aria-selected={source === "email"} className={source === "email" ? "is-on" : ""} onClick={() => pick("email")}><Mail size={15} aria-hidden="true" />Email</button>
+    </div>
+  );
+  return source === "email" ? <EmailInbox toggle={toggle} /> : <SiteMessages initial={initial} toggle={toggle} />;
+}
+
 /**
  * All form messages from the site: Inbox (not dealt with yet) and Replied (a reply was sent from GamePlan, or an
  * admin moved it by hand). Filter by form, search, page through, expand to read, reply.
  */
-export function MessagesPanel({ initial }: { initial?: Result }) {
+function SiteMessages({ initial, toggle }: { initial?: Result; toggle: ReactNode }) {
   const router = useRouter();
   const [box, setBox] = useState<Box>("inbox");
   const [moveNote, setMoveNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -43,6 +68,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (!q.has("connected") && !q.has("error")) return;
+    if (q.get("view") === "email") return;
     const granted = q.get("send") === "1";
     queueMicrotask(() => setGmailNote(q.get("connected") === "1"
       ? granted ? { ok: true, text: "Sending from Gmail is allowed. Open a message and choose Reply by email." } : { ok: false, text: "Gmail is connected, but sending wasn't allowed. Tick the send permission on Google's screen to reply from here." }
@@ -173,6 +199,7 @@ export function MessagesPanel({ initial }: { initial?: Result }) {
             <button type="button" className="ga-btn ga-btn-ghost" onClick={refresh} aria-label="Refresh"><RefreshCw size={15} className={loading ? "ga-spin" : ""} />Refresh</button>
           </div>
         </div>
+        {toggle}
         {exportNote && <p className={exportNote.ok ? "ga-note" : "ga-error"} role="status">{exportNote.text}</p>}
         {gmailNote && <p className={gmailNote.ok ? "ga-note" : "ga-error"} role="status">{gmailNote.text}</p>}
         {moveNote && <p className={moveNote.ok ? "ga-note" : "ga-error"} role="status">{moveNote.text}</p>}

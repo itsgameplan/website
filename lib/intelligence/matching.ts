@@ -8,8 +8,11 @@ import { MATCH_THRESHOLDS } from "@/lib/intelligence/types";
  * Additional distinct signals add +4 each (cap 100). The member being on the project adds +4 but never matches alone.
  * Auto-association (score ≥ auto threshold) additionally needs deterministic evidence, no ambiguity, and an explicit
  * sharing rule; model confidence alone is never enough. Manual corrections (rejected links, ignore rules) win.
+ * Tracked email (score 95): an address or domain a project editor tracks on the project. It counts for mailboxes
+ * of that project's members (and of whoever added it), and files the thread by itself when the mailbox owner
+ * allows project sharing, or tracked the address themselves.
  */
-export type SignalKind = "THREAD_LINK" | "REFERENCE" | "LABEL" | "CONTACT" | "DOMAIN" | "SHARED_DOMAIN" | "SHARED_CONTACT" | "NAME" | "ALIAS" | "TASK" | "KEYWORD" | "MEMBER" | "SEMANTIC";
+export type SignalKind = "THREAD_LINK" | "TRACKED" | "REFERENCE" | "LABEL" | "CONTACT" | "DOMAIN" | "SHARED_DOMAIN" | "SHARED_CONTACT" | "NAME" | "ALIAS" | "TASK" | "KEYWORD" | "MEMBER" | "SEMANTIC";
 export type Signal = { kind: SignalKind; detail: string; score: number; deterministic: boolean; autoShare: boolean };
 
 export type ThreadFacts = {
@@ -21,10 +24,12 @@ export type ProjectRule = { kind: string; value: string; autoShare: boolean; own
 export type ProjectFacts = {
   id: string; slug: string; title: string; clientName: string;
   contactAddresses: string[]; contactDomains: string[]; rules: ProjectRule[]; taskTitles: string[]; memberIds: string[];
+  /** addresses / domains a project editor chose to track (Communications tab): their mail is filed here by itself. `by` = who added it */
+  tracked?: { kind: "ADDRESS" | "DOMAIN"; value: string; by: string | null }[];
   /** link already recorded for this thread: CONFIRMED overrides scoring, REJECTED removes the project */
   existingLink?: "CONFIRMED" | "REJECTED" | "SUGGESTED" | null;
 };
-export type Candidate = { projectId: string; score: number; signals: Signal[]; deterministic: boolean; autoShareEligible: boolean };
+export type Candidate = { projectId: string; score: number; signals: Signal[]; deterministic: boolean; autoShareEligible: boolean; /** the mailbox owner tracked this address on the project themselves */ ownerConsent?: boolean };
 export type MatchAction = "AUTO_ASSIGN" | "CONFIRM" | "UNASSIGNED" | "IGNORE";
 export type MatchResult = { candidates: Candidate[]; ambiguous: boolean; action: MatchAction; autoAssign: string[]; reasons: string[] };
 export type SemanticHint = { projectId: string; confidence: number; reason: string };
@@ -73,6 +78,16 @@ export function scoreThread(thread: ThreadFacts, projects: ProjectFacts[], ignor
     const refs = [...rules.filter((r) => r.kind === "REFERENCE").map((r) => ({ v: r.value, auto: r.autoShare })), { v: p.slug, auto: false }];
     for (const ref of refs) if (ref.v.length >= 5 && /[-\d]/.test(ref.v) && mentions(haystack, ref.v, 5)) { add("REFERENCE", `project reference "${ref.v}"`, 96, true, ref.auto); break; }
     for (const r of rules.filter((r) => r.kind === "LABEL")) if (thread.labelIds.includes(r.value)) add("LABEL", `Gmail label`, 93, true, r.autoShare);
+    // tracked by a project editor: applies to mail of the project's team (and of whoever added it)
+    let ownTracking = false;
+    for (const t of p.tracked ?? []) {
+      if (!(p.memberIds.includes(thread.ownerUserId) || t.by === thread.ownerUserId)) continue;
+      const v = t.value.toLowerCase();
+      const hit = t.kind === "ADDRESS" ? external.includes(v) : !FREE_MAIL.has(v) && external.some((a) => domainOf(a) === v);
+      if (!hit) continue;
+      add("TRACKED", `tracked ${t.kind === "ADDRESS" ? "address" : "domain"} ${v}`, 95, true, true);
+      if (t.by === thread.ownerUserId) ownTracking = true;
+    }
     for (const a of external) {
       if (p.contactAddresses.some((c) => c.toLowerCase() === a)) {
         if ((addressOwners.get(a) ?? 0) === 1) add("CONTACT", `confirmed contact ${a}`, 88, true);
@@ -103,13 +118,13 @@ export function scoreThread(thread: ThreadFacts, projects: ProjectFacts[], ignor
     // model confidence alone can never reach the confirmation threshold
     if (ranked.every((s) => s.kind === "SEMANTIC")) score = Math.min(score, MATCH_THRESHOLDS.suggest - 1);
     const deterministic = ranked.some((s) => s.deterministic);
-    candidates.push({ projectId: p.id, score, signals, deterministic, autoShareEligible: signals.some((s) => s.autoShare) });
+    candidates.push({ projectId: p.id, score, signals, deterministic, autoShareEligible: signals.some((s) => s.autoShare), ownerConsent: ownTracking });
   }
 
   candidates.sort((a, b) => b.score - a.score || Number(a.projectId) - Number(b.projectId));
   const viable = candidates.filter((c) => c.score >= MATCH_THRESHOLDS.suggest);
   const ambiguous = viable.length > 1 && viable[0].score - viable[1].score < 10 && !(viable[0].deterministic && viable[1].deterministic);
-  const autoAssign = ambiguous ? [] : viable.filter((c) => c.score >= MATCH_THRESHOLDS.auto && c.deterministic && c.autoShareEligible && thread.ownerAllowsSharing).map((c) => c.projectId);
+  const autoAssign = ambiguous ? [] : viable.filter((c) => c.score >= MATCH_THRESHOLDS.auto && c.deterministic && c.autoShareEligible && (thread.ownerAllowsSharing || c.ownerConsent)).map((c) => c.projectId);
   const action: MatchAction = autoAssign.length ? "AUTO_ASSIGN" : viable.length ? "CONFIRM" : "UNASSIGNED";
   const reasons = viable.length
     ? viable.slice(0, 3).map((c) => `${c.score}: ${c.signals.filter((s) => s.kind !== "MEMBER").map((s) => s.detail).join(", ")}`)

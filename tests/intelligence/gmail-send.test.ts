@@ -125,7 +125,7 @@ describe("who can send, and when", () => {
     };
     for (const d of ["app", "lib", "components", "scripts"]) walk(join(root, d));
     const importers = files.filter((f) => /intelligence\/gmail-send/.test(readFileSync(f, "utf8"))).map((f) => relative(root, f).replace(/\\/g, "/"));
-    assert.deepEqual(importers, ["app/api/messages/[id]/reply/route.ts"]);
+    assert.deepEqual(importers.sort(), ["app/api/admin/intelligence/email/[id]/route.ts", "app/api/messages/[id]/reply/route.ts"]);
     const senders = files.filter((f) => /gmail\.send\(/.test(readFileSync(f, "utf8"))).map((f) => relative(root, f).replace(/\\/g, "/"));
     assert.deepEqual(senders, ["lib/intelligence/gmail-send.ts"]);
   });

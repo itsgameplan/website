@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { canSeeFinance, isAdmin, type AppUser } from "@/lib/permissions";
-import { dashboardData, financeReport, getProject, listMessages, listProjects } from "@/lib/admin-data";
+import { dashboardData, financeReport, getProject, listFolders, listMessages, listProjects } from "@/lib/admin-data";
 import { listDemos } from "@/lib/demos";
 import { DashboardPanel, FinancePanel, ProjectDetailPanel, ProjectsPanel, type DashboardMessages } from "@/components/admin/workspace-panels";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
@@ -33,7 +33,8 @@ export async function DashboardView({ user }: { user: AppUser }) {
 }
 
 export async function ProjectsView({ user }: { user: AppUser }) {
-  return <ProjectsPanel user={user} initial={await listProjects(user, new URLSearchParams(PROJECTS_FIRST_QUERY))} />;
+  const [projects, folders] = await Promise.all([listProjects(user, new URLSearchParams(PROJECTS_FIRST_QUERY)), listFolders(user)]);
+  return <ProjectsPanel user={user} initial={projects} initialFolders={folders} />;
 }
 
 export async function ProjectView({ user, id }: { user: AppUser; id: string }) {

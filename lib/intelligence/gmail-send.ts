@@ -7,10 +7,11 @@ import { gmail, GmailApiError } from "@/lib/intelligence/gmail-client";
 import { markReplied } from "@/lib/message-inbox";
 
 /**
- * Replies to website form messages, sent through the clicking member's own Gmail (gmail.send).
+ * Replies to website form messages (and, at the end of this file, to threads in the member's own mailbox), sent
+ * through the clicking member's own Gmail (gmail.send).
  *
- * Human-initiated only: the one caller is POST /api/messages/:id/reply, which needs a signed-in admin, a
- * same-origin request and the member pressing Send. Nothing in the worker, the AI code or the suggestion executor
+ * Human-initiated only: the callers are POST /api/messages/:id/reply and POST /api/admin/intelligence/email/:id
+ * {action:"reply"}, which need a signed-in member, a same-origin request and the member pressing Send. Nothing in the worker, the AI code or the suggestion executor
  * imports this file (a test enforces that). The recipient is always the form message's own sender, never a value
  * from the request. Bodies are plain text and are not stored; the reply record keeps who, when, to whom and the
  * Gmail ids.
@@ -261,4 +262,100 @@ export async function sendReply(user: AppUser, formMessageId: number, input: { s
   // a sent reply moves the message to Replied (best effort: the mail is already sent)
   try { await markReplied(formMessageId, user.id, "SENT"); } catch { /* the reply record above still shows it */ }
   return { sent: true, replyId, gmailMessageId: sent.id, threadId: sent.threadId, duplicate: false };
+}
+
+/* ───────────── replies to an email thread (Messages → Email) ───────────── */
+
+/**
+ * Same rules as the form replies above, for a thread in the member's own synced mailbox: sent only when the
+ * member presses Send, from their own Gmail, inside the original Gmail thread. The recipient is always the
+ * sender of the thread's latest inbound message, read from the database: never a value from the request, and
+ * never anything an AI brief wrote. The body is the text the member sees in the reply box (an AI draft they
+ * may have edited); it is not stored.
+ */
+type ThreadTarget = { gmail_thread_id: string; subject: string; connection_id: string; owner_id: string; to_address: string | null; to_name: string | null };
+
+async function threadTarget(threadId: string) {
+  const { rows } = await pool.query<ThreadTarget>(
+    `SELECT t.gmail_thread_id, t.subject, t.connection_id, c.user_id AS owner_id, lm.from_address AS to_address, lm.from_name AS to_name
+     FROM email_thread t JOIN email_connection c ON c.id=t.connection_id
+     LEFT JOIN LATERAL (SELECT from_address, from_name FROM email_message m WHERE m.thread_id=t.id AND m.direction='INBOUND' AND m.deleted_at IS NULL AND m.relevance='ELIGIBLE'
+       ORDER BY sent_at DESC NULLS LAST, id DESC LIMIT 1) lm ON true
+     WHERE t.id=$1`, [threadId]);
+  return rows[0] ?? null;
+}
+
+const replySubject = (subject: string) => (/^\s*re:/i.test(subject) ? subject.trim() : `Re: ${subject.trim() || "your email"}`).slice(0, LIMITS.subject);
+
+/** Whether the member can send a reply to this thread from GamePlan, and to whom it would go. */
+export async function threadReplyContext(user: AppUser, threadId: string) {
+  const t = await threadTarget(threadId);
+  if (!t || t.owner_id !== user.id) throw new AccessError("Thread not found.", 404);
+  const conn = await myConnection(user.id);
+  const reason: SendBlock | "no_recipient" | null = blocked(conn) ?? (t.to_address ? null : "no_recipient");
+  return { canSend: reason === null, reason, to: t.to_address, toName: t.to_name, from: conn?.status === "ACTIVE" ? conn.email_address : null, subject: replySubject(t.subject) };
+}
+
+export async function sendThreadReply(user: AppUser, threadId: string, input: { body?: unknown; clientToken?: unknown }) {
+  if (!intelligenceFlags().gmailSend) throw new FeatureDisabledError("Sending from Gmail");
+  const clientToken = typeof input.clientToken === "string" && TOKEN.test(input.clientToken) ? input.clientToken : null;
+  if (!clientToken) throw new ReplyInputError("Refresh the page and try again.");
+  const body = cleanBody(input.body);
+  const t = await threadTarget(threadId);
+  if (!t || t.owner_id !== user.id) throw new AccessError("Thread not found.", 404);
+  const conn = await myConnection(user.id);
+  const block = blocked(conn);
+  if (block) throw new SendBlockedError(block);
+  if (String(conn!.id) !== String(t.connection_id)) throw new AccessError("Thread not found.", 404);
+  if (!t.to_address) throw new ReplyInputError("There is no one to reply to in this thread yet.");
+  const to = cleanAddress(t.to_address), from = cleanAddress(conn!.email_address ?? "");
+  const subject = cleanSubject(replySubject(t.subject));
+
+  const prior = await pool.query<{ id: string; status: string; gmail_message_id: string | null }>(`SELECT id, status, gmail_message_id FROM email_thread_reply WHERE sent_by=$1 AND client_token=$2`, [user.id, clientToken]);
+  if (prior.rows[0]) {
+    const p = prior.rows[0];
+    if (p.status === "SENT") return { sent: true, replyId: p.id, gmailMessageId: p.gmail_message_id, to, duplicate: true };
+    throw new AccessError(p.status === "SENDING" ? "This reply is already being sent." : "This reply may already have been sent. Check your Gmail Sent folder before sending again.", 409);
+  }
+  const rate = await pool.query<{ hour: number; day: number; thread: number }>(
+    `SELECT (SELECT count(*) FROM email_thread_reply WHERE sent_by=$1 AND created_at > now() - interval '1 hour')::int + (SELECT count(*) FROM form_message_reply WHERE sent_by=$1 AND created_at > now() - interval '1 hour')::int AS hour,
+            (SELECT count(*) FROM email_thread_reply WHERE sent_by=$1 AND created_at > now() - interval '1 day')::int + (SELECT count(*) FROM form_message_reply WHERE sent_by=$1 AND created_at > now() - interval '1 day')::int AS day,
+            (SELECT count(*) FROM email_thread_reply WHERE thread_id=$2 AND created_at > now() - interval '1 hour')::int AS thread`, [user.id, threadId]);
+  const r = rate.rows[0];
+  if (r.thread >= LIMITS.perMessageHour) throw new SendLimitError("This thread has had several replies in the last hour. Wait a while before sending another.");
+  if (r.hour >= LIMITS.perUserHour) throw new SendLimitError("You've sent a lot of replies in the last hour. Try again later.");
+  if (r.day >= LIMITS.perUserDay) throw new SendLimitError("You've reached today's limit for replies sent from GamePlan.");
+
+  // thread it properly: In-Reply-To the latest message, References the whole chain
+  const ids = await pool.query<{ rfc822_message_id: string }>(`SELECT rfc822_message_id FROM email_message WHERE thread_id=$1 AND deleted_at IS NULL AND rfc822_message_id IS NOT NULL ORDER BY sent_at NULLS FIRST, id`, [threadId]);
+  // stored without angle brackets (email-parse.ts)
+  const refs = ids.rows.map((x) => `<${x.rfc822_message_id.trim().replace(/^<|>$/g, "")}>`).filter((v) => MSG_ID.test(v));
+  const mime = buildReplyMime({ fromName: user.name, from, to, subject, body, inReplyTo: refs.at(-1) ?? null, references: refs });
+
+  const inserted = await pool.query<{ id: string }>(
+    `INSERT INTO email_thread_reply(thread_id, sent_by, connection_id, client_token, status, to_address, subject) VALUES($1,$2,$3,$4,'SENDING',$5,$6)
+     ON CONFLICT (sent_by, client_token) DO NOTHING RETURNING id`, [threadId, user.id, conn!.id, clientToken, to, subject]);
+  if (!inserted.rows[0]) throw new AccessError("This reply is already being sent.", 409);
+  const replyId = inserted.rows[0].id;
+
+  let sent: { id: string; threadId: string };
+  try {
+    sent = await gmail.send(conn!.id, toRaw(mime), t.gmail_thread_id);
+  } catch (error) {
+    const definite = error instanceof OAuthError || (error instanceof GmailApiError && error.status < 500 && error.code !== "rate_limited");
+    if (definite || (error instanceof GmailApiError && error.code === "rate_limited")) await pool.query(`DELETE FROM email_thread_reply WHERE id=$1`, [replyId]);
+    if (definite) {
+      if (error instanceof GmailApiError && error.code === "auth") { await dropScope(conn!.id, SEND_SCOPE); throw new SendBlockedError("needs_send_permission"); }
+      if (error instanceof OAuthError) throw new SendBlockedError("needs_reconnect");
+      throw new AccessError("Gmail didn't accept this message.", 400);
+    }
+    if (error instanceof GmailApiError && error.code === "rate_limited") throw new SendLimitError("Gmail is limiting how fast you can send. Try again in a few minutes.");
+    // a timeout or 5xx may still have delivered it: keep the record so it is not sent twice by accident
+    await pool.query(`UPDATE email_thread_reply SET status='UNKNOWN' WHERE id=$1`, [replyId]);
+    throw new AccessError("We couldn't confirm the reply was sent. Check your Gmail Sent folder before trying again.", 409);
+  }
+  await pool.query(`UPDATE email_thread_reply SET status='SENT', gmail_message_id=$2, sent_at=now() WHERE id=$1`, [replyId, sent.id]);
+  // answered: it leaves "Needs reply" (best effort, the mail is already sent)
+  try { await pool.query(`UPDATE email_thread SET handled_at=now(), updated_at=now() WHERE id=$1`, [threadId]); } catch { /* the reply record above still shows it */ }
+  return { sent: true, replyId, gmailMessageId: sent.id, to, duplicate: false };
 }

@@ -111,6 +111,15 @@ model form_message {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model project_folder {
+  id         BigInt    @id @default(autoincrement())
+  name       String
+  created_by String?
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at DateTime  @default(now()) @db.Timestamptz(6)
+  project    project[]
+}
+
 model project {
   id                        BigInt                     @id @default(autoincrement())
   slug                      String                     @unique
@@ -130,6 +139,9 @@ model project {
   created_at                DateTime                   @default(now()) @db.Timestamptz(6)
   updated_at                DateTime                   @default(now()) @db.Timestamptz(6)
   archived                  Boolean                    @default(false)
+  /// added by db:migrate (lib/projects-schema.ts): the folder this project is filed under on the Projects page
+  folder_id                 BigInt?
+  project_folder            project_folder?            @relation(fields: [folder_id], references: [id], onUpdate: NoAction)
   user                      user?                      @relation(fields: [created_by], references: [id], onUpdate: NoAction)
   project_activity          project_activity[]
   project_charge            project_charge[]

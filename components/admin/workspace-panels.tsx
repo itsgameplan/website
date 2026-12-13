@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import type { AppUser } from "@/lib/permissions";
 import { ClientContacts } from "@/components/admin/client-contacts";
@@ -19,8 +19,10 @@ import { dueLabel, formatDate, humanize } from "@/lib/format";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { CommunicationsTab, ProjectIntelligenceTab } from "@/components/admin/intelligence/communications-tab";
+import { FolderBar, FolderSelect, PROJECT_DRAG, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
 
-type Project = { id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
+type Filing = { folders: FolderItem[]; onMove: (projectId: number, folderId: number | null) => void };
+type Project = { folder_id?: number | null; id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
 type Detail = { project: Project; members: { id: string; name: string; email: string; can_view_finance: boolean; can_edit: boolean }[]; tasks: BoardTask[]; milestones: { id: number; title: string; task_count: number; done_count: number }[]; activity: { id: number; action: string; actor_name: string | null; created_at: string; metadata?: unknown }[] };
 type Comment = { id: string; body: string; author_name: string; author_id: string; from_client?: boolean; created_at: string; deleted_at: string | null; mentions: string[]; attachments: { id: string; name: string }[] };
 type Document = { id: string; original_name: string; byte_size: string; description: string | null; created_at: string; uploaded_by: string | null; assignments: { userId: string; name: string; acknowledgedAt: string | null }[] };
@@ -64,14 +66,16 @@ function useLoad<T>(path: string, initial?: T) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(initial === undefined);
   const loaded = useRef<string | null>(initial === undefined ? null : path);
-  const reload = useCallback(() => { setLoading(true); api<T>(path).then((v) => { setData(v); setError(""); }).catch((err) => setError(err.message)).finally(() => setLoading(false)); }, [path]);
+  // a reload asked for just before the path changed must not overwrite what the new path loaded
+  const reload = useCallback(() => { setLoading(true); api<T>(path).then((v) => { if (loaded.current === path) { setData(v); setError(""); } }).catch((err) => { if (loaded.current === path) setError(err.message); }).finally(() => setLoading(false)); }, [path]);
   useEffect(() => {
     if (loaded.current === path) return;
     loaded.current = path;
     let active = true;
     queueMicrotask(() => { if (active) { setLoading(true); setError(""); } });
     api<T>(path).then((value) => { if (active) setData(value); }).catch((err) => { if (active) setError(err.message); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    // forget the path on cleanup, so the effect's second run in dev (StrictMode) loads again instead of dropping the result
+    return () => { active = false; if (loaded.current === path) loaded.current = null; };
   }, [path]);
   return { data, error, loading, reload };
 }
@@ -89,31 +93,34 @@ function Bar({ value, tone = "amber" }: { value: number; tone?: string }) {
   return <span className={`gx-bar gx-bar-${tone}`}><span style={{ ["--w" as string]: `${Math.max(0, Math.min(100, value))}%` }} /></span>;
 }
 
-function ProjectRows({ projects }: { projects: Project[] }) {
+/** Makes a project card draggable onto a folder (only when the viewer can file projects). */
+const dragProps = (p: Project, filing?: Filing) => filing ? { draggable: true, onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_DRAG, String(p.id)); e.dataTransfer.setData("text/plain", p.title); e.dataTransfer.effectAllowed = "move"; } } : {};
+
+function ProjectRows({ projects, filing }: { projects: Project[]; filing?: Filing }) {
   if (!projects.length) return <div className="ga-empty gx-rise"><FolderKanban size={28} /><p>No projects found.</p></div>;
   return (
     <div className="gp-list">
       {projects.map((p, i) => (
-        <article className="gp-row gx-project-row gx-rise" style={rise(i)} key={p.id}>
+        <article className={`gp-row gx-project-row gx-rise ${filing ? "gx-draggable" : ""}`} style={rise(i)} key={p.id} {...dragProps(p, filing)}>
           <span className="gp-project-icon gx-icon-sm"><ProjectIcon icon={p.icon} /></span>
           <div className="gx-row-main"><Link href={`/admin/projects/${p.id}`}><strong>{p.title}</strong></Link><small>{p.client_name} · {p.slug}</small></div>
           <Status value={p.status} />
           <div className="gx-row-progress"><span>{p.progress == null ? "No tasks yet" : `${p.progress}%`}</span><Bar value={p.progress ?? 0} /></div>
           <span className="gx-row-due"><span className="ga-muted ga-small">{formatDate(p.due_date)}</span>{p.due_date && p.status !== "COMPLETED" && p.status !== "CANCELLED" && <Due value={p.due_date} />}</span>
           <Team team={p.team} />
-          <span className="gp-chips gx-row-links">{p.staging_url && site(p.staging_url, "Staging")}{p.production_url && site(p.production_url, "Live")}</span>
+          <span className="gp-chips gx-row-links">{filing && <FolderSelect projectId={p.id} title={p.title} value={p.folder_id ?? null} folders={filing.folders} onMove={filing.onMove} />}{p.staging_url && site(p.staging_url, "Staging")}{p.production_url && site(p.production_url, "Live")}</span>
         </article>
       ))}
     </div>
   );
 }
 
-function ProjectCards({ projects }: { projects: Project[] }) {
+function ProjectCards({ projects, filing }: { projects: Project[]; filing?: Filing }) {
   if (!projects.length) return <div className="ga-empty gx-rise"><FolderKanban size={28} /><p>No projects found.</p></div>;
   return (
     <div className="gp-project-grid">
       {projects.map((p, i) => (
-        <article className="gp-project-tile gx-glass gx-rise gx-shine" style={rise(i)} key={p.id}>
+        <article className={`gp-project-tile gx-glass gx-rise gx-shine ${filing ? "gx-draggable" : ""}`} style={rise(i)} key={p.id} {...dragProps(p, filing)}>
           <div className="gp-project-tile-top"><span className="gp-project-icon"><ProjectIcon icon={p.icon} /></span><Status value={p.status} /></div>
           <div className="gx-tile-body">
             <div className="gp-project-tile-main"><Link href={`/admin/projects/${p.id}`} className="gp-project-tile-title">{p.title}</Link><p>{p.client_name}</p></div>
@@ -121,6 +128,7 @@ function ProjectCards({ projects }: { projects: Project[] }) {
           </div>
           <div className="gp-project-tile-progress"><span><span>{p.task_count} tasks</span>{p.done_count != null && <span>{p.done_count} done</span>}</span></div>
           <div className="gp-project-tile-footer"><span className="gx-tile-due"><CalendarClock size={13} />{formatDate(p.due_date)}</span><Team team={p.team} /></div>
+          {filing && <div className="gx-tile-folder"><FolderSelect projectId={p.id} title={p.title} value={p.folder_id ?? null} folders={filing.folders} onMove={filing.onMove} /></div>}
           <div className="gp-project-tile-links"><Link href={`/admin/projects/${p.id}`}>Open project <ArrowUpRight size={14} /></Link>{p.staging_url && site(p.staging_url, "Staging")}{p.production_url && site(p.production_url, "Live")}</div>
         </article>
       ))}
@@ -307,15 +315,24 @@ export function DashboardPanel({ user, initial, finance, messages }: { user: App
 
 /* ───────────────────────── projects ───────────────────────── */
 
-export function ProjectsPanel({ user, initial }: { user: AppUser; initial?: { projects: Project[]; total: number } }) {
+export function ProjectsPanel({ user, initial, initialFolders }: { user: AppUser; initial?: { projects: Project[]; total: number }; initialFolders?: Folders }) {
+  const [folder, setFolder] = useState<FolderFilter>(""); const [moveError, setMoveError] = useState("");
+  const folders = useLoad<Folders>("/api/admin/folders", initialFolders);
   const [search, setSearch] = useState(""); const [debounced, setDebounced] = useState(""); const [status, setStatus] = useState(""); const [sort, setSort] = useState("updated"); const [page, setPage] = useState(1); const [memberId, setMemberId] = useState(""); const [dueFrom, setDueFrom] = useState(""); const [dueTo, setDueTo] = useState(""); const [view, setView] = useState<"list" | "cards">("cards");
   useEffect(() => { const t = window.setTimeout(() => setDebounced(search), 250); return () => window.clearTimeout(t); }, [search]);
-  const query = new URLSearchParams({ ...PROJECTS_FIRST_QUERY, search: debounced, status, sort, memberId, dueFrom, dueTo, page: String(page) });
-  const { data, error, loading } = useLoad<{ projects: Project[]; total: number }>(`/api/admin/projects?${query}`, initial);
+  const query = new URLSearchParams({ ...PROJECTS_FIRST_QUERY, search: debounced, status, sort, memberId, dueFrom, dueTo, folder, page: String(page) });
+  const { data, error, loading, reload } = useLoad<{ projects: Project[]; total: number }>(`/api/admin/projects?${query}`, initial);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
+  // file a project under a folder (drag and drop, or the folder menu on its card); the server checks edit rights
+  const move = async (projectId: number, folderId: number | null) => {
+    setMoveError("");
+    try { await api(`/api/admin/projects/${projectId}/folder`, json("PUT", { folderId })); reload(); folders.reload(); }
+    catch (err) { setMoveError((err as Error).message); }
+  };
+  const filing = canCreate(user) && folders.data ? { folders: folders.data.folders, onMove: move } : undefined;
   return (
     <section className="ga-pad gx-page">
-      <Head title="Projects" action={canCreate(user) ? <Link className="ga-btn ga-btn-primary gx-glow" href="/admin/projects/new"><Plus size={15} />New project</Link> : undefined} />
+      <Head title="Projects" action={canCreate(user) ? <Link className="ga-btn ga-btn-primary gx-glow" href={folder && folder !== "none" ? `/admin/projects/new?folder=${folder}` : "/admin/projects/new"}><Plus size={15} />New project</Link> : undefined} />
       <div className="gx-toolbar gx-glass gx-rise" style={rise(1)}>
         <label className="ga-search"><Search size={15} aria-hidden="true" /><input aria-label="Search projects" placeholder="Search project or client" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} /></label>
         <select aria-label="Status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}><option value="">All statuses</option>{STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}</select>
@@ -328,9 +345,10 @@ export function ProjectsPanel({ user, initial }: { user: AppUser; initial?: { pr
           <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={16} /> List</button>
         </div>
       </div>
-      <ErrorLine message={error} />
-      <div className="gx-results" aria-busy={loading} key={`${view}-${data?.projects.map((p) => p.id).join(",")}`}>
-        {!data ? null : view === "list" ? <ProjectRows projects={data.projects} /> : <ProjectCards projects={data.projects} />}
+      <FolderBar data={folders.data} active={folder} onPick={(f) => { setFolder(f); setPage(1); }} onMove={move} onChanged={() => { folders.reload(); reload(); }} canManage={canCreate(user)} />
+      <ErrorLine message={error || moveError || folders.error} />
+      <div className="gx-results" aria-busy={loading} key={`${view}-${folder}-${data?.projects.map((p) => p.id).join(",")}`}>
+        {!data ? null : view === "list" ? <ProjectRows projects={data.projects} filing={filing} /> : <ProjectCards projects={data.projects} filing={filing} />}
       </div>
       <div className="ga-pager"><span className="ga-muted">{data?.total || 0} projects</span><div className="ga-actions"><button className="ga-btn ga-btn-ghost" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="ga-muted">Page {page} of {pages}</span><button className="ga-btn ga-btn-ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></div></div>
     </section>
@@ -340,9 +358,13 @@ export function ProjectsPanel({ user, initial }: { user: AppUser; initial?: { pr
 export function NewProjectPanel({ user }: { user: AppUser }) {
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [memberIds, setMemberIds] = useState<string[]>([]); const [createdId, setCreatedId] = useState<number | null>(null);
   const { data } = useLoad<{ members: { id: string; name: string; email: string }[] }>("/api/admin/staff");
-  const submit = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setBusy(true); setError(""); const form = new FormData(e.currentTarget); const fields = Object.fromEntries(form.entries()); try { const result = await api<{ id: number }>("/api/admin/projects", json("POST", { ...fields, memberIds })); setCreatedId(result.id); if (canFinance(user) && fields.contractValueMinor) await api(`/api/admin/projects/${result.id}/finance`, json("PATCH", { valueMinor: majorToMinor(String(fields.contractValueMinor)), currency: fields.currency || "EGP", collectedMinor: "0" })); window.location.assign(`/admin/projects/${result.id}`); } catch (err) { setError((err as Error).message); setBusy(false); } };
+  const folders = useLoad<Folders>("/api/admin/folders");
+  // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id (?folder= preselects it)
+  const [folderChoice, setFolderChoice] = useState("");
+  useEffect(() => { const f = new URLSearchParams(window.location.search).get("folder"); if (f && /^[1-9]\d*$/.test(f)) queueMicrotask(() => setFolderChoice(f)); }, []);
+  const submit = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); setBusy(true); setError(""); const form = new FormData(e.currentTarget); const { newFolderName, folderChoice: _choice, ...fields } = Object.fromEntries(form.entries()); void _choice; try { let folderId: string | number | null = folderChoice && folderChoice !== "new" ? folderChoice : null; if (folderChoice === "new") { const name = String(newFolderName ?? "").trim(); const existing = folders.data?.folders.find((f) => f.name.toLowerCase() === name.toLowerCase()); folderId = existing ? existing.id : (await api<{ id: number }>("/api/admin/folders", json("POST", { name }))).id; setFolderChoice(String(folderId)); folders.reload(); } const result = await api<{ id: number }>("/api/admin/projects", json("POST", { ...fields, memberIds, folderId })); setCreatedId(result.id); if (canFinance(user) && fields.contractValueMinor) await api(`/api/admin/projects/${result.id}/finance`, json("PATCH", { valueMinor: majorToMinor(String(fields.contractValueMinor)), currency: fields.currency || "EGP", collectedMinor: "0" })); window.location.assign(`/admin/projects/${result.id}`); } catch (err) { setError((err as Error).message); setBusy(false); } };
   if (!canCreate(user)) return <p role="alert">Project creation is not available for this role.</p>;
-  return <><Head title="New project" /><form className="gp-form" onSubmit={submit}><section className="gx-rise" style={rise(1)}><h2>Basic information</h2><label>Title<input name="title" required maxLength={160} /></label><label>Client<input name="clientName" required maxLength={160} /></label><label>Description<textarea name="description" rows={3} /></label><label>Status<select name="status"><option>PLANNED</option><option>ACTIVE</option><option>ON_HOLD</option></select></label><ProjectIconPicker /></section><section className="gx-rise" style={rise(2)}><h2>Team and schedule</h2><label>Team members<select aria-label="Add team member" value="" onChange={(e) => { if (e.target.value) setMemberIds([...new Set([...memberIds, e.target.value])]); }}><option value="">Select a member</option>{data?.members?.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}</select></label><div className="gp-chips">{memberIds.map((id) => <button type="button" className="gp-pill" key={id} onClick={() => setMemberIds(memberIds.filter((m) => m !== id))}>{data?.members?.find((m) => m.id === id)?.name || id} ×</button>)}</div><label>Start date<input name="startDate" type="date" /></label><label>Due date<input name="dueDate" type="date" /></label></section><section className="gx-rise" style={rise(3)}><h2>Environments</h2><label>Staging URL<input name="stagingUrl" type="url" placeholder="https://staging.example.com" /></label><label>Production URL<input name="productionUrl" type="url" placeholder="https://example.com" /></label></section>{canFinance(user) && <section className="gx-rise" style={rise(4)}><h2>Finance</h2><label>Contract value (whole currency units)<input name="contractValueMinor" type="text" inputMode="decimal" placeholder="80000.00" /></label><label>Currency<input name="currency" defaultValue="EGP" maxLength={3} pattern="[A-Z]{3}" /></label></section>}<ErrorLine message={error} />{createdId && <Link href={`/admin/projects/${createdId}`} className="ga-btn ga-btn-ghost">Open created project</Link>}<button className="ga-btn ga-btn-primary gx-glow" disabled={busy}>{busy ? "Creating…" : "Create project"}</button></form></>;
+  return <><Head title="New project" /><form className="gp-form" onSubmit={submit}><section className="gx-rise" style={rise(1)}><h2>Basic information</h2><label>Title<input name="title" required maxLength={160} /></label><label>Client<input name="clientName" required maxLength={160} /></label><label>Description<textarea name="description" rows={3} /></label><label>Status<select name="status"><option>PLANNED</option><option>ACTIVE</option><option>ON_HOLD</option></select></label><label>Folder<select name="folderChoice" value={folderChoice} onChange={(e) => setFolderChoice(e.target.value)}><option value="">No folder</option>{folders.data?.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="new">+ New folder…</option></select></label>{folderChoice === "new" && <label>New folder name<input name="newFolderName" required maxLength={80} placeholder="e.g. Client demos" /></label>}<ProjectIconPicker /></section><section className="gx-rise" style={rise(2)}><h2>Team and schedule</h2><label>Team members<select aria-label="Add team member" value="" onChange={(e) => { if (e.target.value) setMemberIds([...new Set([...memberIds, e.target.value])]); }}><option value="">Select a member</option>{data?.members?.map((m) => <option value={m.id} key={m.id}>{m.name}</option>)}</select></label><div className="gp-chips">{memberIds.map((id) => <button type="button" className="gp-pill" key={id} onClick={() => setMemberIds(memberIds.filter((m) => m !== id))}>{data?.members?.find((m) => m.id === id)?.name || id} ×</button>)}</div><label>Start date<input name="startDate" type="date" /></label><label>Due date<input name="dueDate" type="date" /></label></section><section className="gx-rise" style={rise(3)}><h2>Environments</h2><label>Staging URL<input name="stagingUrl" type="url" placeholder="https://staging.example.com" /></label><label>Production URL<input name="productionUrl" type="url" placeholder="https://example.com" /></label></section>{canFinance(user) && <section className="gx-rise" style={rise(4)}><h2>Finance</h2><label>Contract value (whole currency units)<input name="contractValueMinor" type="text" inputMode="decimal" placeholder="80000.00" /></label><label>Currency<input name="currency" defaultValue="EGP" maxLength={3} pattern="[A-Z]{3}" /></label></section>}<ErrorLine message={error} />{createdId && <Link href={`/admin/projects/${createdId}`} className="ga-btn ga-btn-ghost">Open created project</Link>}<button className="ga-btn ga-btn-primary gx-glow" disabled={busy}>{busy ? "Creating…" : "Create project"}</button></form></>;
 }
 
 /* ───────────────────────── one project ───────────────────────── */
