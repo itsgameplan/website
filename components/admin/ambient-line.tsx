@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useQuality } from "@/components/admin/quality";
 
 type Line = { id: number; d: string; a: string; b: string; leaving: boolean; from?: number };
 
@@ -46,6 +47,7 @@ function navigatesAway(event: MouseEvent, path: string) {
  */
 export function AmbientLine() {
   const path = usePathname();
+  const quality = useQuality();
   const [lines, setLines] = useState<Line[]>([]);
   const nextId = useRef(0);
   const root = useRef<HTMLDivElement>(null);
@@ -100,34 +102,44 @@ export function AmbientLine() {
     };
   }, []);
 
+  // each layer is its own <svg>, so the browser runs its filters once and then only moves or fades the finished picture
+  const layer = (line: Line, key: string, cls: string, children: ReactNode) => (
+    <svg className={`gx-line-layer ${cls}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" focusable="false">
+      <defs>
+        <linearGradient id={`gx-line-${line.id}-${key}`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor={line.a} stopOpacity="0" />
+          <stop offset=".22" stopColor={line.a} stopOpacity=".7" />
+          <stop offset=".55" stopColor={line.b} stopOpacity="1" />
+          <stop offset=".82" stopColor={line.a} stopOpacity=".7" />
+          <stop offset="1" stopColor={line.a} stopOpacity="0" />
+        </linearGradient>
+        <filter id={`gx-line-${line.id}-haze`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="34" /></filter>
+        <filter id={`gx-line-${line.id}-glow`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="8" /></filter>
+        <filter id={`gx-line-${line.id}-wisp`} x="-20%" y="-60%" width="140%" height="220%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.009 0.035" numOctaves="2" seed={line.id + 3} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="46" />
+          <feGaussianBlur stdDeviation="12" />
+        </filter>
+      </defs>
+      {children}
+    </svg>
+  );
+
   return (
     <div ref={root} className="gx-ambient" aria-hidden="true">
-      {lines.map((line) => (
+      {quality !== "low" && lines.map((line) => (
         <div key={line.id} data-id={line.id} className={`gx-line ${line.leaving ? "is-leaving" : ""}`} style={line.leaving ? ({ ["--gx-line-from" as string]: line.from ?? 1 }) : undefined}>
-          <svg className="gx-line-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" focusable="false">
-            <defs>
-              <linearGradient id={`gx-line-${line.id}-g`} x1="0" x2="1" y1="0" y2="0">
-                <stop offset="0" stopColor={line.a} stopOpacity="0" />
-                <stop offset=".22" stopColor={line.a} stopOpacity=".7" />
-                <stop offset=".55" stopColor={line.b} stopOpacity="1" />
-                <stop offset=".82" stopColor={line.a} stopOpacity=".7" />
-                <stop offset="1" stopColor={line.a} stopOpacity="0" />
-              </linearGradient>
-              <filter id={`gx-line-${line.id}-haze`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="34" /></filter>
-              <filter id={`gx-line-${line.id}-glow`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="8" /></filter>
-              <filter id={`gx-line-${line.id}-wisp`} x="-20%" y="-60%" width="140%" height="220%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.009 0.035" numOctaves="2" seed={line.id + 3} result="n" />
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="46" />
-                <feGaussianBlur stdDeviation="12" />
-              </filter>
-            </defs>
-            <g className="gx-line-glow">
-              <path d={line.d} stroke={`url(#gx-line-${line.id}-g)`} strokeWidth="120" fill="none" opacity=".26" filter={`url(#gx-line-${line.id}-haze)`} />
-              <path className="gx-smoke-wisp" d={line.d} stroke={`url(#gx-line-${line.id}-g)`} strokeWidth="44" fill="none" opacity=".42" filter={`url(#gx-line-${line.id}-wisp)`} />
-              <path d={line.d} stroke={`url(#gx-line-${line.id}-g)`} strokeWidth="11" fill="none" opacity=".75" filter={`url(#gx-line-${line.id}-glow)`} />
-            </g>
-            <path className="gx-line-core" d={line.d} pathLength={1} stroke={`url(#gx-line-${line.id}-g)`} strokeWidth="2" fill="none" strokeLinecap="round" />
-          </svg>
+          <div className="gx-line-drift">
+            <div className="gx-line-glow">
+              {layer(line, "g0", "", <>
+                <path d={line.d} stroke={`url(#gx-line-${line.id}-g0)`} strokeWidth="120" fill="none" opacity=".26" filter={`url(#gx-line-${line.id}-haze)`} />
+                <path d={line.d} stroke={`url(#gx-line-${line.id}-g0)`} strokeWidth="11" fill="none" opacity=".75" filter={`url(#gx-line-${line.id}-glow)`} />
+              </>)}
+              {/* the turbulent wisp is the costly part: only drawn at high quality */}
+              {quality === "high" && layer(line, "g1", "gx-line-wisp", <path d={line.d} stroke={`url(#gx-line-${line.id}-g1)`} strokeWidth="44" fill="none" filter={`url(#gx-line-${line.id}-wisp)`} />)}
+            </div>
+            {layer(line, "g2", "", <path className="gx-line-core" d={line.d} pathLength={1} stroke={`url(#gx-line-${line.id}-g2)`} strokeWidth="2" fill="none" strokeLinecap="round" />)}
+          </div>
         </div>
       ))}
     </div>

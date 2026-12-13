@@ -1,16 +1,19 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
 /**
  * A ribbon of light: a soft, smoky glow around a thin bright core, drawn along one curve.
  * Purely decorative (aria-hidden); position and size come from the className.
+ *
+ * It is three stacked layers so the browser filters each one once: the blurred glow never changes, the wisp is
+ * moved as a whole layer (not re-filtered every frame), and the core draws itself in without touching the blurs.
  */
 export function Smoke({ className = "", d = "M-20 330 C 180 330, 300 250, 430 170 S 700 30, 860 -10", hue = "amber" }: { className?: string; d?: string; hue?: "amber" | "violet" }) {
   const id = useId().replace(/:/g, "");
   const [a, b] = hue === "violet" ? ["#8f7bff", "#d9cfff"] : ["#d8a45d", "#ffe2b8"];
-  return (
-    <svg className={`gx-smoke ${className}`} viewBox="0 0 840 360" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  const layer = (key: string, cls: string, children: ReactNode) => (
+    <svg className={`gx-smoke-layer ${cls}`} viewBox="0 0 840 360" preserveAspectRatio="none" focusable="false">
       <defs>
-        <linearGradient id={`${id}-g`} x1="0" x2="1" y1="1" y2="0">
+        <linearGradient id={`${id}-${key}`} x1="0" x2="1" y1="1" y2="0">
           <stop offset="0" stopColor={a} stopOpacity="0" />
           <stop offset=".45" stopColor={a} stopOpacity=".55" />
           <stop offset=".72" stopColor={b} stopOpacity="1" />
@@ -24,10 +27,17 @@ export function Smoke({ className = "", d = "M-20 330 C 180 330, 300 250, 430 17
           <feGaussianBlur stdDeviation="10" />
         </filter>
       </defs>
-      <path d={d} stroke={`url(#${id}-g)`} strokeWidth="90" fill="none" opacity=".28" filter={`url(#${id}-haze)`} />
-      <path className="gx-smoke-wisp" d={d} stroke={`url(#${id}-g)`} strokeWidth="34" fill="none" opacity=".45" filter={`url(#${id}-wisp)`} />
-      <path d={d} stroke={`url(#${id}-g)`} strokeWidth="9" fill="none" opacity=".75" filter={`url(#${id}-glow)`} />
-      <path className="gx-smoke-core" d={d} stroke={`url(#${id}-g)`} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      {children}
     </svg>
+  );
+  return (
+    <span className={`gx-smoke ${className}`} aria-hidden="true">
+      {layer("g0", "", <>
+        <path d={d} stroke={`url(#${id}-g0)`} strokeWidth="90" fill="none" opacity=".28" filter={`url(#${id}-haze)`} />
+        <path d={d} stroke={`url(#${id}-g0)`} strokeWidth="9" fill="none" opacity=".75" filter={`url(#${id}-glow)`} />
+      </>)}
+      {layer("g1", "gx-smoke-wisp", <path d={d} stroke={`url(#${id}-g1)`} strokeWidth="34" fill="none" filter={`url(#${id}-wisp)`} />)}
+      {layer("g2", "", <path className="gx-smoke-core" d={d} stroke={`url(#${id}-g2)`} strokeWidth="1.6" fill="none" strokeLinecap="round" />)}
+    </span>
   );
 }
