@@ -156,7 +156,7 @@ export async function ignoreThread(user: AppUser, threadId: string, rule: "threa
 
 export async function projectCommunications(user: AppUser, projectId: string) {
   const access = await requireProjectView(user, projectId);
-  const [threads, summary, counts] = await Promise.all([
+  const [threads, summary, counts, tracked] = await Promise.all([
     pool.query(`SELECT t.id, t.subject, t.message_count, t.last_message_at, l.source, l.decided_at, owner.name AS shared_by,
         (SELECT snippet FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS snippet,
         (SELECT direction FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS last_direction
@@ -166,9 +166,14 @@ export async function projectCommunications(user: AppUser, projectId: string) {
       JOIN project_email_link l ON l.thread_id=a.thread_id AND l.project_id=a.project_id AND l.status='CONFIRMED' AND l.shared
       WHERE a.project_id=$1 AND a.status='COMPLETED' ORDER BY a.completed_at DESC LIMIT 5`, [projectId]),
     pool.query<{ status: string; n: number }>(`SELECT status, count(*)::int AS n FROM ai_project_suggestion WHERE project_id=$1 AND ($2 OR NOT restricted_financial) GROUP BY status`, [projectId, access.finance]),
+    pool.query<{ id: string; kind: string; value: string; name: string; threads: number }>(`SELECT c.id, c.kind, c.value, c.name,
+        (SELECT count(*) FROM project_email_link l JOIN email_thread t ON t.id=l.thread_id WHERE l.project_id=c.project_id AND l.status='CONFIRMED' AND l.shared
+          AND EXISTS (SELECT 1 FROM unnest(t.participants) a WHERE (c.kind='ADDRESS' AND lower(a)=lower(c.value)) OR (c.kind='DOMAIN' AND split_part(lower(a),'@',2)=lower(c.value))))::int AS threads
+      FROM project_contact c WHERE c.project_id=$1 AND c.track ORDER BY c.kind, c.value`, [projectId]),
   ]);
   return {
     canEdit: access.edit, canSeeFinance: access.finance,
+    tracked: tracked.rows.map((r) => ({ id: String(r.id), kind: r.kind, value: r.value, name: r.name, threads: r.threads })),
     threads: threads.rows.map((r) => ({ ...r, id: String(r.id), last_message_at: iso(r.last_message_at), decided_at: iso(r.decided_at) })),
     summaries: summary.rows.map((r) => ({ summary: r.summary, categories: typeof r.classification === "string" ? JSON.parse(r.classification) : r.classification, at: iso(r.completed_at), model: r.model, threadId: String(r.thread_id), subject: r.subject })),
     suggestionCounts: Object.fromEntries(counts.rows.map((r) => [r.status, r.n])) as Record<string, number>,
@@ -216,6 +221,48 @@ export async function removeMatchingEntry(user: AppUser, projectId: string, entr
     : await pool.query(`DELETE FROM project_matching_rule WHERE id=$1 AND project_id=$2 AND (owner_user_id=$3 OR (owner_user_id IS NULL AND $4))`, [entry.id, projectId, user.id, a.edit]);
   if (!r?.rowCount) throw new AccessError("Not found or not allowed.", 404);
   return { removed: true };
+}
+
+/**
+ * Tracked email: a project editor names an address (or a whole domain) whose mail belongs on this project.
+ * From then on that mail is imported for the project's team (lib/intelligence/sync.ts), filed under the project
+ * and shared to its Communications tab by the matcher, and analysed by the AI like any shared thread. Mail the
+ * team already synced is re-matched now. A member's mail is only shared by itself when they allow project
+ * sharing in their email settings, or tracked the address themselves (lib/intelligence/matching.ts).
+ */
+export async function setTracking(user: AppUser, projectId: string, input: Record<string, unknown>) {
+  const a = await requireProjectView(user, projectId);
+  if (!a.edit) throw new AccessError("Project edit access required to track email.", 403);
+  if (input.track === false) {
+    if (!isId(String(input.id ?? ""))) throw new AccessError("Not found.", 404);
+    const r = await pool.query(`UPDATE project_contact SET track=false, tracked_by=NULL WHERE id=$1 AND project_id=$2 AND track`, [String(input.id), projectId]);
+    if (!r.rowCount) throw new AccessError("Not found.", 404);
+    return { tracked: false };
+  }
+  const value = String(input.value ?? "").trim().toLowerCase().replace(/^@/, "");
+  const kind = value.includes("@") ? "ADDRESS" : "DOMAIN";
+  if (value.length > 320 || !(kind === "ADDRESS" ? EMAIL : DOMAIN).test(value)) throw new AccessError("Enter an email address (client@example.com) or a domain (example.com).", 400);
+  await pool.query(`INSERT INTO project_contact(project_id,kind,value,name,created_by,track,tracked_by) VALUES($1,$2,$3,$4,$5,true,$5)
+    ON CONFLICT(project_id,kind,value) DO UPDATE SET track=true, tracked_by=$5`, [projectId, kind, value, String(input.name ?? "").trim().slice(0, 160), user.id]);
+  await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'email.tracked',$3)`, [projectId, user.id, JSON.stringify({ value })]);
+
+  // mail the team already synced: let the matcher file it now
+  const existing = await pool.query<{ id: string; connection_id: string; content_hash: string }>(
+    `SELECT t.id, t.connection_id, t.content_hash FROM email_thread t JOIN email_connection c ON c.id=t.connection_id
+     WHERE t.match_state <> 'IGNORED' AND (c.user_id=$2 OR EXISTS (SELECT 1 FROM project_member m WHERE m.project_id=$1 AND m.user_id=c.user_id))
+       AND EXISTS (SELECT 1 FROM unnest(t.participants) a WHERE ($3='ADDRESS' AND lower(a)=$4) OR ($3='DOMAIN' AND split_part(lower(a),'@',2)=$4))
+     ORDER BY t.last_message_at DESC NULLS LAST LIMIT 500`, [projectId, user.id, kind, value]);
+  for (const t of existing.rows) await enqueue("MATCH_THREAD", { connectionId: t.connection_id, payload: { threadId: String(t.id) }, idempotencyKey: `match:${t.id}:${t.content_hash}:tracked` });
+
+  // and fetch what was never imported, from the tracker's own mailbox (the rest of the team picks it up on their next sync)
+  let syncing = false;
+  if (intelligenceFlags().gmail) {
+    const c = await myConnection(user.id);
+    if (c?.status === "ACTIVE" && c.backfill_status !== "RUNNING" && c.backfill_status !== "CANCEL_REQUESTED") {
+      try { await startBackfill(String(c.id)); syncing = true; } catch { /* the scheduled sync still brings new mail in */ }
+    }
+  }
+  return { tracked: true, kind, value, rematched: existing.rowCount ?? existing.rows.length, syncing };
 }
 
 /* ───────────── admin: integration health only (no mail content, no addresses) ───────────── */

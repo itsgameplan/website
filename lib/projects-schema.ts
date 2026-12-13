@@ -69,4 +69,15 @@ CREATE TABLE IF NOT EXISTS project_activity (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS project_activity_project_date_idx ON project_activity(project_id,created_at DESC);
+-- folders group projects on the Projects page; deleting a folder leaves its projects unfiled
+CREATE TABLE IF NOT EXISTS project_folder (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS project_folder_name_idx ON project_folder(lower(name));
+ALTER TABLE project ADD COLUMN IF NOT EXISTS folder_id BIGINT REFERENCES project_folder(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS project_folder_id_idx ON project(folder_id) WHERE archived = false;
 `;

@@ -52,6 +52,10 @@ npm.cmd run db:migrate
 
 Existing variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, and object-storage `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`. Optional: `DATABASE_URL_UNPOOLED` for migrations and `ADMIN_EMAIL` to identify the first owner. No new secret variables were added.
 
+## Project folders
+
+Projects can be grouped into folders on the Projects page (`project_folder`, `project.folder_id`). Owners, admins and project managers create, rename and delete folders; a project is filed from the Folder menu on New project (which can also create the folder), from the folder menu on its card or row, or by dragging the card onto a folder. A project is in one folder at most. Deleting a folder keeps its projects, unfiled. Folders only organise the list: they do not change who can see a project.
+
 ## Roles
 
 | Role | Projects | Team and tasks | Finance | Accounts and legacy admin tools |

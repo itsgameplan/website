@@ -13,11 +13,13 @@ const KINDS: Record<string, KindInfo> = {
 };
 const AI: KindInfo = { key: "ai", Icon: Bot, one: "intelligence update", many: "intelligence updates", tone: "violet" };
 const GMAIL: KindInfo = { key: "gmail", Icon: Mail, one: "Gmail alert", many: "Gmail alerts", tone: "red" };
+const EMAIL: KindInfo = { key: "email", Icon: Mail, one: "new email", many: "new emails", tone: "blue" };
 const OTHER: KindInfo = { key: "other", Icon: Bell, one: "update", many: "updates", tone: "blue" };
 
 export function kindInfo(kind: string): KindInfo {
   if (KINDS[kind]) return KINDS[kind];
   if (kind.startsWith("GMAIL_")) return GMAIL;
+  if (kind.startsWith("EMAIL_")) return EMAIL;
   if (kind.startsWith("AI_")) return AI;
   return OTHER;
 }

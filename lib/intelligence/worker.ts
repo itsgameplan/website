@@ -27,6 +27,7 @@ async function handle(job: Job) {
     case "EXPIRE_SUGGESTIONS": return (await pool.query(`UPDATE ai_project_suggestion SET status='EXPIRED', updated_at=now() WHERE status='PENDING' AND expires_at < now()`)).rowCount;
     case "FOLLOW_UP_SCAN": return (await import("@/lib/intelligence/followups")).scanFollowUps();
     case "DIGEST": return (await import("@/lib/intelligence/digest")).sendDigests((p.kind as "DAILY" | "WEEKLY" | "MANAGEMENT") ?? "DAILY");
+    case "EMAIL_BRIEF": return (await import("@/lib/intelligence/email-inbox")).briefAndNotify(p.threadId);
     case "RETENTION_SWEEP": return (await import("@/lib/intelligence/retention")).retentionSweep();
   }
 }

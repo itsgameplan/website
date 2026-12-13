@@ -9,6 +9,8 @@ import { pool } from "@/lib/db";
 export const INTELLIGENCE_NOTIFICATION_KINDS = [
   "AI_SUGGESTION", "AI_HIGH_PRIORITY", "AI_BLOCKER", "AI_COMPLAINT", "AI_DEADLINE_RISK", "AI_SCOPE_CHANGE", "AI_FOLLOW_UP",
   "AI_SUGGESTION_APPLIED", "AI_SUGGESTION_REJECTED", "AI_DIGEST", "GMAIL_SYNC_FAILED", "GMAIL_RECONNECT",
+  // the member's own mailbox (Messages → Email): a new inbound email, or one the AI brief says needs a reply
+  "EMAIL_NEW", "EMAIL_REPLY_NEEDED",
 ] as const;
 export type IntelligenceNotificationKind = (typeof INTELLIGENCE_NOTIFICATION_KINDS)[number];
 

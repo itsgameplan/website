@@ -7,7 +7,7 @@ import { pool } from "@/lib/db";
  */
 export const JOB_KINDS = [
   "GMAIL_BACKFILL", "GMAIL_INCREMENTAL", "GMAIL_WATCH_RENEW", "GMAIL_RECONCILE_ALL",
-  "MATCH_THREAD", "ANALYZE_THREAD", "EXPIRE_SUGGESTIONS", "FOLLOW_UP_SCAN", "DIGEST", "RETENTION_SWEEP",
+  "MATCH_THREAD", "ANALYZE_THREAD", "EXPIRE_SUGGESTIONS", "FOLLOW_UP_SCAN", "DIGEST", "RETENTION_SWEEP", "EMAIL_BRIEF",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type Job = { id: string; kind: JobKind; connection_id: string | null; payload: Record<string, unknown>; attempts: number; max_attempts: number };

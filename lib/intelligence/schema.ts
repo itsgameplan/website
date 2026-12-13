@@ -327,4 +327,41 @@ CREATE INDEX IF NOT EXISTS form_message_reply_sender_idx ON form_message_reply(s
 -- client contacts on a project: optional phone and job title (additive)
 ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '';
+
+-- tracked email on a project: mail with this address or domain is added to the project's Communications by itself
+ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS track BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE project_contact ADD COLUMN IF NOT EXISTS tracked_by TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+
+-- Messages → Email: the mailbox owner's own view of their synced mail. A brief is the AI summary, suggested
+-- actions and reply draft for one thread (one per thread, replaced when the thread changes). Owner only.
+ALTER TABLE email_thread ADD COLUMN IF NOT EXISTS handled_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS email_thread_brief (
+  thread_id BIGINT PRIMARY KEY REFERENCES email_thread(id) ON DELETE CASCADE,
+  content_hash TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  needs_reply BOOLEAN NOT NULL DEFAULT false,
+  urgency TEXT NOT NULL DEFAULT 'NORMAL' CHECK (urgency IN ('LOW','NORMAL','HIGH')),
+  actions JSONB NOT NULL DEFAULT '[]'::jsonb,
+  reply_draft TEXT NOT NULL DEFAULT '',
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- replies a member sent to an email thread from the Email view, through their own Gmail (one click, never automatic)
+CREATE TABLE IF NOT EXISTS email_thread_reply (
+  id BIGSERIAL PRIMARY KEY,
+  thread_id BIGINT NOT NULL REFERENCES email_thread(id) ON DELETE CASCADE,
+  sent_by TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+  connection_id BIGINT REFERENCES email_connection(id) ON DELETE SET NULL,
+  client_token TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'SENDING' CHECK (status IN ('SENDING','SENT','UNKNOWN')),
+  to_address TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  gmail_message_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  sent_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS email_thread_reply_token ON email_thread_reply(sent_by, client_token);
+CREATE INDEX IF NOT EXISTS email_thread_reply_thread_idx ON email_thread_reply(thread_id, created_at);
+CREATE INDEX IF NOT EXISTS email_thread_reply_sender_idx ON email_thread_reply(sent_by, created_at);
 `;

@@ -48,6 +48,48 @@ function userIds(value: unknown) {
   if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== "string" || !id || id.length > 255)) throw new ProjectError("Invalid team members.");
   return [...new Set(value)] as string[];
 }
+/** "" / null = no folder; otherwise the folder must exist. */
+async function folderId(value: unknown) {
+  if (value == null || value === "") return null;
+  const id = String(value);
+  if (!idPattern.test(id) || !(await pool.query(`SELECT 1 FROM project_folder WHERE id=$1`, [id])).rowCount) throw new ProjectError("Folder not found.", 404);
+  return id;
+}
+
+/* ───────────── folders (groups of projects on the Projects page) ───────────── */
+
+function folderName(value: unknown) { return required(value, "Folder name", 80).replace(/\s+/g, " "); }
+const duplicateFolder = (error: unknown) => (error as { code?: string }).code === "23505";
+
+export async function createFolder(input: Record<string, unknown>, actor: string) {
+  const name = folderName(input.name);
+  try {
+    const { rows } = await pool.query<{ id: string }>(`INSERT INTO project_folder(name,created_by) VALUES($1,$2) RETURNING id`, [name, actor]);
+    return { id: Number(rows[0].id), name };
+  } catch (error) { if (duplicateFolder(error)) throw new ProjectError("A folder with that name already exists.", 409); throw error; }
+}
+export async function renameFolder(id: string, input: Record<string, unknown>) {
+  if (!idPattern.test(id)) throw new ProjectError("Folder not found.", 404);
+  const name = folderName(input.name);
+  try {
+    const result = await pool.query(`UPDATE project_folder SET name=$2,updated_at=now() WHERE id=$1`, [id, name]);
+    if (!result.rowCount) throw new ProjectError("Folder not found.", 404);
+    return { id: Number(id), name };
+  } catch (error) { if (duplicateFolder(error)) throw new ProjectError("A folder with that name already exists.", 409); throw error; }
+}
+/** Removes the folder only: its projects stay, unfiled (ON DELETE SET NULL). */
+export async function deleteFolder(id: string) {
+  if (!idPattern.test(id)) throw new ProjectError("Folder not found.", 404);
+  const result = await pool.query(`DELETE FROM project_folder WHERE id=$1`, [id]);
+  if (!result.rowCount) throw new ProjectError("Folder not found.", 404);
+}
+/** Files one project under a folder (null = unfiled). The caller has checked project edit rights. */
+export async function moveProjectToFolder(id: string, folder: unknown, actor: string) {
+  const valid = projectId(id), target = await folderId(folder);
+  const result = await pool.query(`UPDATE project SET folder_id=$2,updated_at=now() WHERE id=$1 AND archived=false`, [valid, target]);
+  if (!result.rowCount) throw new ProjectError("Project not found.", 404);
+  await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'project.moved',$3)`, [valid, actor, JSON.stringify({ folderId: target })]);
+}
 // Reads (listProjects, getProject) live in lib/admin-data.ts on Prisma; this file keeps the transactional writes.
 
 async function log(client: PoolClient, id: string | number, actor: string, action: string, metadata: Record<string,unknown> = {}) {
@@ -69,11 +111,12 @@ export async function createProject(input: Record<string,unknown>, actor: string
   const start = date(input.startDate ?? input.start_date), due = date(input.dueDate ?? input.due_date);
   if (start && due && due < start) throw new ProjectError("Due date must follow start date.");
   const team = userIds(input.memberIds ?? input.member_ids);
+  const folder = await folderId(input.folderId ?? input.folder_id);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const created = await client.query<{id:string}>(`INSERT INTO project(slug,title,client_name,description,status,priority,start_date,due_date,staging_url,production_url,created_by,icon)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [slug,title,clientName,optional(input.description,5000) ?? "",choice(input.status,statuses,"PLANNED"),choice(input.priority,priorities,"NORMAL"),start,due,url(input.stagingUrl ?? input.staging_url),url(input.productionUrl ?? input.production_url),actor,choice(input.icon,PROJECT_ICON_IDS,"folder")]);
+    const created = await client.query<{id:string}>(`INSERT INTO project(slug,title,client_name,description,status,priority,start_date,due_date,staging_url,production_url,created_by,icon,folder_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [slug,title,clientName,optional(input.description,5000) ?? "",choice(input.status,statuses,"PLANNED"),choice(input.priority,priorities,"NORMAL"),start,due,url(input.stagingUrl ?? input.staging_url),url(input.productionUrl ?? input.production_url),actor,choice(input.icon,PROJECT_ICON_IDS,"folder"),folder]);
     const id=created.rows[0].id;
     await client.query(`INSERT INTO project_financial_summary(project_id,currency) VALUES($1,'EGP') ON CONFLICT DO NOTHING`, [id]);
     await members(client,id,[...new Set([...team,actor])]);
@@ -94,10 +137,12 @@ export async function updateProject(id: string, input: Record<string,unknown>, a
   const start=date(input.startDate !== undefined ? input.startDate : input.start_date !== undefined ? input.start_date : dbDate(p.start_date));
   const due=date(input.dueDate !== undefined ? input.dueDate : input.due_date !== undefined ? input.due_date : dbDate(p.due_date));
   if (start && due && due < start) throw new ProjectError("Due date must follow start date.");
+  const folderInput=input.folderId !== undefined ? input.folderId : input.folder_id;
+  const folder=folderInput === undefined ? p.folder_id : await folderId(folderInput);
   const client=await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(`UPDATE project SET title=$2,client_name=$3,description=$4,status=$5,priority=$6,start_date=$7,due_date=$8,staging_url=$9,production_url=$10,icon=$11,completed_at=CASE WHEN $5='COMPLETED' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1`,[valid,input.title===undefined?p.title:required(input.title,"Title"),input.clientName===undefined&&input.client_name===undefined?p.client_name:required(input.clientName??input.client_name,"Client"),input.description===undefined?p.description:optional(input.description,5000)??"",choice(input.status,statuses,p.status),choice(input.priority,priorities,p.priority),start,due,input.stagingUrl===undefined&&input.staging_url===undefined?p.staging_url:url(input.stagingUrl??input.staging_url),input.productionUrl===undefined&&input.production_url===undefined?p.production_url:url(input.productionUrl??input.production_url),choice(input.icon,PROJECT_ICON_IDS,p.icon || "folder")]);
+    await client.query(`UPDATE project SET title=$2,client_name=$3,description=$4,status=$5,priority=$6,start_date=$7,due_date=$8,staging_url=$9,production_url=$10,icon=$11,folder_id=$12,completed_at=CASE WHEN $5='COMPLETED' THEN COALESCE(completed_at,now()) ELSE NULL END,updated_at=now() WHERE id=$1`,[valid,input.title===undefined?p.title:required(input.title,"Title"),input.clientName===undefined&&input.client_name===undefined?p.client_name:required(input.clientName??input.client_name,"Client"),input.description===undefined?p.description:optional(input.description,5000)??"",choice(input.status,statuses,p.status),choice(input.priority,priorities,p.priority),start,due,input.stagingUrl===undefined&&input.staging_url===undefined?p.staging_url:url(input.stagingUrl??input.staging_url),input.productionUrl===undefined&&input.production_url===undefined?p.production_url:url(input.productionUrl??input.production_url),choice(input.icon,PROJECT_ICON_IDS,p.icon || "folder"),folder]);
     if (input.memberIds!==undefined || input.member_ids!==undefined) await members(client,valid,userIds(input.memberIds??input.member_ids));
     await log(client,valid,actor,"project.updated");
     await client.query("COMMIT");

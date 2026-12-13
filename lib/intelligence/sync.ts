@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { projectContactEmails } from "@/lib/contacts";
+import { projectContactEmails, projectTrackedSources } from "@/lib/contacts";
 import { pool } from "@/lib/db";
 import { parseGmailMessage, type ParsedMessage } from "@/lib/intelligence/email-parse";
 import { checkEligibility, defaultPreferences, gmailQuery, type SyncPreferences } from "@/lib/intelligence/eligibility";
@@ -46,8 +46,13 @@ export async function effectivePreferences(connectionId: string): Promise<SyncPr
   const { rows } = await pool.query<{ user_id: string }>(`SELECT user_id FROM email_connection WHERE id=$1`, [connectionId]);
   if (!rows[0]) return prefs;
   const fromProjects = await projectContactEmails(rows[0].user_id);
-  if (!fromProjects.length) return prefs;
-  return { ...prefs, approvedAddresses: [...new Set([...prefs.approvedAddresses.map((a) => a.toLowerCase()), ...fromProjects])] };
+  const tracked = await projectTrackedSources(rows[0].user_id);
+  if (!fromProjects.length && !tracked.addresses.length && !tracked.domains.length) return prefs;
+  return {
+    ...prefs,
+    approvedAddresses: [...new Set([...prefs.approvedAddresses.map((a) => a.toLowerCase()), ...fromProjects, ...tracked.addresses])],
+    approvedDomains: [...new Set([...prefs.approvedDomains.map((d) => d.toLowerCase()), ...tracked.domains])],
+  };
 }
 
 export async function savePreferences(connectionId: string, p: SyncPreferences) {
@@ -122,6 +127,10 @@ export async function importMessage(connectionId: string, gmailId: string, prefs
   }
   const stored = await storeMessage(connectionId, parsed);
   if (stored.threadChanged) await afterThreadChange(stored.threadId, connectionId);
+  // a fresh inbound email (not old mail arriving through a history import): brief it and tell the mailbox owner
+  if (stored.inserted && parsed.direction === "INBOUND" && parsed.sentAt && Date.now() - parsed.sentAt.getTime() < 48 * 3600_000) {
+    await enqueue("EMAIL_BRIEF", { connectionId, payload: { threadId: stored.threadId }, idempotencyKey: `brief:${stored.threadId}:${stored.messageId}` });
+  }
   return stored;
 }
 

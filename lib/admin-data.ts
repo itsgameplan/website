@@ -38,7 +38,7 @@ export async function unreadNotifications(userId: string) {
 
 export type ProjectCard = {
   id: number; slug: string; title: string; icon: string; client_name: string; description: string; status: string; priority: string;
-  start_date: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; updated_at: string;
+  start_date: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; updated_at: string; folder_id: number | null;
   progress: number | null; task_count: number; done_count: number; team: { id: string; name: string; email: string }[];
 };
 
@@ -81,7 +81,7 @@ async function toCards(rows: ProjectRow[]): Promise<ProjectCard[]> {
     return {
       id: Number(p.id), slug: p.slug, title: p.title, icon: p.icon, client_name: p.client_name, description: p.description,
       status: p.status, priority: p.priority, start_date: iso(p.start_date), due_date: iso(p.due_date),
-      staging_url: p.staging_url, production_url: p.production_url, updated_at: p.updated_at.toISOString(),
+      staging_url: p.staging_url, production_url: p.production_url, updated_at: p.updated_at.toISOString(), folder_id: p.folder_id == null ? null : Number(p.folder_id),
       progress: t && t.total > 0 ? Math.round((100 * t.done) / t.total) : null,
       task_count: t?.count ?? 0, done_count: t?.doneCount ?? 0,
       team: p.project_member.map((m) => m.user),
@@ -100,6 +100,9 @@ export async function listProjects(user: AppUser, query: URLSearchParams) {
   const dueFrom = query.get("dueFrom") || null, dueTo = query.get("dueTo") || null;
   for (const d of [dueFrom, dueTo]) if (d && (!DATE.test(d) || Number.isNaN(Date.parse(d)))) throw new QueryError("Use a valid YYYY-MM-DD date.");
   if (dueFrom && dueTo && dueTo < dueFrom) throw new QueryError("Due date range is invalid.");
+  // folder: "" = everything, "none" = unfiled, otherwise a folder id
+  const folder = query.get("folder") || null;
+  if (folder && folder !== "none" && !/^[1-9]\d*$/.test(folder)) throw new QueryError("Invalid folder.");
   const orders: Record<string, Prisma.projectOrderByWithRelationInput[]> = {
     updated: [{ updated_at: "desc" }, { id: "desc" }],
     due: [{ due_date: { sort: "asc", nulls: "last" } }, { id: "desc" }],
@@ -115,6 +118,7 @@ export async function listProjects(user: AppUser, query: URLSearchParams) {
       search ? { OR: [{ title: { contains: search, mode: "insensitive" } }, { client_name: { contains: search, mode: "insensitive" } }, { slug: { contains: search, mode: "insensitive" } }] } : {},
       status ? { status } : {},
       memberId ? { project_member: { some: { user_id: memberId } } } : {},
+      folder ? { folder_id: folder === "none" ? null : BigInt(folder) } : {},
       dueFrom || dueTo ? { due_date: { ...(dueFrom ? { gte: new Date(dueFrom) } : {}), ...(dueTo ? { lte: new Date(dueTo) } : {}) } } : {},
     ],
   };
@@ -124,6 +128,22 @@ export async function listProjects(user: AppUser, query: URLSearchParams) {
   ]);
   return { projects: await toCards(rows), total, page, pageSize };
 }
+
+/** Every folder with how many of the user's visible projects it holds, plus the unfiled and overall counts. */
+export async function listFolders(user: AppUser) {
+  const visible = visibleProjects(user);
+  const [folders, counts] = await Promise.all([
+    prisma.project_folder.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true } }),
+    prisma.project.groupBy({ by: ["folder_id"], where: visible, _count: { _all: true } }),
+  ]);
+  const by = new Map(counts.map((c) => [c.folder_id == null ? "none" : String(c.folder_id), c._count._all]));
+  return {
+    folders: folders.map((f) => ({ id: Number(f.id), name: f.name, count: by.get(String(f.id)) ?? 0 })),
+    unfiled: by.get("none") ?? 0,
+    total: counts.reduce((n, c) => n + c._count._all, 0),
+  };
+}
+export type FoldersData = Awaited<ReturnType<typeof listFolders>>;
 
 /** One project with its team, tasks, milestones and latest activity (the project page). Access is checked by the caller. */
 export async function getProject(id: string) {
