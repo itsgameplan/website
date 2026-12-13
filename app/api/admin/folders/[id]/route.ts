@@ -11,7 +11,7 @@ async function manager(request: Request) {
   if (!["OWNER", "ADMIN", "PROJECT_MANAGER"].includes(user.role)) throw new ProjectError("Managing folders is not allowed.", 403);
   return user;
 }
-/** PATCH {name}: rename. */
+/** PATCH {name?, hue?}: rename and/or set the colour (hue 0-359, null = automatic). */
 export async function PATCH(request: Request, { params }: Context) {
   try { await manager(request); return NextResponse.json(await renameFolder((await params).id, await body(request)), { headers: privateHeaders }); }
   catch (error) { return projectFailure(error); }

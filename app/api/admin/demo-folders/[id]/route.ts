@@ -6,13 +6,13 @@ import { failure, noStore, unauthorized } from "../../http";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** PATCH {name}: rename the folder. */
+/** PATCH {name?, hue?}: rename the folder and/or set its colour (hue 0-359, null = automatic). */
 export async function PATCH(req: NextRequest, ctx: Ctx) {
   if (!(await adminSession(req.headers))) return unauthorized();
   try {
     assertSameOrigin(req);
     const body = await req.json().catch(() => ({}));
-    return NextResponse.json(await renameDemoFolder((await ctx.params).id, { name: body?.name }), { headers: noStore });
+    return NextResponse.json(await renameDemoFolder((await ctx.params).id, { name: body?.name, hue: body?.hue }), { headers: noStore });
   } catch (err) { return failure(err, "api/admin/demo-folders/[id]", "Could not rename the folder."); }
 }
 

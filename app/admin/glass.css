@@ -868,3 +868,92 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
 .gx-tile-folder { margin-top: 10px; }
 .gx-draggable { cursor: grab; }
 .gx-draggable:active { cursor: grabbing; }
+
+/* ── folder colours: everything is drawn from the folder's hue (--fh, 0-359) ── */
+.gx-folder-hued svg { color: hsl(var(--fh, 36) 82% 68%); }
+.gx-folder-hued.is-on { background: hsl(var(--fh, 36) 70% 55% / .16); border-color: hsl(var(--fh, 36) 75% 62% / .6); color: hsl(var(--fh, 36) 85% 82%); }
+.gx-folder-hued.is-on b { background: hsl(var(--fh, 36) 70% 55% / .24); color: hsl(var(--fh, 36) 85% 82%); }
+
+/* editing a folder: name, colour button, and the hue slider that pops up under it */
+.gx-folder-edit { position: relative; flex-wrap: wrap; border-color: hsl(var(--fh, 36) 75% 62% / .6); }
+.gx-folder-edit > svg { color: hsl(var(--fh, 36) 82% 68%); }
+.gx-hue-btn { position: relative; }
+.gx-hue-btn i { position: absolute; right: -3px; bottom: -3px; width: 11px; height: 11px; border-radius: 50%; background: hsl(var(--fh, 36) 80% 60%); box-shadow: 0 0 0 2px #0f1c2b; }
+.gx-hue-btn.is-on { color: var(--ga-text); border-color: hsl(var(--fh, 36) 75% 62% / .7); }
+.gx-hue-pop { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; display: flex; align-items: center; gap: 10px; width: max(100%, 260px); padding: 12px;
+  border-radius: 14px; background: #101d2e; border: 1px solid var(--gx-glass-line); box-shadow: 0 18px 44px rgba(0, 0, 0, .5); animation: gx-hue-pop .22s var(--gx-ease); transform-origin: top left; }
+@keyframes gx-hue-pop { from { opacity: 0; transform: translateY(-6px) scale(.96); } }
+.gx-hue-swatch { flex: none; width: 26px; height: 26px; border-radius: 9px; background: linear-gradient(145deg, hsl(var(--fh, 36) 85% 68%), hsl(var(--fh, 36) 70% 42%)); box-shadow: 0 0 16px hsl(var(--fh, 36) 80% 55% / .55); }
+.ga-body .gx-folder-edit .gx-hue-pop input.gx-hue-range[type="range"] { flex: 1; min-width: 0; width: auto !important; height: 14px; padding: 0 !important; border: 0 !important; border-radius: 99px !important; cursor: pointer; -webkit-appearance: none; appearance: none;
+  background: linear-gradient(90deg, hsl(0 80% 58%), hsl(45 80% 58%), hsl(90 80% 58%), hsl(135 80% 58%), hsl(180 80% 58%), hsl(225 80% 58%), hsl(270 80% 58%), hsl(315 80% 58%), hsl(359 80% 58%)) !important; }
+.gx-hue-range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: hsl(var(--fh, 36) 85% 62%); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); transition: transform .15s var(--gx-ease); }
+.gx-hue-range::-webkit-slider-thumb:hover, .gx-hue-range:active::-webkit-slider-thumb { transform: scale(1.18); }
+.gx-hue-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: hsl(var(--fh, 36) 85% 62%); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.gx-hue-range::-moz-range-track { background: transparent; }
+.gx-hue-auto { flex: none; padding: 5px 9px; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ga-muted); background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); }
+.gx-hue-auto:hover { color: var(--ga-text); border-color: var(--gx-glass-hi); }
+.gx-folder-edit-error { flex-basis: 100%; margin: 4px 0 0; font-size: 12.5px; }
+
+/* ── folder cards ("All" view): a folder you can see into, in its own colour ── */
+.gx-fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 22px 18px; margin: 6px 0 22px; padding-top: 14px; }
+.gx-fcards-rest { margin: 4px 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ga-muted); }
+.gx-fcard { --fc: hsl(var(--fh, 36) 82% 66%); position: relative; min-height: 196px; display: grid; perspective: 900px; border-radius: 18px; isolation: isolate;
+  transition: transform .35s var(--gx-ease), filter .35s; }
+/* the back of the folder, with its tab */
+.gx-fcard-back { position: absolute; inset: 0; z-index: 0; border-radius: 6px 18px 18px 18px;
+  background: linear-gradient(165deg, hsl(var(--fh, 36) 48% 30%), hsl(var(--fh, 36) 45% 17%)); border: 1px solid hsl(var(--fh, 36) 60% 55% / .35);
+  box-shadow: 0 16px 40px rgba(2, 8, 18, .45); transition: box-shadow .35s; }
+.gx-fcard-back::before { content: ""; position: absolute; left: -1px; top: -13px; width: 42%; height: 15px; border-radius: 10px 14px 0 0;
+  background: hsl(var(--fh, 36) 48% 30%); border: 1px solid hsl(var(--fh, 36) 60% 55% / .35); border-bottom: 0; clip-path: polygon(0 0, 86% 0, 100% 100%, 0 100%); }
+/* sheets of paper peeking out: each names something inside */
+.gx-fcard-papers { position: absolute; z-index: 1; left: 14px; right: 14px; top: 8px; height: 70px; pointer-events: none; }
+.gx-fcard-paper { position: absolute; left: calc(var(--n) * 9px); right: calc((2 - var(--n)) * 9px); top: calc(var(--n) * 7px); height: 64px; padding: 6px 10px; border-radius: 8px 8px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 11px; font-weight: 600; color: hsl(var(--fh, 36) 40% 22%); background: linear-gradient(180deg, hsl(var(--fh, 36) 55% 93%), hsl(var(--fh, 36) 40% 80%)); box-shadow: 0 -2px 8px rgba(0, 0, 0, .18);
+  transform: translateY(18px); transition: transform .45s var(--gx-ease); transition-delay: calc(var(--n) * 40ms); }
+/* the front flap */
+.gx-fcard-front { position: relative; z-index: 2; align-self: end; margin-top: 46px; padding: 16px 16px 14px; display: grid; gap: 10px; border-radius: 12px 12px 18px 18px;
+  background: linear-gradient(165deg, hsl(var(--fh, 36) 58% 44% / .96), hsl(var(--fh, 36) 55% 26% / .97)); border: 1px solid hsl(var(--fh, 36) 75% 70% / .4);
+  box-shadow: inset 0 1px 0 hsl(var(--fh, 36) 90% 85% / .35), 0 -6px 18px rgba(0, 0, 0, .22); transform-origin: 50% 100%; transition: transform .45s var(--gx-ease), box-shadow .35s; overflow: hidden; }
+/* a sheen that sweeps across the flap on hover */
+.gx-fcard-front::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 32%, hsl(var(--fh, 36) 100% 92% / .22) 48%, transparent 62%); transform: translateX(-120%); transition: transform .9s var(--gx-ease); }
+.gx-fcard-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gx-fcard-head h3 { margin: 0; flex: 1; min-width: 0; font-size: 16px; letter-spacing: -.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gx-fcard-head b { flex: none; min-width: 26px; padding: 2px 8px; border-radius: 99px; text-align: center; font-size: 12px; font-weight: 700; color: hsl(var(--fh, 36) 60% 16%); background: hsl(var(--fh, 36) 90% 84%); }
+.gx-fcard-icon { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; color: #fff; background: hsl(var(--fh, 36) 80% 80% / .2); border: 1px solid hsl(var(--fh, 36) 85% 85% / .3); }
+.gx-fcard-icon svg { grid-area: 1 / 1; transition: opacity .25s, transform .35s var(--gx-ease); }
+.gx-fcard-opened { opacity: 0; transform: scale(.7); }
+.gx-fcard-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 12.5px; }
+.gx-fcard-items li { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: hsl(var(--fh, 36) 70% 92%); }
+.gx-fcard-items li::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-end: 8px; border-radius: 50%; vertical-align: middle; background: hsl(var(--fh, 36) 90% 82%); }
+.gx-fcard-items a { position: relative; z-index: 4; color: inherit; text-decoration: none; }
+.gx-fcard-items a:hover { color: #fff; text-decoration: underline; }
+.gx-fcard-more { color: hsl(var(--fh, 36) 60% 82% / .8) !important; }
+.gx-fcard-more::before { visibility: hidden; }
+.gx-fcard-cta { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: hsl(var(--fh, 36) 95% 90%); }
+.gx-fcard-cta svg { transition: transform .35s var(--gx-ease); }
+/* the whole card opens the folder; links and the pencil sit above this */
+.gx-fcard-open { position: absolute; inset: -13px 0 0; z-index: 3; border: 0; background: transparent; cursor: pointer; border-radius: 18px; }
+.gx-fcard-open:focus-visible { outline: 2px solid var(--fc); outline-offset: 4px; }
+.gx-fcard-edit { position: absolute; z-index: 5; top: 10px; right: 10px; opacity: 0; color: #fff; background: rgba(0, 0, 0, .28); border-color: hsl(var(--fh, 36) 80% 80% / .35); transition: opacity .2s; }
+.gx-fcard:hover .gx-fcard-edit, .gx-fcard:focus-within .gx-fcard-edit { opacity: 1; }
+.gx-fcard-editor { position: absolute; z-index: 6; left: 8px; right: 8px; top: 8px; }
+.gx-fcard-editor .gx-folder-edit { width: 100%; background: #101d2e; }
+.gx-fcard-editor .gx-folder-edit input[name="name"] { flex: 1; min-width: 0; width: auto; }
+
+/* hover (and keyboard focus, and a card being dragged over it): the folder opens */
+.gx-fcard:hover, .gx-fcard:focus-within, .gx-fcard.is-over { transform: translateY(-6px); z-index: 2; }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-back { box-shadow: 0 26px 60px rgba(2, 8, 18, .55), 0 0 42px hsl(var(--fh, 36) 80% 55% / .32); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-front { transform: rotateX(-16deg) translateY(4px); box-shadow: inset 0 1px 0 hsl(var(--fh, 36) 90% 85% / .5), 0 -10px 26px rgba(0, 0, 0, .3); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-front::after { transform: translateX(120%); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-paper { transform: translateY(calc(-6px - var(--n) * 5px)) rotate(calc((var(--n) - 1) * 2.4deg)); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-closed { opacity: 0; transform: scale(.7); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-opened { opacity: 1; transform: scale(1); }
+.gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-cta svg { transform: translateX(5px); }
+.gx-fcard.is-over .gx-fcard-back { border-color: var(--fc); box-shadow: 0 0 0 2px var(--fc), 0 26px 60px rgba(2, 8, 18, .55); }
+.gx-fcard.is-editing { z-index: 3; }
+@media (prefers-reduced-motion: reduce) {
+  .gx-fcard, .gx-fcard-front, .gx-fcard-paper, .gx-fcard-front::after, .gx-hue-pop { transition: none; animation: none; }
+  .gx-fcard:is(:hover, :focus-within, .is-over) { transform: none; }
+  .gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-front { transform: none; }
+  .gx-fcard-front::after { display: none; }
+}

@@ -6,6 +6,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { auth } from "@/lib/auth";
 import { isAdmin, type AppRole, type AppUser } from "@/lib/permissions";
 import { ProjectError } from "@/lib/projects";
+import { folderHue } from "@/lib/folder-color";
 import type { FormMessage, MessageKind } from "@/lib/messages";
 import { listInbox, type Box } from "@/lib/message-inbox";
 
@@ -129,16 +130,28 @@ export async function listProjects(user: AppUser, query: URLSearchParams) {
   return { projects: await toCards(rows), total, page, pageSize };
 }
 
-/** Every folder with how many of the user's visible projects it holds, plus the unfiled and overall counts. */
+/** how many of a folder's projects are named on its card */
+const FOLDER_PREVIEW = 4;
+
+/**
+ * Every folder with its colour, how many of the user's visible projects it holds and the most recently updated few
+ * of them (shown on the folder's card), plus the unfiled and overall counts.
+ */
 export async function listFolders(user: AppUser) {
   const visible = visibleProjects(user);
-  const [folders, counts] = await Promise.all([
-    prisma.project_folder.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true } }),
+  const [folders, counts, filed] = await Promise.all([
+    prisma.project_folder.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, hue: true } }),
     prisma.project.groupBy({ by: ["folder_id"], where: visible, _count: { _all: true } }),
+    prisma.project.findMany({ where: { AND: [visible, { folder_id: { not: null } }] }, orderBy: [{ updated_at: "desc" }, { id: "desc" }], select: { id: true, title: true, folder_id: true }, take: 400 }),
   ]);
+  const items = new Map<string, { id: number; title: string }[]>();
+  for (const p of filed) {
+    const list = items.get(String(p.folder_id)) ?? [];
+    if (list.length < FOLDER_PREVIEW) { list.push({ id: Number(p.id), title: p.title }); items.set(String(p.folder_id), list); }
+  }
   const by = new Map(counts.map((c) => [c.folder_id == null ? "none" : String(c.folder_id), c._count._all]));
   return {
-    folders: folders.map((f) => ({ id: Number(f.id), name: f.name, count: by.get(String(f.id)) ?? 0 })),
+    folders: folders.map((f) => ({ id: Number(f.id), name: f.name, count: by.get(String(f.id)) ?? 0, hue: folderHue(Number(f.id), f.hue), items: items.get(String(f.id)) ?? [] })),
     unfiled: by.get("none") ?? 0,
     total: counts.reduce((n, c) => n + c._count._all, 0),
   };

@@ -69,6 +69,7 @@ model demo_folder {
   id         BigInt   @id @default(autoincrement())
   name       String
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  hue        Int?     @db.SmallInt
   demo       demo[]
 }
 
@@ -130,6 +131,7 @@ model project_folder {
   created_by String?
   created_at DateTime  @default(now()) @db.Timestamptz(6)
   updated_at DateTime  @default(now()) @db.Timestamptz(6)
+  hue        Int?      @db.SmallInt
   project    project[]
 }
 

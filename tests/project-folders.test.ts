@@ -51,3 +51,18 @@ test("several projects share a folder; deleting it keeps them, unfiled", async (
   assert.equal((await db.pool.query(`SELECT count(*)::int AS n FROM project WHERE id IN ($1,$2)`, [one, two])).rows[0].n, 2);
   await assert.rejects(deleteFolder(String(f.id)), (e) => status(e) === 404);
 });
+
+test("a project folder's colour can be set, changed with the name, and reset", async () => {
+  const { createFolder, renameFolder } = await projects();
+  const f = await createFolder({ name: "Coloured projects" }, "pm");
+  const row = async () => (await db.pool.query(`SELECT name, hue FROM project_folder WHERE id=$1`, [f.id])).rows[0] as { name: string; hue: number | null };
+  assert.equal((await row()).hue, null, "no colour chosen yet: the automatic one is used");
+  await renameFolder(String(f.id), { hue: 125 });
+  assert.deepEqual(await row(), { name: "Coloured projects", hue: 125 });
+  await renameFolder(String(f.id), { name: "Renamed", hue: "300" });
+  assert.deepEqual(await row(), { name: "Renamed", hue: 300 });
+  await renameFolder(String(f.id), { hue: null });
+  assert.equal((await row()).hue, null);
+  await assert.rejects(renameFolder(String(f.id), { hue: 360 }), (e) => status(e) === 400);
+  await assert.rejects(renameFolder(String(f.id), {}), (e) => status(e) === 400);
+});
