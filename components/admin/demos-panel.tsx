@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { CalendarClock, ExternalLink, ImagePlus, MonitorPlay, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarClock, Check, ExternalLink, ImagePlus, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { CountUp, rise } from "@/components/admin/motion";
@@ -33,6 +33,8 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!initial);
   const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const [cred, setCred] = useState<Cred | null>(null);
   const [folders, setFolders] = useState<Folders | null>(initialFolders ?? null);
   const [folder, setFolder] = useState<FolderFilter>("");
@@ -69,6 +71,9 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
     catch (err) { setError(err instanceof Error ? err.message : "Could not remove the demo."); }
   };
 
+  const editing = editingId == null ? null : demos?.find((d) => d.id === editingId) ?? null;
+  const editDemo = (d: Demo) => { setAdding(false); setEditingId(d.id); window.requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })); };
+
   const guestLoginUrl = typeof window === "undefined" ? "/en/demo" : `${window.location.origin}/en/demo`;
 
   return (
@@ -79,7 +84,7 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
         </div>
         <div className="ga-head-actions">
           <button type="button" className="ga-btn ga-btn-ghost" onClick={() => { setLoading(true); load(); }} aria-label="Refresh"><RefreshCw size={15} className={loading ? "ga-spin" : ""} />Refresh</button>
-          {!adding && <button type="button" className="ga-btn ga-btn-primary" onClick={() => setAdding(true)}><Plus size={15} />New demo</button>}
+          {!adding && <button type="button" className="ga-btn ga-btn-primary" onClick={() => { setEditingId(null); setAdding(true); }}><Plus size={15} />New demo</button>}
         </div>
       </div>
 
@@ -91,7 +96,10 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
         </div>
       )}
 
-      {adding && <NewDemoForm folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+      <div ref={formRef}>
+        {adding && <DemoForm folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+        {editing && <DemoForm key={editing.id} demo={editing} folders={folders?.folders ?? []} defaultFolder="" onCancel={() => setEditingId(null)} onSaved={() => { setEditingId(null); load(); }} />}
+      </div>
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
 
@@ -110,26 +118,36 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
       {demos && demos.length > 0 && shown?.length === 0 && <p className="ga-empty">{activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
-        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
 }
 
-function NewDemoForm({ folders, defaultFolder, onCancel, onSaved }: { folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
+/** The form for a new demo, or (with `demo`) for editing one: details, cover image and folder. */
+function DemoForm({ demo, folders, defaultFolder, onCancel, onSaved }: { demo?: Demo; folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
   // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id
-  const [folderChoice, setFolderChoice] = useState(defaultFolder);
+  const [folderChoice, setFolderChoice] = useState(demo ? (demo.folderId == null ? "" : String(demo.folderId)) : defaultFolder);
   const [preview, setPreview] = useState<string | null>(null);
+  // editing: the current cover stays unless a new file is picked or it is removed
+  const [removeImage, setRemoveImage] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const shownImage = preview ?? (removeImage ? null : demo?.imageUrl ?? null);
 
   const pick = (file?: File) => {
     if (preview) URL.revokeObjectURL(preview);
     if (file && file.size > 5 * 1024 * 1024) { setError("The image must be 5 MB or smaller."); if (fileRef.current) fileRef.current.value = ""; setPreview(null); return; }
     setError("");
     setPreview(file ? URL.createObjectURL(file) : null);
+    if (file) setRemoveImage(false);
+  };
+  const clearImage = () => {
+    if (preview) URL.revokeObjectURL(preview);
+    if (fileRef.current) fileRef.current.value = "";
+    setPreview(null); setRemoveImage(true);
   };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -145,27 +163,41 @@ function NewDemoForm({ folders, defaultFolder, onCancel, onSaved }: { folders: F
         folderId = String(existing ? existing.id : (await api<{ id: number }>("/api/admin/demo-folders", jsonInit("POST", { name: newName }))).id);
         setFolderChoice(folderId); // a retry after a failed save reuses the folder just made
       }
-      if (folderId) form.set("folderId", folderId);
-      await api("/api/admin/demos", { method: "POST", body: form });
+      if (demo) {
+        form.set("folderId", folderId); // "" = no folder
+        if (removeImage && !preview) form.set("removeImage", "1");
+        await api(`/api/admin/demos/${demo.id}`, { method: "PATCH", body: form });
+      } else {
+        if (folderId) form.set("folderId", folderId);
+        await api("/api/admin/demos", { method: "POST", body: form });
+      }
       onSaved();
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save the demo."); setBusy(false); }
   };
 
   return (
-    <form className="ga-card ga-form ga-new-demo" onSubmit={submit}>
-      <h2>New demo</h2>
+    <form className="ga-card ga-form ga-new-demo" onSubmit={submit} aria-label={demo ? `Edit ${demo.title}` : "New demo"}>
+      <h2>{demo ? "Edit demo" : "New demo"}</h2>
       <div className="ga-new-demo-grid">
-        <label className="ga-drop">
-          {preview
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={preview} alt="Cover preview" />
-            : <span className="ga-drop-empty"><ImagePlus size={22} aria-hidden="true" />Cover image<span className="ga-muted ga-small">PNG, JPG, WebP · up to 5 MB · optional</span></span>}
-          <input ref={fileRef} type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => pick(e.target.files?.[0])} />
-        </label>
+        <div className="ga-drop-wrap">
+          <label className="ga-drop">
+            {shownImage
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={shownImage} alt="Cover preview" />
+              : <span className="ga-drop-empty"><ImagePlus size={22} aria-hidden="true" />Cover image<span className="ga-muted ga-small">PNG, JPG, WebP · up to 5 MB · optional</span></span>}
+            <input ref={fileRef} type="file" name="image" aria-label="Cover image" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" onChange={(e) => pick(e.target.files?.[0])} />
+          </label>
+          {shownImage && (
+            <div className="ga-drop-actions">
+              <span className="ga-muted ga-small">Click the picture to replace it</span>
+              <button type="button" className="ga-link-btn ga-link-danger" onClick={clearImage}><Trash2 size={12} />Remove picture</button>
+            </div>
+          )}
+        </div>
         <div className="ga-form">
-          <label><span>Title</span><input name="title" required maxLength={160} placeholder="Stadium ticketing prototype" /></label>
-          <label><span>Demo link</span><input name="url" type="url" required placeholder="https://demo.example.com" /></label>
-          <label><span>Description <em className="ga-muted">optional, shown to guests</em></span><textarea name="description" rows={3} maxLength={600} /></label>
+          <label><span>Title</span><input name="title" required maxLength={160} defaultValue={demo?.title} placeholder="Stadium ticketing prototype" /></label>
+          <label><span>Demo link</span><input name="url" type="url" required defaultValue={demo?.url} placeholder="https://demo.example.com" /></label>
+          <label><span>Description <em className="ga-muted">optional, shown to guests</em></span><textarea name="description" rows={3} maxLength={600} defaultValue={demo?.description ?? ""} /></label>
           <label><span>Folder <em className="ga-muted">optional</em></span>
             <select name="folderChoice" value={folderChoice} onChange={(e) => setFolderChoice(e.target.value)}>
               <option value="">No folder</option>
@@ -179,15 +211,15 @@ function NewDemoForm({ folders, defaultFolder, onCancel, onSaved }: { folders: F
       </div>
       {error && <p className="ga-error" role="alert">{error}</p>}
       <div className="ga-actions">
-        <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><Plus size={15} />{busy ? "Saving…" : "Save demo"}</button>
+        <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}>{demo ? <Check size={15} /> : <Plus size={15} />}{busy ? "Saving…" : demo ? "Save changes" : "Save demo"}</button>
         <button type="button" className="ga-btn ga-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>
   );
 }
 
-function DemoCard({ demo, index = 0, filing, onRemove, onChanged, onCredentials, onError }: {
-  demo: Demo; index?: number; filing?: Filing; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+function DemoCard({ demo, index = 0, filing, onEdit, onRemove, onChanged, onCredentials, onError }: {
+  demo: Demo; index?: number; filing?: Filing; onEdit: () => void; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
   const [addingGuest, setAddingGuest] = useState(false);
   // the cover is the drag handle, so the guest forms below stay ordinary inputs
@@ -204,7 +236,10 @@ function DemoCard({ demo, index = 0, filing, onRemove, onChanged, onCredentials,
       <div className="ga-demo-body">
         <div className="ga-demo-title">
           <h2>{demo.title}</h2>
-          <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Remove ${demo.title}`} title="Remove demo"><Trash2 size={15} /></button>
+          <span className="ga-demo-tools">
+            <button type="button" className="ga-icon-btn" onClick={onEdit} aria-label={`Edit ${demo.title}`} title="Edit demo"><Pencil size={15} /></button>
+            <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Remove ${demo.title}`} title="Remove demo"><Trash2 size={15} /></button>
+          </span>
         </div>
         <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
         {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}

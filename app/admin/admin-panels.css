@@ -77,6 +77,9 @@
 .ga-drop:hover, .ga-drop:focus-within { border-color: var(--ga-amber); }
 .ga-drop img { width: 100%; height: 100%; object-fit: cover; }
 .ga-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ga-drop-wrap { display: grid; gap: 8px; align-content: start; }
+.ga-drop-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ga-demo-tools { display: inline-flex; gap: 6px; flex: none; }
 .ga-drop-empty { display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--ga-text); font-size: 14px; padding: 12px; }
 .ga-demo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; align-items: start; transition: opacity .2s; }
 .ga-demo-grid[aria-busy="true"] { opacity: .6; }

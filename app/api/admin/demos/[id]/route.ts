@@ -1,15 +1,37 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminSession } from "@/lib/admins";
-import { deleteDemo } from "@/lib/demos";
-import { moveDemoToFolder } from "@/lib/demo-folders";
-import { failure, idParam, noStore, unauthorized } from "../../http";
+import { cleanUrl, deleteDemo, MAX_IMAGE_BYTES, updateDemo } from "@/lib/demos";
+import { demoFolderId, moveDemoToFolder } from "@/lib/demo-folders";
+import { failure, idParam, noStore, str, unauthorized } from "../../http";
 import { assertSameOrigin } from "@/lib/permissions";
 
-/** PATCH {folderId}: file the demo under a folder (null = no folder). */
+/**
+ * PATCH JSON {folderId}: file the demo under a folder (null = no folder).
+ * PATCH multipart {title, url, description?, folderId?, image?, removeImage?}: edit the demo's details; a new image
+ * replaces the cover, removeImage=1 clears it.
+ */
 export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/admin/demos/[id]">) {
   if (!(await adminSession(req.headers))) return unauthorized();
   try {
     assertSameOrigin(req);
+    if ((req.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
+      const id = idParam((await ctx.params).id);
+      if (!id) return NextResponse.json({ error: "Bad demo id." }, { status: 400 });
+      if (Number(req.headers.get("content-length")) > MAX_IMAGE_BYTES + 64 * 1024) return NextResponse.json({ error: "The image must be 5 MB or smaller." }, { status: 413 });
+      const form = await req.formData().catch(() => null);
+      if (!form) return NextResponse.json({ error: "Send the demo as a form." }, { status: 400 });
+      const title = str(form.get("title"), 160);
+      const url = cleanUrl(form.get("url"));
+      const image = form.get("image");
+      if (!title) return NextResponse.json({ error: "Title is required." }, { status: 400 });
+      if (!url) return NextResponse.json({ error: "The link must be a full http(s) address, e.g. https://demo.example.com." }, { status: 400 });
+      await updateDemo(id, {
+        title, url, description: str(form.get("description"), 600) || null,
+        ...(form.has("folderId") ? { folderId: await demoFolderId(str(form.get("folderId"), 20)) } : {}),
+        image: image instanceof File ? image : null, removeImage: form.get("removeImage") === "1",
+      });
+      return NextResponse.json({ ok: true }, { headers: noStore });
+    }
     const body = await req.json().catch(() => ({}));
     return NextResponse.json(await moveDemoToFolder((await ctx.params).id, body?.folderId ?? null), { headers: noStore });
   } catch (err) { return failure(err, "api/admin/demos/[id]", "Could not move the demo."); }

@@ -60,16 +60,30 @@ export async function listDemos(): Promise<Demo[]> {
   })));
 }
 
+/** Checks a cover image without storing it: its key's extension, or null when no file was sent. */
+export function imageExtension(image: File | null | undefined) {
+  if (!image || image.size === 0) return null;
+  const ext = IMAGE_TYPES[image.type];
+  if (!ext) throw new DemoError("The image must be a PNG, JPG, WebP, GIF or AVIF.", 400);
+  if (image.size > MAX_IMAGE_BYTES) throw new DemoError("The image must be 5 MB or smaller.", 400);
+  return ext;
+}
+
+/** Stores a cover image in the private bucket and returns its key (null when no file was sent). */
+async function storeImage(image: File | null | undefined) {
+  const ext = imageExtension(image);
+  if (!ext || !image) return null;
+  if (!storageConfigured()) throw new DemoError("Object storage is not configured (AWS_* missing), so images can't be stored.", 503);
+  const key = `demos/${randomUUID()}.${ext}`;
+  await assets().upload(key, new Uint8Array(await image.arrayBuffer()), { contentType: image.type, cacheControl: "private, max-age=3600" });
+  return key;
+}
+const dropImage = (key: string | null) => {
+  if (key && storageConfigured()) return assets().delete(key).catch((err) => console.warn("[demos] image delete failed:", err));
+};
+
 export async function createDemo(input: { title: string; url: string; description: string | null; image: File | null; folderId?: string | null }) {
-  let imageKey: string | null = null;
-  if (input.image && input.image.size > 0) {
-    const ext = IMAGE_TYPES[input.image.type];
-    if (!ext) throw new DemoError("The image must be a PNG, JPG, WebP, GIF or AVIF.", 400);
-    if (input.image.size > MAX_IMAGE_BYTES) throw new DemoError("The image must be 5 MB or smaller.", 400);
-    if (!storageConfigured()) throw new DemoError("Object storage is not configured (AWS_* missing), so images can't be stored.", 503);
-    imageKey = `demos/${randomUUID()}.${ext}`;
-    await assets().upload(imageKey, new Uint8Array(await input.image.arrayBuffer()), { contentType: input.image.type, cacheControl: "private, max-age=3600" });
-  }
+  const imageKey = await storeImage(input.image);
   const demo = await prisma.demo.create({
     data: { title: input.title, url: input.url, description: input.description, image_key: imageKey, folder_id: input.folderId ? BigInt(input.folderId) : null },
     select: { id: true },
@@ -77,12 +91,39 @@ export async function createDemo(input: { title: string; url: string; descriptio
   return Number(demo.id);
 }
 
+/**
+ * Changes a demo's details. Only the fields that are passed change. A new image replaces the cover (the old file
+ * is deleted once the row points at the new one); removeImage clears it. Guests and their access are untouched.
+ */
+export async function updateDemo(id: number, input: { title?: string; url?: string; description?: string | null; image?: File | null; removeImage?: boolean; folderId?: string | null }) {
+  const current = await prisma.demo.findUnique({ where: { id: BigInt(id) }, select: { image_key: true } });
+  if (!current) throw new DemoError("Demo not found.", 404);
+  const data: Prisma.demoUncheckedUpdateInput = {};
+  if (input.title !== undefined) data.title = input.title;
+  if (input.url !== undefined) data.url = input.url;
+  if (input.description !== undefined) data.description = input.description;
+  if (input.folderId !== undefined) data.folder_id = input.folderId ? BigInt(input.folderId) : null;
+  const newKey = await storeImage(input.image);
+  if (newKey) data.image_key = newKey;
+  else if (input.removeImage) data.image_key = null;
+  if (!Object.keys(data).length) throw new DemoError("Nothing to change.", 400);
+  try {
+    await prisma.demo.update({ where: { id: BigInt(id) }, data, select: { id: true } });
+  } catch (err) {
+    await dropImage(newKey); // the row never pointed at it
+    if (prismaCode(err) === "P2025") throw new DemoError("Demo not found.", 404);
+    if (prismaCode(err) === "P2003") throw new DemoError("Folder not found.", 404);
+    throw err;
+  }
+  if ("image_key" in data && current.image_key && current.image_key !== data.image_key) await dropImage(current.image_key);
+}
+
 export async function deleteDemo(id: number) {
   const removed = await prisma.demo.delete({ where: { id: BigInt(id) }, select: { image_key: true } }).catch((err) => {
     if (prismaCode(err) === "P2025") throw new DemoError("Demo not found.", 404);
     throw err;
   });
-  if (removed.image_key && storageConfigured()) await assets().delete(removed.image_key).catch((err) => console.warn("[demos] image delete failed:", err));
+  await dropImage(removed.image_key);
 }
 
 function checkWindow(startsAt: unknown, endsAt: unknown) {
