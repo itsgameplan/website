@@ -11,7 +11,7 @@ import { assets, storageConfigured } from "@/lib/storage";
  */
 
 export type DemoGuest = { id: number; demoId: number; name: string; email: string; startsAt: string; endsAt: string; createdAt: string };
-export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; guests: DemoGuest[] };
+export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[] };
 /** what a guest sees after signing in */
 export type GuestDemo = { title: string; url: string; description: string | null; imageUrl: string | null; endsAt: string };
 
@@ -54,13 +54,13 @@ export async function listDemos(): Promise<Demo[]> {
     include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } } },
   });
   return Promise.all(demos.map(async (d) => ({
-    id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(),
+    id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(), folderId: d.folder_id == null ? null : Number(d.folder_id),
     imageUrl: await imageUrl(d.image_key),
     guests: d.demo_guest.map(toGuest),
   })));
 }
 
-export async function createDemo(input: { title: string; url: string; description: string | null; image: File | null }) {
+export async function createDemo(input: { title: string; url: string; description: string | null; image: File | null; folderId?: string | null }) {
   let imageKey: string | null = null;
   if (input.image && input.image.size > 0) {
     const ext = IMAGE_TYPES[input.image.type];
@@ -71,7 +71,7 @@ export async function createDemo(input: { title: string; url: string; descriptio
     await assets().upload(imageKey, new Uint8Array(await input.image.arrayBuffer()), { contentType: input.image.type, cacheControl: "private, max-age=3600" });
   }
   const demo = await prisma.demo.create({
-    data: { title: input.title, url: input.url, description: input.description, image_key: imageKey },
+    data: { title: input.title, url: input.url, description: input.description, image_key: imageKey, folder_id: input.folderId ? BigInt(input.folderId) : null },
     select: { id: true },
   });
   return Number(demo.id);

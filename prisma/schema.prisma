@@ -56,7 +56,20 @@ model demo {
   description String?
   image_key   String?
   created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  folder_id   BigInt?
+  demo_folder demo_folder? @relation(fields: [folder_id], references: [id], onUpdate: NoAction)
   demo_guest  demo_guest[]
+
+  @@index([folder_id], map: "demo_folder_id_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model demo_folder {
+  id         BigInt   @id @default(autoincrement())
+  name       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  demo       demo[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.

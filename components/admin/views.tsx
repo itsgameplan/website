@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { canSeeFinance, isAdmin, type AppUser } from "@/lib/permissions";
 import { dashboardData, financeReport, getProject, listFolders, listMessages, listProjects } from "@/lib/admin-data";
 import { listDemos } from "@/lib/demos";
+import { listDemoFolders } from "@/lib/demo-folders";
 import { DashboardPanel, FinancePanel, ProjectDetailPanel, ProjectsPanel, type DashboardMessages } from "@/components/admin/workspace-panels";
 import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
 import { MessagesPanel } from "@/components/admin/messages-panel";
@@ -57,5 +58,6 @@ export async function MessagesView() {
 }
 
 export async function DemosView() {
-  return <DemosPanel initial={await listDemos()} />;
+  const [demos, folders] = await Promise.all([listDemos(), listDemoFolders()]);
+  return <DemosPanel initial={demos} initialFolders={folders} />;
 }
