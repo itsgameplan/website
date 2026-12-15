@@ -1,0 +1,83 @@
+# Test results
+
+All runs used an isolated local PostgreSQL 18 cluster or in-process PGlite, mock AI, fake Gmail and fake storage. No production data, real email or paid AI call was involved.
+
+## Baseline and after Wave 1
+
+| Check | Before | After |
+| --- | --- | --- |
+| TypeScript | Pass | Pass |
+| ESLint | 0 errors, 8 warnings | 0 errors, 6 warnings |
+| `prisma validate` | Valid | Valid |
+| `npm test` | 269 tests, 265 pass; the 4 failures came from my test environment | See "Final run" |
+| `npm run intelligence:eval` | Not run | Completed; only the date in EVALUATION.md changed |
+| Production build | Pass | Pass |
+| `db:setup`, then `db:migrate` twice, fresh database | Pass | Pass |
+| `db:migrate` twice on a seeded database | – | Pass; 60 projects, 2,360 tasks and 620 comments unchanged |
+| End-to-end (`tests/e2e/workspace.e2e.mjs`) | – | 8 of 8 |
+
+## Final run
+
+On the final code, after the independent review's fixes:
+
+- `npx tsc --noEmit`: clean. `npm run lint`: 0 errors. `npm run build`: exit 0.
+- `npm test`: **397 pass, 0 fail** (4 + 393).
+- End-to-end: 8 of 8, against that build.
+- Browser: the changed finance, project, team and search forms, and the phone dashboard.
+
+## Independent review
+
+A separate agent read the whole change and reported 12 findings: 2 high, 4 medium, 6 low. All 12 are fixed. Findings 6 to 9 live in forms and were checked in the browser or by reading; the others have regression tests, except 12.
+
+| # | Finding | Older than this work |
+| --- | --- | --- |
+| 1 | Contract figures were readable in project activity without finance access | Yes |
+| 2 | A project manager could reset the password of a client shared with other projects and sign in as them | Yes |
+| 3 | Anyone who knew a client's email could keep them locked out | No |
+| 4 | Saving a form could undo a colleague's newer change | Partly |
+| 5 | Monthly income stayed at zero after a cancelled project was reopened | No |
+| 6 | An empty Collected box saved a different amount | No |
+| 7 | Saving one finance card dropped unsaved edits in the other | Partly |
+| 8 | Search dropped a space while typing | No |
+| 9 | Granting finance to a manager removed their edit right | Yes |
+| 10 | AI calls that timed out were not recorded | Not traced |
+| 11 | Two people could overwrite each other's first contract | Yes |
+| 12 | The first notification badge counted projects the person had left | Not traced |
+
+## Performance
+
+Same machine, same seed, production build, 25 requests each, admin user. Local database, so network time to Neon is not included. Reproduce with `scripts/measure-pages.mjs`.
+
+| Page | Queries | Median ms | p95 ms | Body KB |
+| --- | --- | --- | --- | --- |
+| /admin/dashboard | 32 → 19 | 32.9 → 29.2 | 47.4 → 36.5 | 89 → 89 |
+| /admin/projects | 12 → 7 | 29.6 → 30.1 | 34 → 31.7 | 124 → 122 |
+| /admin/projects/1 | 17 → 10 | 18 → 16 | 31.6 → 30.9 | 73 → 68 |
+| /admin/finance | 10 → 9 | 15.9 → 16.1 | 28.4 → 30.1 | 87 → 89 |
+| /admin/demos | 8 → 10 | 15.4 → 15.3 | 28.2 → 19.4 | 61 → 62 |
+| /admin/intelligence | 4 → 4 | 15.7 → 15.4 | 22.3 → 22.3 | 39 → 39 |
+| /admin | 8 → 8 | 16 → 15.5 | 26.3 → 26.1 | 64 → 63 |
+| /api/admin/dashboard | 18 → 11 | 14.8 → 7.5 | 20.5 → 8.7 | 11 → 11 |
+| /api/admin/finance | 7 → 6 | 4.8 → 4 | 7 → 4.9 | 16 → 15 |
+| /api/admin/projects/1 | 14 → 8 | 5.2 → 4.2 | 11 → 6.4 | 24 → 23 |
+| /api/admin/projects/1/comments | 2 → 4 | 6.3 → 4.6 | 7.2 → 5.9 | 127 → 16 |
+
+Script size per admin page rose from 256 to 265 KB (gzip). Local page times are mostly within noise; the query reductions matter more where the database is a network hop away, which has **not** been measured.
+
+## Concurrency on real PostgreSQL
+
+- AI budget: 20 simultaneous calls against $1.00 → 4 ran ($0.80 recorded), 16 refused.
+- The same request 10 times at once → 1 call, 9 refused. No reservation left behind.
+- Portal grant/revoke and finance saves at the same instant: **not** proven on real PostgreSQL (tests use one connection); row locks were reviewed by reading.
+
+## In the browser (1280, 768 and 375 px)
+
+- A failed save rolls the dragged task back and says why; a successful move survives a refresh.
+- Tabs and filters survive refresh, Back and a shared link; the Intelligence project filter survives a tab change.
+- Discussion opens at the newest message; loading earlier ones does not move the page; a link to comment 30 of 620 scrolls to it.
+- Archive, list and restore. Portal in English and Arabic. No console errors.
+- Found and fixed here: Financials card squeezed into a third of the page, clipped Overdue label, wrapped tabs, discussion opening on its oldest loaded message, 4 px sideways scroll on the phone dashboard.
+
+## Not tested
+
+Real Gmail, real Anthropic answers, real object storage, the worker process end to end, screen readers, Safari and Firefox.

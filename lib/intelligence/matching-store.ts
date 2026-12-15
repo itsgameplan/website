@@ -8,7 +8,7 @@ import { MATCH_THRESHOLDS } from "@/lib/intelligence/types";
  * Loads the facts for one thread, scores it, and records the outcome. Results are visible only to the mailbox
  * owner until a link is CONFIRMED and shared. Existing CONFIRMED / REJECTED links are never overwritten.
  */
-const internalDomains = () => (process.env.INTELLIGENCE_INTERNAL_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+export const internalDomains = () => (process.env.INTELLIGENCE_INTERNAL_DOMAINS ?? "").split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
 
 export async function loadProjectFacts(threadId: string | null): Promise<ProjectFacts[]> {
   const projects = await pool.query<{ id: string; slug: string; title: string; client_name: string }>(`SELECT id, slug, title, client_name FROM project WHERE archived=false AND status <> 'CANCELLED' ORDER BY id LIMIT 2000`);
@@ -62,7 +62,9 @@ export async function matchThread(threadId: string, semantic: SemanticHint[] = [
   const { row, facts } = loaded;
   const ignore = await pool.query<{ kind: string; value: string; auto_share: boolean; owner_user_id: string | null }>(
     `SELECT kind, value, auto_share, owner_user_id FROM project_matching_rule WHERE project_id IS NULL AND owner_user_id=$1 AND kind LIKE 'IGNORE\\_%'`, [row.user_id]);
-  const result = scoreThread(facts, await loadProjectFacts(threadId), ignore.rows.map((r) => ({ kind: r.kind, value: r.value, autoShare: r.auto_share, ownerUserId: r.owner_user_id })), semantic);
+  // a thread its owner filed under a project stays there, even when they ignore that sender or once ignored the thread
+  const filed = await pool.query(`SELECT 1 FROM email_thread t JOIN project_email_link l ON l.thread_id=t.id AND l.status='CONFIRMED' WHERE t.id=$1 AND t.match_state='ASSIGNED' LIMIT 1`, [threadId]);
+  const result = scoreThread(facts, await loadProjectFacts(threadId), (filed.rowCount ? [] : ignore.rows).map((r) => ({ kind: r.kind, value: r.value, autoShare: r.auto_share, ownerUserId: r.owner_user_id })), semantic);
 
   if (result.action === "IGNORE") {
     await pool.query(`UPDATE email_thread SET match_state='IGNORED', ignored_at=now(), updated_at=now() WHERE id=$1`, [threadId]);

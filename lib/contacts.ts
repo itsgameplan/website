@@ -1,5 +1,6 @@
 import { pool } from "@/lib/db";
 import { ProjectError } from "@/lib/projects";
+import { revokeContactAccess } from "@/lib/client-portal";
 
 /**
  * Client contacts on a project (people at the client: name, email, phone, job title). They live in
@@ -49,6 +50,8 @@ export async function addContact(projectId: string, actorId: string, input: Reco
 export async function updateContact(projectId: string, contactId: string, actorId: string, input: Record<string, unknown>) {
   if (!ID.test(contactId)) throw new ProjectError("Contact not found.", 404);
   const c = fields(input);
+  // a different email is a different person: portal access given through this contact does not carry over to them
+  const before = (await pool.query<{ value: string }>(`SELECT value FROM project_contact WHERE id=$1 AND project_id=$2 AND kind='ADDRESS'`, [contactId, projectId])).rows[0];
   try {
     const r = await pool.query(`UPDATE project_contact SET value=$3,name=$4,phone=$5,title=$6,company=$7 WHERE id=$1 AND project_id=$2 AND kind='ADDRESS'`,
       [contactId, projectId, c.email, c.name, c.phone, c.title, c.company]);
@@ -57,11 +60,13 @@ export async function updateContact(projectId: string, contactId: string, actorI
     if (duplicate(e)) throw new ProjectError("That email is already a contact on this project.", 409);
     throw e;
   }
+  if (before && before.value.toLowerCase() !== c.email) await revokeContactAccess(projectId, contactId, actorId);
   await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'contact.updated',$3)`, [projectId, actorId, JSON.stringify({ name: c.name })]);
 }
 
 export async function deleteContact(projectId: string, contactId: string, actorId: string) {
   if (!ID.test(contactId)) throw new ProjectError("Contact not found.", 404);
+  await revokeContactAccess(projectId, contactId, actorId); // removing the contact ends the portal access it gave
   const r = await pool.query<{ name: string }>(`DELETE FROM project_contact WHERE id=$1 AND project_id=$2 AND kind='ADDRESS' RETURNING name`, [contactId, projectId]);
   if (!r.rows[0]) throw new ProjectError("Contact not found.", 404);
   await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'contact.removed',$3)`, [projectId, actorId, JSON.stringify({ name: r.rows[0].name })]);

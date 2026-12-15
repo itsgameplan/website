@@ -9,7 +9,7 @@ function reducedMotion() {
 }
 
 /** A number that counts up from 0 (or its previous value) when it appears or changes. */
-export function CountUp({ value, duration = 900, format = (n: number) => Math.round(n).toLocaleString() }: { value: number; duration?: number; format?: (n: number) => string }) {
+export function CountUp({ value, duration = 900, format = (n: number) => Math.round(n).toLocaleString("en-US") }: { value: number; duration?: number; format?: (n: number) => string }) {
   const [shown, setShown] = useState(0);
   const from = useRef(0);
   useEffect(() => {

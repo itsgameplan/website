@@ -8,7 +8,8 @@ import { autoHue } from "@/lib/folder-color";
 /** something inside a folder, as named on its card */
 export type FolderEntry = { id: number; title: string };
 /** hue: the folder's colour (0-359). items: the first few things in it, when the list endpoint sends them. */
-export type FolderItem = { id: number; name: string; count: number; hue?: number; items?: FolderEntry[] };
+/** `projects`: how many live projects show this whole demo folder (demo folders only). */
+export type FolderItem = { id: number; name: string; count: number; hue?: number; projects?: number; items?: FolderEntry[] };
 export type Folders = { folders: FolderItem[]; unfiled: number; total: number };
 /** "" = everything, "none" = items without a folder, otherwise a folder id */
 export type FolderFilter = "" | "none" | `${number}`;
@@ -51,7 +52,8 @@ export function FolderBar({ data, active, onPick, onMove, onChanged, canManage, 
     if (made?.id) { setAdding(false); onPick(String(made.id) as FolderFilter); }
   };
   const remove = async (f: FolderItem) => {
-    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} ${noun}${f.count === 1 ? " stays" : "s stay"}, without a folder.`)) return;
+    const linked = f.projects ? ` ${f.projects === 1 ? "1 project shows" : `${f.projects} projects show`} this folder and will lose that link.` : "";
+    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} ${noun}${f.count === 1 ? " stays" : "s stay"}, without a folder.${linked}`)) return;
     if (await write(`${api}/${f.id}`, "DELETE")) onPick("");
   };
 

@@ -6,7 +6,7 @@ import { folderHue, parseHue } from "@/lib/folder-color";
  * Folders on the Demos page: a demo sits in one folder at most, and deleting a folder keeps its demos (unfiled).
  * They only organise the admin's list; guests never see them and they change nothing about guest access.
  */
-export type DemoFolders = { folders: { id: number; name: string; count: number; hue: number }[]; unfiled: number; total: number };
+export type DemoFolders = { folders: { id: number; name: string; count: number; hue: number; projects: number }[]; unfiled: number; total: number };
 
 const isId = (v: unknown) => /^[1-9]\d{0,17}$/.test(String(v));
 const duplicate = (error: unknown) => (error as { code?: string }).code === "23505";
@@ -28,10 +28,11 @@ export async function demoFolderId(value: unknown) {
 
 export async function listDemoFolders(): Promise<DemoFolders> {
   const [folders, totals] = await Promise.all([
-    pool.query<{ id: string; name: string; hue: number | null; n: number }>(`SELECT f.id, f.name, f.hue, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id)::int AS n FROM demo_folder f ORDER BY lower(f.name), f.id`),
+    pool.query<{ id: string; name: string; hue: number | null; n: number; projects: number }>(`SELECT f.id, f.name, f.hue, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id)::int AS n,
+      (SELECT count(*) FROM project_demo_link l JOIN project p ON p.id=l.project_id AND p.archived=false WHERE l.folder_id=f.id)::int AS projects FROM demo_folder f ORDER BY lower(f.name), f.id`),
     pool.query<{ total: number; unfiled: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE folder_id IS NULL)::int AS unfiled FROM demo`),
   ]);
-  return { folders: folders.rows.map((f) => ({ id: Number(f.id), name: f.name, count: f.n, hue: folderHue(Number(f.id), f.hue) })), unfiled: totals.rows[0]?.unfiled ?? 0, total: totals.rows[0]?.total ?? 0 };
+  return { folders: folders.rows.map((f) => ({ id: Number(f.id), name: f.name, count: f.n, hue: folderHue(Number(f.id), f.hue), projects: f.projects })), unfiled: totals.rows[0]?.unfiled ?? 0, total: totals.rows[0]?.total ?? 0 };
 }
 
 export async function createDemoFolder(input: { name?: unknown }) {

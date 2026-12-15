@@ -1,3 +1,4 @@
+import "./helpers/no-db";
 import { strict as assert } from "node:assert";
 import { afterEach, test } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";

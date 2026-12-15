@@ -16,10 +16,20 @@ type ProjectOption = { id: number | string; title: string; client_name?: string 
 
 /* ───────────── projects the user can see (for assignment) ───────────── */
 
+/** Every page of the project list: one page would leave projects out of the pickers. */
+async function allProjects() {
+  const all: ProjectOption[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const r = await call<{ projects: ProjectOption[]; total: number }>(`/api/admin/projects?pageSize=100&sort=title&page=${page}`);
+    all.push(...(r.projects ?? []));
+    if (!r.projects?.length || all.length >= r.total) break;
+  }
+  return all;
+}
+
 let projectsPromise: Promise<ProjectOption[]> | null = null;
 function loadProjects() {
-  projectsPromise ??= call<{ projects: ProjectOption[] }>("/api/admin/projects?pageSize=100&sort=title&page=1")
-    .then((r) => r.projects ?? [])
+  projectsPromise ??= allProjects()
     .catch((e) => { projectsPromise = null; throw e; });
   return projectsPromise;
 }

@@ -1,6 +1,6 @@
 # Project Intelligence evaluation
 
-Generated 2026-12-08 by `npm run intelligence:eval` (scripts/intelligence-eval.ts) over the synthetic dataset in `tests/fixtures/synthetic-scenarios.ts`: 52 scenarios in 14 categories. All companies, people and mail are invented and use reserved `.example` domains. The run uses an in-memory PGlite database and a fake Gmail API; no real database, mailbox or person is involved.
+Generated 2026-12-15 by `npm run intelligence:eval` (scripts/intelligence-eval.ts) over the synthetic dataset in `tests/fixtures/synthetic-scenarios.ts`: 52 scenarios in 14 categories. All companies, people and mail are invented and use reserved `.example` domains. The run uses an in-memory PGlite database and a fake Gmail API; no real database, mailbox or person is involved.
 
 ## What these numbers mean
 

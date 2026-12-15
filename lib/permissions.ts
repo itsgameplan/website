@@ -26,26 +26,37 @@ export async function requireAdmin(reqHeaders?: Headers): Promise<AppUser> {
   return user;
 }
 
+const ID = /^[1-9]\d{0,17}$/;
+const notFound = () => new PermissionError("Project not found.", 404);
+
+/** An archived project is closed to everyone, admins included: every project route answers 404 until it is restored. */
+async function assertLiveProject(projectId: string) {
+  const row = await prisma.project.findUnique({ where: { id: BigInt(projectId) }, select: { archived: true } });
+  if (!row || row.archived) throw notFound();
+}
+
+/** The caller's membership of a live project (404 when they are not on it, or it is archived). */
 async function projectMembership(user: AppUser, projectId: string) {
   const row = await prisma.project_member.findUnique({
     where: { project_id_user_id: { project_id: BigInt(projectId), user_id: user.id } },
-    select: { can_edit: true, can_view_finance: true },
+    select: { can_edit: true, can_view_finance: true, project: { select: { archived: true } } },
   });
-  if (!row) throw new PermissionError("Project not found.", 404);
+  if (!row || row.project.archived) throw notFound();
   return row;
 }
 
 export async function requireProjectAccess(reqHeaders: Headers | undefined, projectId: string): Promise<AppUser> {
   const user = await requireUser(reqHeaders);
-  if (!/^[1-9]\d*$/.test(projectId)) throw new PermissionError("Project not found.", 404);
-  if (!isAdmin(user)) await projectMembership(user, projectId);
+  if (!ID.test(projectId)) throw notFound();
+  if (isAdmin(user)) await assertLiveProject(projectId);
+  else await projectMembership(user, projectId);
   return user;
 }
 
 export async function requireProjectEdit(reqHeaders: Headers | undefined, projectId: string): Promise<AppUser> {
   const user = await requireUser(reqHeaders);
-  if (!/^[1-9]\d*$/.test(projectId)) throw new PermissionError("Project not found.", 404);
-  if (isAdmin(user)) return user;
+  if (!ID.test(projectId)) throw notFound();
+  if (isAdmin(user)) { await assertLiveProject(projectId); return user; }
   const member = await projectMembership(user, projectId);
   if (user.role !== "PROJECT_MANAGER" || !member.can_edit) throw new PermissionError("Project edit access required.", 403);
   return user;
@@ -53,9 +64,9 @@ export async function requireProjectEdit(reqHeaders: Headers | undefined, projec
 
 export async function requireFinanceAccess(reqHeaders?: Headers, projectId?: string): Promise<AppUser> {
   const user = await requireUser(reqHeaders);
-  if (projectId && !/^[1-9]\d*$/.test(projectId)) throw new PermissionError("Project not found.", 404);
+  if (projectId && !ID.test(projectId)) throw notFound();
   if (canSeeFinance(user)) {
-    if (projectId && user.role === "FINANCE") await projectMembership(user, projectId);
+    if (projectId) await (isAdmin(user) ? assertLiveProject(projectId) : projectMembership(user, projectId));
     return user;
   }
   if (projectId && user.role === "PROJECT_MANAGER" && (await projectMembership(user, projectId)).can_view_finance) return user;

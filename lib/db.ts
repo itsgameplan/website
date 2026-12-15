@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, types as pgTypes } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/lib/generated/prisma/client";
 import { databaseUrls } from "@/lib/database-url";
@@ -11,12 +11,23 @@ import { databaseUrls } from "@/lib/database-url";
  */
 const globalForDb = globalThis as unknown as { __gpPool?: Pool; __gpPrisma?: PrismaClient };
 
+/**
+ * DATE columns (start, due, signed…) as the plain "YYYY-MM-DD" they are. node-postgres otherwise returns a Date at
+ * midnight in the server's own time zone, which becomes the previous day through toISOString() anywhere east of UTC,
+ * and was then written back on the next save. Prisma brings its own parsers, so its reads are not affected.
+ */
+const PG_DATE = 1082;
+export const dateSafeTypes = {
+  getTypeParser: ((oid: number, format?: "text" | "binary") => oid === PG_DATE && format !== "binary" ? (value: string) => value : pgTypes.getTypeParser(oid, format)) as typeof pgTypes.getTypeParser,
+};
+
 function createPool() {
   const { pooled, target } = databaseUrls();
   if (!pooled) console.warn(`[db] no database URL for target "${target}": form messages and admin login will not work.`);
   // DATABASE_POOL_MAX: lower it on small hosted plans with few connections (default 10)
   return new Pool({
     connectionString: pooled,
+    types: dateSafeTypes,
     max: Number(process.env.DATABASE_POOL_MAX) || 10,
     idleTimeoutMillis: 30_000,
     // a cold serverless database can take a few seconds to wake; fail clearly instead of hanging forever

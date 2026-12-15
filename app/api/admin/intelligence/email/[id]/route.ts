@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { draftReply, emailThread, ensureBrief, runThreadAction } from "@/lib/intelligence/email-inbox";
 import { sendThreadReply, threadReplyContext, SendBlockedError } from "@/lib/intelligence/gmail-send";
 import { AccessError, isId } from "@/lib/intelligence/access";
-import { AiResponseError, AiUnavailableError, BudgetExceededError } from "@/lib/intelligence/ai/provider";
+import { AiAccountingError, AiBusyError, AiResponseError, AiUnavailableError, BudgetExceededError } from "@/lib/intelligence/ai/provider";
 import { noStore, readJson, withUser } from "@/lib/intelligence/http";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -12,7 +12,8 @@ const valid = (id: string) => { if (!isId(id)) throw new AccessError("Thread not
 async function withAi<T>(run: () => Promise<T>) {
   try { return await run(); }
   catch (error) {
-    if (error instanceof AiResponseError || error instanceof AiUnavailableError || error instanceof BudgetExceededError) {
+    if (error instanceof AiBusyError) return NextResponse.json({ error: error.message }, { status: 409, headers: noStore });
+    if (error instanceof AiResponseError || error instanceof AiAccountingError || error instanceof AiUnavailableError || error instanceof BudgetExceededError) {
       console.warn("[intelligence] email AI request failed", { error: error.constructor.name });
       return NextResponse.json({ error: error.message }, { status: 503, headers: noStore });
     }

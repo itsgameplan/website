@@ -222,6 +222,7 @@ model project_comment {
   edited_at               DateTime?                 @db.Timestamptz(6)
   deleted_at              DateTime?                 @db.Timestamptz(6)
   created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  client_visible          Boolean                   @default(true)
   comment_attachment      comment_attachment[]
   user                    user?                     @relation(fields: [author_id], references: [id], onUpdate: NoAction)
   project_comment         project_comment?          @relation("project_commentToproject_comment", fields: [parent_id], references: [id], onUpdate: NoAction)

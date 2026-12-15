@@ -5,7 +5,8 @@ import { clientPortal } from "@/i18n/client-portal";
 import type { Locale } from "@/i18n/translations";
 import { clientHome, clientProject, type ClientProjectCard } from "@/lib/client-portal";
 import { currentClient } from "@/lib/client-session";
-import { DiscussionForm, SignOutButton } from "@/components/client-portal/portal-actions";
+import { SignOutButton } from "@/components/client-portal/portal-actions";
+import { DiscussionPanel } from "@/components/client-portal/portal-discussion";
 
 /** Server halves of the client portal. Each reads the client session itself and sends unknown visitors to sign in. */
 
@@ -164,13 +165,13 @@ export async function ClientProjectView({ locale, params, searchParams }: { loca
               <ol className="gp-portal-milestones">
                 {data.milestones.map((m) => {
                   const done = m.tasks > 0 && m.done === m.tasks;
-                  const pct = m.tasks ? Math.round((100 * m.done) / m.tasks) : 0;
+                  const pct = m.progress ?? 0; // weighted like the project's progress; the counts below are secondary
                   return (
                     <li key={m.id} className={done ? "is-done" : ""}>
                       {done ? <CheckCircle2 size={18} aria-hidden="true" /> : <Circle size={18} aria-hidden="true" />}
                       <span className="gp-portal-ms-main">
                         <strong>{m.title}</strong>
-                        <small>{m.due_date ? fmtDate(locale, m.due_date) : ""}{m.tasks ? `${m.due_date ? " · " : ""}${c.tasksDone(m.done, m.tasks)}` : ""}</small>
+                        <small>{m.due_date ? fmtDate(locale, m.due_date) : ""}{m.progress != null ? `${m.due_date ? " · " : ""}${m.progress}%` : ""}{m.tasks ? ` · ${c.tasksDone(m.done, m.tasks)}` : ""}</small>
                         <span className="gp-portal-bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                       </span>
                     </li>
@@ -185,16 +186,8 @@ export async function ClientProjectView({ locale, params, searchParams }: { loca
           <article className="gp-demo-card gp-portal-panel">
             <h2 className="gp-portal-h3"><MessagesSquare size={18} aria-hidden="true" />{c.tabDiscussion}</h2>
             <p className="gp-portal-meta">{c.discussionIntro}</p>
-            {!data.comments.length && <p className="gp-portal-empty">{c.noComments}</p>}
-            <ol className="gp-portal-thread">
-              {data.comments.map((m) => (
-                <li key={m.id} className={m.mine ? "is-mine" : m.fromClient ? "is-client" : "is-team"}>
-                  <header><strong>{m.mine ? c.you : m.author}</strong>{!m.fromClient && <span className="gp-portal-badge gp-mono">{c.team}</span>}<time dateTime={m.created_at}>{fmtDate(locale, m.created_at, true)}</time>{m.edited && <em>{c.edited}</em>}</header>
-                  <p>{m.body ?? <em>{c.removed}</em>}</p>
-                </li>
-              ))}
-            </ol>
-            <DiscussionForm projectId={p.id} placeholder={c.write} send={c.send} sending={c.sending} signInAgain={c.signedOut} />
+            <DiscussionPanel projectId={p.id} locale={locale} initial={{ comments: data.comments, hasMore: data.commentsHasMore, nextCursor: data.commentsCursor }}
+              labels={{ you: c.you, team: c.team, edited: c.edited, removed: c.removed, noComments: c.noComments, write: c.write, send: c.send, sending: c.sending, signedOut: c.signedOut, loadEarlier: c.loadEarlier, loadingEarlier: c.loadingEarlier, loadFailed: c.loadFailed, retry: c.retry }} />
           </article>
         )}
 

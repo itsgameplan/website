@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     ];
     let migrated: boolean | null = null;
     try {
-      const { rows } = await pool.query<{ ok: boolean }>(`SELECT to_regclass('public.ai_project_suggestion') IS NOT NULL AS ok`);
+      const { rows } = await pool.query<{ ok: boolean }>(`SELECT to_regclass('public.ai_project_suggestion') IS NOT NULL AND to_regclass('public.ai_budget_reservation') IS NOT NULL AS ok`);
       migrated = Boolean(rows[0]?.ok);
     } catch { migrated = null; }
     return NextResponse.json({ ...base, admin: true, missing, migrated }, { headers: noStore });

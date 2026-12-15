@@ -1,0 +1,31 @@
+# Functionality matrix
+
+State after Wave 1 (15 Dec 2026). "Evidence" is how it was checked: **U** unit/service tests, **E** end-to-end over HTTP, **B** in the browser, **R** code read only. Everything ran on synthetic data.
+
+Classes: Working and complete · Working with limitations · Partially implemented · Broken · Missing · Requires external configuration · Requires further verification.
+
+| Area | Wave 0 | After Wave 1 | Evidence | What is limited |
+| --- | --- | --- | --- | --- |
+| Authentication (staff) | Working and complete | Working and complete | E B | Login rate limit trusts `X-Forwarded-For` |
+| Roles and members | Broken (a removed member could not return) | Working and complete | U E | – |
+| Dashboard | Working with limitations | Working and complete | U E B | – |
+| Demos | Working with limitations | Working and complete | U B | Cover upload not exercised (no storage in tests) |
+| Demo folders | Working with limitations | Working and complete | U B | – |
+| Demo guests | Working and complete | Requires further verification | U | Not re-tested by hand in this wave |
+| Projects | Broken (dates moved a day, concurrent edits lost) | Working and complete | U E B | Teammate filter offers only "Assigned to me" |
+| Archived projects | Partially implemented (no way back) | Working and complete | U E B | List shows the latest 200 |
+| Project folders | Working and complete | Working and complete | U B | – |
+| Project members | Working and complete | Working and complete | U E | – |
+| Contracts and finance | Working with limitations | Working and complete | U E B | Collected is one running total, not separate payments |
+| Milestones | Partially implemented | Working and complete | U B | No drag to reorder |
+| Tasks | Working with limitations | Working and complete | U E B | All of a project's tasks load at once |
+| Documents | Working with limitations | Requires further verification | U | Real upload and download need storage credentials |
+| Notifications | Working with limitations | Working with limitations | U | In-app only; no live push |
+| Client accounts and portal | Working with limitations | Working and complete | U E B | – |
+| Project discussions | Broken beyond 500 comments | Working and complete | U E B | No threaded replies; new messages need a refresh |
+| Website messages | Working and complete | Working and complete | U B | – |
+| Email (Gmail) | Requires external configuration | Requires external configuration | U | Tested against a fake Gmail only |
+| Project Intelligence | Broken (filters lost, hidden threads) | Working with limitations | U B | Failed suggestions can't be retried |
+| AI providers and budget | Broken (untracked calls, budget overspend) | Working with limitations | U, race on Postgres | Real Anthropic calls not made; a timed-out call may be billed but is not recorded |
+| Background worker | Working with limitations | Requires further verification | U | Worker process not run end to end |
+| Settings | Working with limitations | Working and complete | B R | – |

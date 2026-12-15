@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { canSeeFinance, isAdmin, type AppUser } from "@/lib/permissions";
+import { isAdmin, type AppUser } from "@/lib/permissions";
 import { dashboardData, financeReport, getProject, listFolders, listMessages, listProjects } from "@/lib/admin-data";
 import { listDemos } from "@/lib/demos";
 import { listDemoFolders } from "@/lib/demo-folders";
-import { DashboardPanel, FinancePanel, ProjectDetailPanel, ProjectsPanel, type DashboardMessages } from "@/components/admin/workspace-panels";
-import { PROJECTS_FIRST_QUERY } from "@/lib/admin-queries";
+import { DashboardPanel, type DashboardMessages } from "@/components/admin/dashboard-panel";
+import { ProjectsPanel } from "@/components/admin/projects-panel";
+import { ProjectDetailPanel } from "@/components/admin/project-detail-panel";
+import { FinancePanel } from "@/components/admin/finance-panel";
+import { isGroupedView, parseProjectsQuery, projectsApiQuery } from "@/lib/admin-queries";
 import { MessagesPanel } from "@/components/admin/messages-panel";
 import { DemosPanel } from "@/components/admin/demos-panel";
 
@@ -29,16 +32,17 @@ async function dashboardMessages(user: AppUser): Promise<DashboardMessages | nul
 }
 
 export async function DashboardView({ user }: { user: AppUser }) {
-  const [data, finance, messages] = await Promise.all([dashboardData(user), canSeeFinance(user) ? financeReport(user, { limit: 1 }) : null, dashboardMessages(user)]);
-  return <DashboardPanel user={user} initial={data} finance={finance?.totalsByCurrency ?? null} messages={messages} />;
+  const [data, messages] = await Promise.all([dashboardData(user), dashboardMessages(user)]);
+  return <DashboardPanel user={user} initial={data} messages={messages} />;
 }
 
-export async function ProjectsView({ user }: { user: AppUser }) {
+export async function ProjectsView({ user, query = {} }: { user: AppUser; query?: Record<string, string> }) {
   // with folders in use, the first view shows them as cards and lists only the unfiled projects (as ProjectsPanel asks)
   const folders = await listFolders(user);
-  const grouped = folders.folders.some((f) => f.count > 0);
-  const projects = await listProjects(user, new URLSearchParams({ ...PROJECTS_FIRST_QUERY, ...(grouped ? { folder: "none" } : {}) }));
-  return <ProjectsPanel user={user} initial={projects} initialFolders={folders} />;
+  const filters = parseProjectsQuery(query);
+  const grouped = isGroupedView(filters, folders.folders.some((f) => f.count > 0));
+  const projects = await listProjects(user, projectsApiQuery(filters, grouped));
+  return <ProjectsPanel user={user} initial={projects} initialFolders={folders} initialQuery={query} />;
 }
 
 export async function ProjectView({ user, id }: { user: AppUser; id: string }) {

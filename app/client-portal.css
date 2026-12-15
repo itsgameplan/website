@@ -74,7 +74,7 @@ a.gp-portal-link:hover { border-color: var(--gp-amber); color: var(--gp-amber); 
 .gp-portal-bar { display: block; height: 6px; border-radius: 100px; background: rgba(245,242,233,.08); overflow: hidden; }
 .gp-portal-bar span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b9853f, var(--gp-amber)); }
 
-.gp-portal-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; }
+.gp-portal-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; color-scheme: dark; scrollbar-width: thin; }
 .gp-portal-thread li { padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(245,242,233,.12); background: rgba(5,10,18,.35); max-width: 88%; }
 .gp-portal-thread li.is-mine { margin-inline-start: auto; background: rgba(216,164,93,.12); border-color: rgba(216,164,93,.35); }
 .gp-portal-thread header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; font-size: 13px; color: rgba(245,242,233,.62); }
@@ -107,3 +107,8 @@ a.gp-portal-link:hover { border-color: var(--gp-amber); color: var(--gp-amber); 
   .gp-portal-thread li { max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .gp-portal-skel { animation: none; } .gp-portal-ring-bar { transition: none; } }
+.gp-portal-earlier { display: grid; justify-items: center; gap: 8px; margin: 10px 0; }
+.gp-portal-earlier-btn { padding: 8px 16px; border-radius: 100px; border: 1px solid rgba(245,242,233,.22); background: transparent; color: var(--gp-cream); font-size: 13px; cursor: pointer; }
+.gp-portal-earlier-btn:hover:not(:disabled) { border-color: var(--gp-amber); }
+.gp-portal-earlier-btn:disabled { opacity: .6; cursor: progress; }
+.gp-portal-earlier .gp-demo-msg .gp-portal-earlier-btn { padding: 2px 10px; margin-inline-start: 6px; }

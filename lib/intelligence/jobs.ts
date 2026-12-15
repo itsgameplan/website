@@ -21,8 +21,10 @@ export async function enqueue(kind: JobKind, opts: { connectionId?: string | nul
 }
 
 export async function claim(workerId: string, limit = 5): Promise<Job[]> {
-  // a worker that died mid-job leaves it RUNNING; give it back after 15 minutes
-  await pool.query(`UPDATE intelligence_job SET status='QUEUED', locked_at=NULL, locked_by=NULL, updated_at=now() WHERE status='RUNNING' AND locked_at < now() - interval '15 minutes'`);
+  // a worker that died mid-job leaves it RUNNING; give it back after 15 minutes, unless it already used up its attempts
+  await pool.query(`UPDATE intelligence_job SET status=CASE WHEN attempts >= max_attempts THEN 'DEAD' ELSE 'QUEUED' END, finished_at=CASE WHEN attempts >= max_attempts THEN now() END,
+    last_error=CASE WHEN attempts >= max_attempts THEN 'The worker stopped during this job every time.' ELSE last_error END, locked_at=NULL, locked_by=NULL, updated_at=now()
+    WHERE status='RUNNING' AND locked_at < now() - interval '15 minutes'`);
   const { rows } = await pool.query<Job>(
     `UPDATE intelligence_job SET status='RUNNING', locked_at=now(), locked_by=$1, attempts=attempts+1, updated_at=now()
      WHERE id IN (SELECT id FROM intelligence_job WHERE status='QUEUED' AND run_after <= now() ORDER BY run_after, id LIMIT $2 FOR UPDATE SKIP LOCKED)
@@ -47,6 +49,12 @@ export async function fail(job: Job, error: unknown, retryable = true) {
   await pool.query(`UPDATE intelligence_job SET status=$2, run_after=$3, locked_at=NULL, locked_by=NULL, last_error=$4, updated_at=now(), finished_at=CASE WHEN $2='DEAD' THEN now() ELSE NULL END WHERE id=$1 AND status='RUNNING'`,
     [job.id, dead ? "DEAD" : "QUEUED", new Date(Date.now() + delayMs), safeError(error)]);
   return dead;
+}
+
+/** Puts a claimed job back without using up an attempt (nothing is wrong with it, it just can't run now). */
+export async function defer(id: string, delayMs: number, reason: unknown) {
+  await pool.query(`UPDATE intelligence_job SET status='QUEUED', attempts=attempts-1, run_after=$2, last_error=$3, locked_at=NULL, locked_by=NULL, updated_at=now() WHERE id=$1 AND status='RUNNING'`,
+    [id, new Date(Date.now() + delayMs), safeError(reason)]);
 }
 
 export async function cancelJobs(connectionId: string, kinds?: JobKind[]) {

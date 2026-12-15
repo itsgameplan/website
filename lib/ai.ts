@@ -1,10 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { FormMessage } from "@/lib/messages";
+import { send, sizeOf, textOf, usageOf } from "@/lib/intelligence/ai/client";
+import { AiAccountingError, AiBusyError, AiUnavailableError, BudgetExceededError, meteredCall, type Billed } from "@/lib/intelligence/ai/provider";
 
 /**
  * Reply drafts for website form messages, from Claude through the official Anthropic SDK (server side only).
  * Key: ANTHROPIC_API_KEY. Model: AI_DRAFT_MODEL, else ANTHROPIC_FAST_MODEL (no model id in code).
  * The draft only fills the reply box; a person edits it and presses Send.
+ * Drafts work without the Intelligence flags, but share its client, budgets and usage records (purpose website:draft, no project).
  *
  * Current models (e.g. Claude Haiku 5.5) always think before answering, and thinking counts toward max_tokens.
  * So the budget leaves room for short thinking plus the 80–140-word reply, and effort is "low" to keep the
@@ -20,9 +23,6 @@ const draftEffort = (): Effort | null => {
 export const draftModel = () => (process.env.AI_DRAFT_MODEL || process.env.ANTHROPIC_FAST_MODEL || "").trim();
 
 export const aiConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim() && draftModel());
-
-let client: Anthropic | null = null;
-const anthropic = () => (client ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 60_000, maxRetries: 2 }));
 
 const KIND_CONTEXT: Record<FormMessage["kind"], string> = {
   venture: "an application to the Gameplan Venture Program (Gameplan backs founders with cash, services or both, for equity)",
@@ -58,17 +58,21 @@ export function draftRequest(m: FormMessage) {
 }
 
 /** A short, warm first reply the team can edit before sending. Written in the visitor's language. */
-export async function draftReply(m: FormMessage) {
-  const response = await anthropic().messages.create(draftRequest(m));
-  const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
-  if (!text || response.stop_reason === "refusal") throw new EmptyDraftError(response.stop_reason ?? "unknown", response.usage?.output_tokens ?? 0);
-  return text;
+export async function draftReply(m: FormMessage, userId: string) {
+  const params = draftRequest(m);
+  const result = await meteredCall({ projectId: null, userId, analysisId: null, provider: "anthropic", purpose: "website:draft", requestKey: `website:draft:${m.id}`, lane: "interactive" }, sizeOf(params), async () => {
+    const response = await send(params, true);
+    const billed = { model: response.model, usage: usageOf(response) }, text = textOf(response);
+    if (!text || response.stop_reason === "refusal") throw new EmptyDraftError(response.stop_reason ?? "unknown", billed.usage.outputTokens, billed);
+    return { text, ...billed };
+  });
+  return result.text;
 }
 
 /** Claude answered without usable text. stopReason says why (max_tokens = ran out of room, refusal = declined). */
 export class EmptyDraftError extends Error {
   name = "EmptyDraftError";
-  constructor(public stopReason: string, public outputTokens: number) { super(`No draft text (stop_reason ${stopReason}).`); }
+  constructor(public stopReason: string, public outputTokens: number, public billed?: Billed) { super(`No draft text (stop_reason ${stopReason}).`); }
 }
 
 /** Turns Anthropic API failures into something an admin can act on. Never includes the key or the message. */
@@ -78,6 +82,9 @@ export function describeAiError(err: unknown): { status: number; message: string
     if (err.stopReason === "max_tokens") return { status: 502, message: "Claude ran out of room before writing the draft. Try again, or set AI_DRAFT_EFFORT=low." };
     return { status: 502, message: "Claude returned an empty draft. Try again." };
   }
+  if (err instanceof BudgetExceededError) return { status: 503, message: `${err.message}${err.temporary ? "" : ` Drafts are back ${err.scope === "daily" ? "tomorrow" : "next month"}.`} You can still write the reply yourself.` };
+  if (err instanceof AiBusyError) return { status: 409, message: "A draft for this message is already being written. Try again in a moment." };
+  if (err instanceof AiAccountingError || err instanceof AiUnavailableError) return { status: 503, message: err.message };
   if (err instanceof Anthropic.APIConnectionTimeoutError) return { status: 504, message: "Anthropic took too long to answer. Try again." };
   if (err instanceof Anthropic.APIConnectionError) return { status: 503, message: "Couldn't reach Anthropic. Try again in a moment." };
   if (err instanceof Anthropic.APIError) {

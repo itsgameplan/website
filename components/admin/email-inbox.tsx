@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Ban, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, FolderInput, Inbox, Link2, ListPlus, Mail, MailCheck, RefreshCw, Search, Send, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
 import { ApiError, ErrorNote, OkNote, Tag, ago, call, send, toneOf, useApi, when } from "@/components/admin/intelligence/shared";
 import { rise } from "@/components/admin/motion";
+import { setUrlParams } from "@/components/admin/url-state";
 
 /* Shapes returned by /api/admin/intelligence/email (lib/intelligence/email-inbox.ts). */
 type View = "inbox" | "all" | "done";
@@ -70,13 +72,14 @@ export function EmailInbox({ toggle }: { toggle: ReactNode }) {
   const [busy, setBusy] = useState("");
 
   // a notification links to ?view=email&thread=<id>: open that thread (in All email, so it shows whatever its state)
-  const deepLinked = useRef(false);
-  useEffect(() => {
-    if (deepLinked.current) return;
-    deepLinked.current = true;
-    const id = new URLSearchParams(window.location.search).get("thread");
-    if (id && /^[1-9]\d*$/.test(id)) queueMicrotask(() => { setView("all"); setOpen(id); });
-  }, []);
+  const linked = useSearchParams().get("thread");
+  const [seen, setSeen] = useState<string | null>(null);
+  if (linked !== seen) {
+    setSeen(linked);
+    if (linked && /^[1-9]\d{0,18}$/.test(linked)) { setView("all"); setPage(1); setOpen(linked); }
+  }
+  // closed, or another thread opened: the link is used up, so following the same notification again opens it again
+  useEffect(() => { if (linked && linked === seen && open !== linked) setUrlParams({ thread: null }); }, [linked, seen, open]);
 
   useEffect(() => {
     const id = window.setTimeout(() => { setSearch(query.trim()); setPage(1); }, 300);
@@ -249,6 +252,7 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
   const [text, setText] = useState("");
   const [drafted, setDrafted] = useState("");
   const [drafting, setDrafting] = useState(false);
+  const [offer, setOffer] = useState(""); // a draft that arrived after the member had started writing
   const replyBox = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -280,9 +284,12 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
   const draftWithAi = async () => {
     const own = text.trim() && text !== drafted;
     if (own && !confirm("Replace what you wrote with an AI draft?")) return;
-    setDrafting(true); setErr("");
+    const before = text;
+    setDrafting(true); setErr(""); setOffer("");
     try {
       const r = await call<{ draft: string }>(path, send("POST", { action: "draft" }));
+      // writing goes on while the AI works: newer text is kept and the draft is offered next to it
+      if ((replyBox.current?.value ?? before) !== before) { setOffer(r.draft); return; }
       setText(r.draft); setDrafted(r.draft);
       requestAnimationFrame(() => { replyBox.current?.focus({ preventScroll: true }); replyBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
     } catch (e) { setErr(message(e, "Could not draft a reply.")); }
@@ -371,8 +378,9 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
             </button>
           )}
         </div>
-        <textarea ref={replyBox} dir="auto" rows={8} value={text} onChange={(e) => setText(e.target.value)} readOnly={drafting} aria-busy={drafting} aria-label="Reply text"
+        <textarea ref={replyBox} dir="auto" rows={8} value={text} onChange={(e) => setText(e.target.value)} aria-busy={drafting} aria-label="Reply text"
           placeholder={data.ai === "on" ? "Write a reply, or let AI draft one…" : "Write a reply…"} />
+        {offer && <div className="ga-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={() => { setText(offer); setDrafted(offer); setOffer(""); }}><Sparkles size={14} />Replace with the AI draft</button><button type="button" className="ga-btn ga-btn-ghost" onClick={() => setOffer("")}>Keep mine</button></div>}
         {drafted && text === drafted && !drafting && <small className="ga-muted">AI draft. Read it, edit it if you like, then send.</small>}
         {reason ? (
           <div className="ge-block">
@@ -386,7 +394,7 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
         ) : (
           <div className="ga-draft-send">
             <div className="ga-actions">
-              <button type="button" className="ga-btn ga-btn-primary" onClick={sendReply} disabled={busy === "reply" || drafting || !text.trim()}><Send size={15} />{busy === "reply" ? "Sending…" : "Send reply"}</button>
+              <button type="button" className="ga-btn ga-btn-primary" onClick={sendReply} disabled={busy === "reply" || !text.trim()}><Send size={15} />{busy === "reply" ? "Sending…" : "Send reply"}</button>
             </div>
             <small className="ga-muted">Sends from {data.reply.from ?? "your Gmail"} to {data.reply.to}, in this thread.</small>
           </div>

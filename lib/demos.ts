@@ -11,7 +11,9 @@ import { assets, storageConfigured } from "@/lib/storage";
  */
 
 export type DemoGuest = { id: number; demoId: number; name: string; email: string; startsAt: string; endsAt: string; createdAt: string };
-export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[] };
+export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[]; projects: DemoProject[] };
+/** a project that shows this demo: linked itself, or through its (live) folder */
+export type DemoProject = { id: number; title: string; via: "demo" | "folder" };
 /** what a guest sees after signing in */
 export type GuestDemo = { title: string; url: string; description: string | null; imageUrl: string | null; endsAt: string };
 
@@ -50,14 +52,27 @@ const toGuest = (g: GuestRow): DemoGuest => ({
 const prismaCode = (err: unknown) => (err instanceof Prisma.PrismaClientKnownRequestError ? err.code : undefined);
 
 export async function listDemos(): Promise<Demo[]> {
-  const demos = await prisma.demo.findMany({
-    orderBy: [{ created_at: "desc" }, { id: "desc" }],
-    include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } } },
-  });
+  const [demos, links] = await Promise.all([
+    prisma.demo.findMany({
+      orderBy: [{ created_at: "desc" }, { id: "desc" }],
+      include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } } },
+    }),
+    prisma.project_demo_link.findMany({ where: { project: { archived: false } }, orderBy: { project: { title: "asc" } }, select: { demo_id: true, folder_id: true, project: { select: { id: true, title: true } } } }),
+  ]);
+  const projectsOf = (demoId: bigint, folderId: bigint | null) => {
+    const found = new Map<number, DemoProject>();
+    for (const l of links) {
+      const via = l.demo_id === demoId ? "demo" as const : folderId != null && l.folder_id === folderId ? "folder" as const : null;
+      const id = Number(l.project.id);
+      if (via && found.get(id)?.via !== "demo") found.set(id, { id, title: l.project.title, via });
+    }
+    return [...found.values()];
+  };
   return Promise.all(demos.map(async (d) => ({
     id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(), folderId: d.folder_id == null ? null : Number(d.folder_id),
     imageUrl: await demoImageUrl(d.image_key),
     guests: d.demo_guest.map(toGuest),
+    projects: projectsOf(d.id, d.folder_id),
   })));
 }
 
@@ -88,6 +103,10 @@ export async function createDemo(input: { title: string; url: string; descriptio
   const demo = await prisma.demo.create({
     data: { title: input.title, url: input.url, description: input.description, image_key: imageKey, folder_id: input.folderId ? BigInt(input.folderId) : null },
     select: { id: true },
+  }).catch(async (err) => {
+    await dropImage(imageKey); // no row points at it
+    if (prismaCode(err) === "P2003") throw new DemoError("Folder not found.", 404);
+    throw err;
   });
   return Number(demo.id);
 }

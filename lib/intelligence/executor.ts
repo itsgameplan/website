@@ -51,7 +51,7 @@ function noteBody(type: SuggestionType, ctx: ExecContext, payload: Record<string
 
 const noteHandler = (type: SuggestionType): Handler => ({
   read: async () => null, guard: [],
-  apply: async (ctx, _t, payload) => ({ createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody(type, ctx, payload), [])) }),
+  apply: async (ctx, _t, payload) => ({ createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody(type, ctx, payload), [], undefined, [], { clientVisible: false })) }),
 });
 const taskField = (fields: string[], toInput: (p: Record<string, unknown>) => Record<string, unknown>): Handler => ({
   read: readTask, guard: fields,
@@ -102,7 +102,7 @@ export const HANDLERS: Partial<Record<SuggestionType, Handler>> = {
     read: readTask, guard: ["status"],
     apply: async (ctx, id, p) => {
       if (id && p.status === "BLOCKED") await updateTask(ctx.projectId, id, { status: "BLOCKED" }, ctx.actorId, ctx.assignedOnly);
-      return { createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody("ADD_BLOCKER", ctx, p), [])) };
+      return { createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody("ADD_BLOCKER", ctx, p), [], undefined, [], { clientVisible: false })) };
     },
   },
 };

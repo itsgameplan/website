@@ -17,6 +17,9 @@ export async function scanFollowUps(now = new Date()) {
   const { rows } = await pool.query<{ thread_id: string; project_id: string; subject: string; message_id: string; body_text: string; sent_at: Date }>(
     `SELECT DISTINCT ON (l.thread_id, l.project_id) l.thread_id, l.project_id, t.subject, m.id AS message_id, m.body_text, m.sent_at
      FROM project_email_link l JOIN email_thread t ON t.id=l.thread_id
+     JOIN project p ON p.id=l.project_id AND p.archived=false
+     -- only a mailbox that still syncs: otherwise a reply sent since then is invisible here
+     JOIN email_connection c ON c.id=t.connection_id AND c.status='ACTIVE' JOIN app_user_role ur ON ur.user_id=c.user_id AND ur.disabled_at IS NULL
      JOIN LATERAL (SELECT id, body_text, sent_at, direction FROM email_message WHERE thread_id=l.thread_id AND deleted_at IS NULL AND relevance='ELIGIBLE' ORDER BY sent_at DESC NULLS LAST, id DESC LIMIT 1) m ON true
      WHERE l.status='CONFIRMED' AND l.shared AND m.direction='INBOUND' AND m.sent_at < $1 AND m.sent_at > $1::timestamptz - interval '30 days'`,
     [new Date(now.getTime() - FOLLOW_UP_DAYS * 86_400_000)]);

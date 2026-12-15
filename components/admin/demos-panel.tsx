@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { CalendarClock, Check, ExternalLink, ImagePlus, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Trash2, UserPlus, X } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { CalendarClock, Check, ExternalLink, ImagePlus, FolderKanban, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { CountUp, rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
+import { setUrlParams } from "@/components/admin/url-state";
 import { DEMO_DRAG, FolderBar, FolderCards, FolderSelect, type FolderFilter, type FolderItem, type Folders } from "@/components/admin/project-folders";
 
 const fmt = (iso: string) => formatStamp(iso);
@@ -37,7 +40,13 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
   const formRef = useRef<HTMLDivElement>(null);
   const [cred, setCred] = useState<Cred | null>(null);
   const [folders, setFolders] = useState<Folders | null>(initialFolders ?? null);
-  const [folder, setFolder] = useState<FolderFilter>("");
+  // the folder and the search live in the URL, so refresh, links and Back keep them
+  const params = useSearchParams();
+  const asked = params.get("folder") ?? "";
+  const folder = (asked === "none" || /^[1-9]\d*$/.test(asked) ? asked : "") as FolderFilter;
+  const setFolder = (f: FolderFilter) => setUrlParams({ folder: f }, "push");
+  const search = params.get("search") ?? "";
+  const term = search.trim().toLowerCase();
 
   const load = useCallback(() => {
     api<{ demos: Demo[] }>("/api/admin/demos")
@@ -55,9 +64,11 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
   const filing: Filing | undefined = folders ? { folders: folders.folders, onMove: move } : undefined;
   // a folder that was deleted elsewhere falls back to everything
   const activeFolder: FolderFilter = folder && folder !== "none" && !folders?.folders.some((f) => String(f.id) === folder) ? "" : folder;
-  // "All demos": folders that hold something show as cards, and the grid below holds only the unfiled demos
-  const grouped = activeFolder === "" && Boolean(folders?.folders.some((f) => f.count > 0));
-  const shown = demos?.filter((d) => (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder)) ?? null;
+  // "All demos": folders that hold something show as cards, and the grid below holds only the unfiled demos.
+  // A search goes back to one flat list, so nothing inside a folder is hidden from it.
+  const grouped = activeFolder === "" && !term && Boolean(folders?.folders.some((f) => f.count > 0));
+  const matches = (d: Demo) => !term || [d.title, d.url, d.description ?? "", ...d.guests.flatMap((g) => [g.name, g.email])].some((v) => v.toLowerCase().includes(term));
+  const shown = demos?.filter((d) => matches(d) && (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder)) ?? null;
   // the server rendered the list; only fetch on mount when it did not
   const skipFirst = useRef(Boolean(initial));
   useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
@@ -67,10 +78,14 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
   const scheduledGuests = guests.filter((g) => guestStatus(g, now).key === "scheduled").length;
 
   const removeDemo = async (d: Demo) => {
-    const guests = d.guests.length ? ` and its ${d.guests.length} guest${d.guests.length === 1 ? "" : "s"}` : "";
-    if (!window.confirm(`Remove "${d.title}"${guests}? This can't be undone.`)) return;
+    const effects = [
+      d.guests.length ? `${d.guests.length} guest${d.guests.length === 1 ? " loses" : "s lose"} access.` : "",
+      d.projects.length ? `It disappears from ${d.projects.map((p) => p.title).join(", ")}.` : "",
+      "The demo website itself is not touched. This can't be undone.",
+    ].filter(Boolean);
+    if (!window.confirm(`Delete the demo "${d.title}"? ${effects.join(" ")}`)) return;
     try { await api(`/api/admin/demos/${d.id}`, { method: "DELETE" }); load(); }
-    catch (err) { setError(err instanceof Error ? err.message : "Could not remove the demo."); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not delete the demo."); }
   };
 
   const editing = editingId == null ? null : demos?.find((d) => d.id === editingId) ?? null;
@@ -114,6 +129,11 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
       )}
 
       {demos && demos.length > 0 && (
+        <div className="gx-toolbar gx-glass">
+          <label className="ga-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search demos" placeholder="Search demo, link or guest" defaultValue={search} onChange={(e) => setUrlParams({ search: e.target.value })} /></label>
+        </div>
+      )}
+      {demos && demos.length > 0 && (
         <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} hint="Drag a demo by its cover onto a folder, or use the folder menu on a demo." />
       )}
@@ -122,7 +142,7 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} />
       )}
       {grouped && shown && shown.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
-      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
+      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
         {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
@@ -245,11 +265,14 @@ function DemoCard({ demo, index = 0, filing, onEdit, onRemove, onChanged, onCred
           <h2>{demo.title}</h2>
           <span className="ga-demo-tools">
             <button type="button" className="ga-icon-btn" onClick={onEdit} aria-label={`Edit ${demo.title}`} title="Edit demo"><Pencil size={15} /></button>
-            <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Remove ${demo.title}`} title="Remove demo"><Trash2 size={15} /></button>
+            <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Delete ${demo.title}`} title="Delete demo"><Trash2 size={15} /></button>
           </span>
         </div>
         <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
         {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}
+        {demo.projects.length > 0 && (
+          <p className="ga-muted ga-small gx-demo-projects"><FolderKanban size={13} aria-hidden="true" />Shown on {demo.projects.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/admin/projects/${p.id}?tab=demos`}>{p.title}</Link>{p.via === "folder" && " (via folder)"}</span>)}</p>
+        )}
         {filing && <FolderSelect projectId={demo.id} title={demo.title} value={demo.folderId} folders={filing.folders} onMove={filing.onMove} />}
 
         <div className="ga-guests">

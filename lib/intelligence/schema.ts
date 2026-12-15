@@ -273,6 +273,17 @@ CREATE TABLE IF NOT EXISTS ai_usage_record (
 CREATE INDEX IF NOT EXISTS ai_usage_record_date_idx ON ai_usage_record(created_at);
 CREATE INDEX IF NOT EXISTS ai_usage_record_project_idx ON ai_usage_record(project_id, created_at);
 
+-- budget set aside for AI calls in progress (ai/provider.ts): replaced by an ai_usage_record when the call ends, expires after a crash
+CREATE TABLE IF NOT EXISTS ai_budget_reservation (
+  id BIGSERIAL PRIMARY KEY,
+  request_key TEXT UNIQUE,
+  purpose TEXT NOT NULL,
+  model TEXT NOT NULL,
+  amount_usd_micros BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS intelligence_job (
   id BIGSERIAL PRIMARY KEY,
   kind TEXT NOT NULL,

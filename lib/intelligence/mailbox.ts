@@ -7,7 +7,9 @@ import { defaultPreferences, hasAnySource, validatePreferences } from "@/lib/int
 import { cancelBackfill, effectivePreferences, loadPreferences, savePreferences, startBackfill } from "@/lib/intelligence/sync";
 import { projectContactEmails } from "@/lib/contacts";
 import { enqueue } from "@/lib/intelligence/jobs";
-import { withdrawThread } from "@/lib/intelligence/retention";
+import { removeSharedTraces, withdrawThread } from "@/lib/intelligence/retention";
+import { internalDomains } from "@/lib/intelligence/matching-store";
+import { budgets, priceOf } from "@/lib/intelligence/ai/provider";
 import { MATCH_THRESHOLDS } from "@/lib/intelligence/types";
 
 /**
@@ -72,16 +74,25 @@ export async function requestSync(user: AppUser, mode: "incremental" | "historic
 
 /* ───────────── unassigned inbox (owner only) ───────────── */
 
-export async function listInbox(user: AppUser, state: "UNASSIGNED" | "SUGGESTED" | "ASSIGNED" | "IGNORED" | "ALL" = "ALL", limit = 50) {
+export const INBOX_STATES = ["NEEDS", "UNASSIGNED", "SUGGESTED", "ASSIGNED", "IGNORED", "ALL"] as const;
+export type InboxState = (typeof INBOX_STATES)[number];
+
+/** NEEDS = threads without a project decision yet (unassigned or only suggested). */
+export async function listInbox(user: AppUser, state: InboxState = "ALL", limit = 50, page = 1) {
+  const size = Math.max(1, Math.min(200, limit)), at = Math.max(1, Math.min(10_000, Math.floor(page) || 1));
   const c = await myConnection(user.id);
-  if (!c) return { threads: [] };
+  if (!c) return { threads: [], total: 0, page: at, pageSize: size };
   const visible = await visibleProjectIds(user);
-  const { rows } = await pool.query(`SELECT t.id, t.subject, t.participants, t.message_count, t.last_message_at, t.match_state,
-      (SELECT snippet FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS snippet,
+  const states = state === "ALL" ? null : state === "NEEDS" ? ["UNASSIGNED", "SUGGESTED"] : [state];
+  const [{ rows }, total] = await Promise.all([
+    pool.query(`SELECT t.id, t.subject, t.participants, t.message_count, t.last_message_at, t.match_state,
+      (SELECT snippet FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL AND m.relevance='ELIGIBLE' ORDER BY sent_at DESC NULLS LAST, id DESC LIMIT 1) AS snippet,
       COALESCE((SELECT json_agg(json_build_object('projectId', l.project_id, 'projectTitle', p.title, 'status', l.status, 'score', l.score, 'shared', l.shared, 'reasons', l.reasons) ORDER BY l.score DESC)
         FROM project_email_link l JOIN project p ON p.id=l.project_id AND p.archived=false WHERE l.thread_id=t.id AND l.status<>'REJECTED' AND ($3::bigint[] IS NULL OR l.project_id = ANY($3::bigint[]))), '[]'::json) AS links
-    FROM email_thread t WHERE t.connection_id=$1 AND ($2='ALL' OR t.match_state=$2) ORDER BY t.last_message_at DESC NULLS LAST LIMIT ${Math.max(1, Math.min(200, limit))}`, [c.id, state, visible]);
-  return { threads: rows.map((r) => ({ ...r, id: String(r.id), last_message_at: iso(r.last_message_at) })), thresholds: MATCH_THRESHOLDS };
+      FROM email_thread t WHERE t.connection_id=$1 AND ($2::text[] IS NULL OR t.match_state = ANY($2::text[])) ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC LIMIT ${size} OFFSET ${(at - 1) * size}`, [c.id, states, visible]),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM email_thread t WHERE t.connection_id=$1 AND ($2::text[] IS NULL OR t.match_state = ANY($2::text[]))`, [c.id, states]),
+  ]);
+  return { threads: rows.map((r) => ({ ...r, id: String(r.id), last_message_at: iso(r.last_message_at) })), total: total.rows[0].n, page: at, pageSize: size, thresholds: MATCH_THRESHOLDS };
 }
 
 export async function threadDetail(user: AppUser, threadId: string) {
@@ -116,14 +127,26 @@ export async function assignThread(user: AppUser, threadId: string, projectIds: 
   for (const pid of new Set(projectIds)) {
     await pool.query(`INSERT INTO project_email_link(project_id,thread_id,status,source,score,shared,decided_by,decided_at) VALUES($1,$2,'CONFIRMED','MANUAL',100,$3,$4,now())
       ON CONFLICT(project_id,thread_id) DO UPDATE SET status='CONFIRMED', source='MANUAL', score=100, shared=$3, decided_by=$4, decided_at=now(), updated_at=now()`, [pid, threadId, share, user.id]);
-    await pool.query(`INSERT INTO project_matching_rule(project_id,owner_user_id,kind,value,auto_share,created_by) SELECT $1,$2,'THREAD',gmail_thread_id,$3,$2 FROM email_thread WHERE id=$4 ON CONFLICT DO NOTHING`, [pid, user.id, share, threadId]);
+    await pool.query(`INSERT INTO project_matching_rule(project_id,owner_user_id,kind,value,auto_share,created_by) SELECT $1,$2,'THREAD',gmail_thread_id,$3,$2 FROM email_thread WHERE id=$4
+      ON CONFLICT (COALESCE(project_id, 0), COALESCE(owner_user_id, ''), kind, value) DO UPDATE SET auto_share=EXCLUDED.auto_share`, [pid, user.id, share, threadId]);
+    // made private again: the project's members also lose what was quoted from it
+    if (!share) await removeSharedTraces(threadId, pid);
   }
-  await pool.query(`UPDATE email_thread SET match_state='ASSIGNED', ignored_at=NULL, privacy_tier=CASE WHEN $2 THEN 'PROJECT_SHARED' ELSE 'SHARING_AUTHORIZED' END, updated_at=now() WHERE id=$1`, [threadId, share]);
+  // deciding on a project undoes an earlier "ignore this thread"
+  await pool.query(`DELETE FROM project_matching_rule WHERE project_id IS NULL AND owner_user_id=$1 AND kind='IGNORE_THREAD' AND value=(SELECT gmail_thread_id FROM email_thread WHERE id=$2)`, [user.id, threadId]);
+  await pool.query(`UPDATE email_thread SET match_state='ASSIGNED', ignored_at=NULL, updated_at=now() WHERE id=$1`, [threadId]);
+  await refreshPrivacyTier(threadId);
   if (share && intelligenceFlags().claudeEmailProcessing) {
     const t = await pool.query<{ connection_id: string; content_hash: string }>(`SELECT connection_id, content_hash FROM email_thread WHERE id=$1`, [threadId]);
     for (const pid of new Set(projectIds)) await enqueue("ANALYZE_THREAD", { connectionId: t.rows[0].connection_id, payload: { threadId, projectId: pid }, idempotencyKey: `analyze:${threadId}:${pid}:${t.rows[0].content_hash}` });
   }
   return { assigned: [...new Set(projectIds)] };
+}
+
+/** The recorded tier follows the links: shared with any project, filed but private, or plain private. */
+async function refreshPrivacyTier(threadId: string) {
+  await pool.query(`UPDATE email_thread t SET privacy_tier=CASE WHEN EXISTS (SELECT 1 FROM project_email_link l WHERE l.thread_id=t.id AND l.status='CONFIRMED' AND l.shared) THEN 'PROJECT_SHARED'
+    WHEN EXISTS (SELECT 1 FROM project_email_link l WHERE l.thread_id=t.id AND l.status='CONFIRMED') THEN 'SHARING_AUTHORIZED' ELSE 'PRIVATE' END WHERE t.id=$1`, [threadId]);
 }
 
 /** Owner rejects a suggested match, or withdraws a shared thread; a project editor may remove it from their project. */
@@ -137,6 +160,7 @@ export async function unlinkThread(user: AppUser, threadId: string, projectId: s
   await pool.query(`DELETE FROM project_matching_rule WHERE kind='THREAD' AND project_id=$1 AND value=(SELECT gmail_thread_id FROM email_thread WHERE id=$2)`, [projectId, threadId]);
   const left = await pool.query(`SELECT status FROM project_email_link WHERE thread_id=$1 AND status<>'REJECTED'`, [threadId]);
   await pool.query(`UPDATE email_thread SET match_state=$2, updated_at=now() WHERE id=$1`, [threadId, left.rows.some((r) => r.status === "CONFIRMED") ? "ASSIGNED" : left.rowCount ? "SUGGESTED" : "UNASSIGNED"]);
+  await refreshPrivacyTier(threadId);
   return { removed: true };
 }
 
@@ -149,19 +173,36 @@ export async function ignoreThread(user: AppUser, threadId: string, rule: "threa
   await pool.query(`INSERT INTO project_matching_rule(project_id,owner_user_id,kind,value,created_by) VALUES(NULL,$1,$2,$3,$1) ON CONFLICT DO NOTHING`, [user.id, `IGNORE_${rule === "thread" ? "THREAD" : rule === "sender" ? "ADDRESS" : "DOMAIN"}`, value.toLowerCase() === value || rule === "thread" ? value : value.toLowerCase()]);
   await pool.query(`UPDATE project_email_link SET status='REJECTED', shared=false, updated_at=now() WHERE thread_id=$1 AND status='SUGGESTED'`, [threadId]);
   await pool.query(`UPDATE email_thread SET match_state='IGNORED', ignored_at=now(), updated_at=now() WHERE id=$1`, [threadId]);
-  return { ignored: true };
+  return { ignored: true, alsoIgnored: rule === "thread" ? 0 : await ignoreSame(threadId, rule, value.toLowerCase()) };
+}
+
+/** The mailbox's other threads with only that sender or domain, unless they are already filed under a project. */
+async function ignoreSame(threadId: string, rule: "sender" | "domain", value: string) {
+  const { rows } = await pool.query<{ id: string; participants: string[]; own: string[] }>(
+    `SELECT t.id, t.participants, ARRAY[lower(COALESCE(c.email_address,'')), lower(u.email)] AS own FROM email_thread src JOIN email_thread t ON t.connection_id=src.connection_id AND t.id<>src.id
+     JOIN email_connection c ON c.id=t.connection_id JOIN "user" u ON u.id=c.user_id
+     WHERE src.id=$1 AND t.match_state IN ('PENDING','UNASSIGNED','SUGGESTED')
+       AND EXISTS (SELECT 1 FROM unnest(t.participants) a WHERE ($2='sender' AND lower(a)=$3) OR ($2='domain' AND split_part(lower(a),'@',2)=$3))`, [threadId, rule, value]);
+  const internal = internalDomains(), domain = (a: string) => a.split("@")[1] ?? "";
+  // same test as the matcher: everyone outside the team is the ignored sender
+  const same = rows.filter((t) => t.participants.map((a) => a.toLowerCase()).filter((a) => !t.own.includes(a) && !internal.includes(domain(a))).every((a) => (rule === "sender" ? a : domain(a)) === value)).map((t) => t.id);
+  if (!same.length) return 0;
+  await pool.query(`UPDATE project_email_link SET status='REJECTED', shared=false, updated_at=now() WHERE thread_id = ANY($1::bigint[]) AND status='SUGGESTED'`, [same]);
+  const r = await pool.query(`UPDATE email_thread SET match_state='IGNORED', ignored_at=now(), updated_at=now() WHERE id = ANY($1::bigint[]) AND match_state IN ('PENDING','UNASSIGNED','SUGGESTED')`, [same]);
+  return r.rowCount ?? 0;
 }
 
 /* ───────────── project side ───────────── */
 
-export async function projectCommunications(user: AppUser, projectId: string) {
+export async function projectCommunications(user: AppUser, projectId: string, limit = 50) {
   const access = await requireProjectView(user, projectId);
-  const [threads, summary, counts, tracked] = await Promise.all([
+  const [threads, threadTotal, summary, counts, tracked] = await Promise.all([
     pool.query(`SELECT t.id, t.subject, t.message_count, t.last_message_at, l.source, l.decided_at, owner.name AS shared_by,
-        (SELECT snippet FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS snippet,
-        (SELECT direction FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL ORDER BY sent_at DESC NULLS LAST LIMIT 1) AS last_direction
+        (SELECT snippet FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL AND m.relevance='ELIGIBLE' ORDER BY sent_at DESC NULLS LAST, id DESC LIMIT 1) AS snippet,
+        (SELECT direction FROM email_message m WHERE m.thread_id=t.id AND m.deleted_at IS NULL AND m.relevance='ELIGIBLE' ORDER BY sent_at DESC NULLS LAST, id DESC LIMIT 1) AS last_direction
       FROM project_email_link l JOIN email_thread t ON t.id=l.thread_id JOIN email_connection c ON c.id=t.connection_id JOIN "user" owner ON owner.id=c.user_id
-      WHERE l.project_id=$1 AND l.status='CONFIRMED' AND l.shared ORDER BY t.last_message_at DESC NULLS LAST LIMIT 100`, [projectId]),
+      WHERE l.project_id=$1 AND l.status='CONFIRMED' AND l.shared ORDER BY t.last_message_at DESC NULLS LAST, t.id DESC LIMIT ${Math.max(1, Math.min(1000, Math.floor(limit) || 50))}`, [projectId]),
+    pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM project_email_link WHERE project_id=$1 AND status='CONFIRMED' AND shared`, [projectId]),
     pool.query(`SELECT a.summary, a.classification, a.completed_at, a.model, a.thread_id, t.subject FROM intelligence_analysis a JOIN email_thread t ON t.id=a.thread_id
       JOIN project_email_link l ON l.thread_id=a.thread_id AND l.project_id=a.project_id AND l.status='CONFIRMED' AND l.shared
       WHERE a.project_id=$1 AND a.status='COMPLETED' ORDER BY a.completed_at DESC LIMIT 5`, [projectId]),
@@ -174,6 +215,7 @@ export async function projectCommunications(user: AppUser, projectId: string) {
   return {
     canEdit: access.edit, canSeeFinance: access.finance,
     tracked: tracked.rows.map((r) => ({ id: String(r.id), kind: r.kind, value: r.value, name: r.name, threads: r.threads })),
+    threadTotal: threadTotal.rows[0].n,
     threads: threads.rows.map((r) => ({ ...r, id: String(r.id), last_message_at: iso(r.last_message_at), decided_at: iso(r.decided_at) })),
     summaries: summary.rows.map((r) => ({ summary: r.summary, categories: typeof r.classification === "string" ? JSON.parse(r.classification) : r.classification, at: iso(r.completed_at), model: r.model, threadId: String(r.thread_id), subject: r.subject })),
     suggestionCounts: Object.fromEntries(counts.rows.map((r) => [r.status, r.n])) as Record<string, number>,
@@ -268,27 +310,49 @@ export async function setTracking(user: AppUser, projectId: string, input: Recor
 /* ───────────── admin: integration health only (no mail content, no addresses) ───────────── */
 
 export async function integrationHealth() {
-  const [connections, jobs, usage, analyses] = await Promise.all([
+  const [connections, jobs, spend, analyses] = await Promise.all([
     pool.query(`SELECT u.name AS member, c.status, c.last_sync_at, c.connected_at, s.consecutive_failures, s.backfill_status, s.watch_expiration,
         CASE WHEN c.last_error IS NULL THEN NULL ELSE left(c.last_error, 120) END AS last_error
       FROM email_connection c JOIN "user" u ON u.id=c.user_id LEFT JOIN email_sync_state s ON s.connection_id=c.id ORDER BY u.name`),
     pool.query<{ status: string; kind: string; n: number }>(`SELECT status, kind, count(*)::int AS n FROM intelligence_job WHERE created_at > now() - interval '7 days' GROUP BY status, kind ORDER BY kind, status`),
-    pool.query<{ day: string; month: string; calls: number }>(`SELECT COALESCE(sum(cost_usd_micros) FILTER (WHERE created_at >= date_trunc('day', now())),0)::text AS day, COALESCE(sum(cost_usd_micros),0)::text AS month, count(*)::int AS calls FROM ai_usage_record WHERE created_at >= date_trunc('month', now())`),
+    aiSpend(),
     pool.query<{ status: string; n: number }>(`SELECT status, count(*)::int AS n FROM intelligence_analysis WHERE created_at > now() - interval '7 days' GROUP BY status`),
   ]);
   return {
     flags: intelligenceFlags(),
     connections: connections.rows.map((r) => ({ ...r, last_sync_at: iso(r.last_sync_at), connected_at: iso(r.connected_at), watch_expiration: iso(r.watch_expiration) })),
     jobs: jobs.rows,
-    usage: { todayUsd: Number(usage.rows[0].day) / 1e6, monthUsd: Number(usage.rows[0].month) / 1e6, calls: usage.rows[0].calls, dailyBudgetUsd: Number(process.env.ANTHROPIC_DAILY_BUDGET_USD || 5), monthlyBudgetUsd: Number(process.env.ANTHROPIC_MONTHLY_BUDGET_USD || 100) },
+    ...spend,
     analyses: Object.fromEntries(analyses.rows.map((r) => [r.status, r.n])),
   };
 }
 
-/** Per-project AI cost (admin and finance only). */
-export async function projectCosts() {
-  const { rows } = await pool.query(`SELECT p.id, p.title, COALESCE(sum(u.cost_usd_micros),0)::text AS micros, count(u.id)::int AS calls FROM ai_usage_record u JOIN project p ON p.id=u.project_id WHERE u.created_at >= date_trunc('month', now()) GROUP BY p.id, p.title ORDER BY sum(u.cost_usd_micros) DESC LIMIT 50`);
-  return rows.map((r) => ({ projectId: String(r.id), title: r.title, usd: Number(r.micros) / 1e6, calls: r.calls }));
+/**
+ * AI spend this month (admins only). Every figure comes from one query, so the projects plus what belongs to no
+ * project always add up to the month. Spend without a project: email summaries and reply drafts, website reply
+ * drafts, and analyses whose project was deleted since.
+ */
+export async function aiSpend() {
+  const [{ rows }, reserved] = await Promise.all([
+    pool.query<{ project_id: string | null; title: string | null; purpose: string; model: string; provider: string; micros: string; today: string; calls: number }>(
+      `SELECT u.project_id, p.title, u.purpose, u.model, u.provider, sum(u.cost_usd_micros)::text AS micros, COALESCE(sum(u.cost_usd_micros) FILTER (WHERE u.created_at >= date_trunc('day', now())),0)::text AS today, count(*)::int AS calls
+       FROM ai_usage_record u LEFT JOIN project p ON p.id=u.project_id WHERE u.created_at >= date_trunc('month', now()) GROUP BY u.project_id, p.title, u.purpose, u.model, u.provider`),
+    // null = the table is missing, so AI calls are refused until the migration runs
+    pool.query<{ micros: string }>(`SELECT COALESCE(sum(amount_usd_micros),0)::text AS micros FROM ai_budget_reservation WHERE expires_at > now()`).then((r) => Number(r.rows[0].micros) as number | null, (error: { code?: string }) => { if (error.code === "42P01") return null; throw error; }),
+  ]);
+  const group = (list: typeof rows, key: (r: (typeof rows)[number]) => string) => {
+    const out = new Map<string, { title: string; micros: number; calls: number }>();
+    for (const r of list) { const g = out.get(key(r)) ?? { title: r.title ?? "", micros: 0, calls: 0 }; g.micros += Number(r.micros); g.calls += r.calls; out.set(key(r), g); }
+    return [...out].sort((a, b) => b[1].micros - a[1].micros);
+  };
+  const usd = (micros: number) => micros / 1e6, sum = (of: (r: (typeof rows)[number]) => number) => rows.reduce((n, r) => n + of(r), 0);
+  const limit = budgets(), loose = rows.filter((r) => r.project_id === null);
+  return {
+    usage: { todayUsd: usd(sum((r) => Number(r.today))), monthUsd: usd(sum((r) => Number(r.micros))), calls: sum((r) => r.calls), reservedUsd: reserved === null ? null : usd(reserved), dailyBudgetUsd: limit.daily, monthlyBudgetUsd: limit.monthly },
+    costs: group(rows.filter((r) => r.project_id !== null), (r) => String(r.project_id)).map(([projectId, g]) => ({ projectId, title: g.title, usd: usd(g.micros), calls: g.calls })),
+    unassociated: { usd: usd(loose.reduce((n, r) => n + Number(r.micros), 0)), calls: loose.reduce((n, r) => n + r.calls, 0), byPurpose: group(loose, (r) => r.purpose).map(([purpose, g]) => ({ purpose, usd: usd(g.micros), calls: g.calls })) },
+    unpricedModels: [...new Set(rows.filter((r) => r.provider !== "mock" && !priceOf(r.model).known).map((r) => r.model))].sort(),
+  };
 }
 
 /** Compact counts for the dashboard / project overview blocks. Restricted financial items only for finance users. */

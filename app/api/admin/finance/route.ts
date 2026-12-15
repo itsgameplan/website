@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await requireFinanceAccess(req.headers);
     const q = req.nextUrl.searchParams;
-    const report = await financeReport(user,{ search:q.get("search")??"",status:q.get("status")??"",currency:q.get("currency")??"",from:q.get("from")??"",to:q.get("to")??"",limit:Number(q.get("limit")),offset:Number(q.get("offset")) });
+    const report = await financeReport(user,{ search:q.get("search")??"",status:q.get("status")??"",currency:q.get("currency")??"",from:q.get("from")??"",to:q.get("to")??"",sort:q.get("sort")??"",dir:q.get("dir")??"",limit:Number(q.get("limit")),offset:Number(q.get("offset")) });
     return NextResponse.json(report,{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     unstable_rethrow(error);

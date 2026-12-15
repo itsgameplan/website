@@ -12,8 +12,9 @@ const folderOf = async (id: number) => (await db.pool.query(`SELECT folder_id FR
 
 before(async () => {
   db = await installTestDatabase();
-  const { DEMOS_SCHEMA } = await import("@/lib/demos-schema");
+  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
   await db.db.exec(DEMOS_SCHEMA);
+  await db.db.exec(PROJECT_DEMO_SCHEMA);
   await db.db.exec(DEMOS_SCHEMA); // re-runnable
 });
 after(async () => { await db.db.close(); });

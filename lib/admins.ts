@@ -28,13 +28,37 @@ export async function createAdmin(name: string, email: string, role: AppRole = "
   if (role === "OWNER" && actor?.role !== "OWNER") throw new AdminError("Only an owner can add another owner.", 403);
   if (actor && !canAssignRole(actor.role, role)) throw new AdminError("You can only add people with a role below your own.", 403);
   const ctx = await auth.$context;
-  if (await ctx.internalAdapter.findUserByEmail(email)) throw new AdminError("There is already an admin with that email.", 409);
   const password = randomPassword();
   const hash = await ctx.password.hash(password);
+  const existing = await ctx.internalAdapter.findUserByEmail(email);
+  if (existing) return { member: await reinstate(existing.user.id, name, role, hash, ctx), password };
   const user = await ctx.internalAdapter.createUser({ email, name, emailVerified: true }, { method: "admin" });
   await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
   await pool.query(`INSERT INTO app_user_role (user_id, role) VALUES ($1, $2)`, [user.id, role]);
   return { member: { id: user.id, name: user.name, email: user.email, role, createdAt: new Date(user.createdAt).toISOString() } as AdminMember, password };
+}
+
+/**
+ * Someone who was removed earlier keeps their account row (their past work stays attributed to them), so adding the
+ * same email again brings that account back with a new role and password. They start with no project access: old
+ * memberships are dropped, and whoever runs a project adds them again.
+ */
+async function reinstate(id: string, name: string, role: AppRole, hash: string, ctx: Awaited<typeof auth.$context>): Promise<AdminMember> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // only one of two simultaneous requests gets the row while it is still disabled
+    const back = await client.query(`UPDATE app_user_role SET role=$2, disabled_at=NULL, updated_at=now() WHERE user_id=$1 AND disabled_at IS NOT NULL`, [id, role]);
+    if (!back.rowCount) throw new AdminError("There is already a member with that email.", 409);
+    await client.query(`DELETE FROM project_member WHERE user_id=$1`, [id]);
+    await client.query(`UPDATE "user" SET name=$2, "updatedAt"=now() WHERE id=$1`, [id, name]);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  await ctx.internalAdapter.deleteUserSessions(id);
+  await ctx.internalAdapter.deleteAccounts(id);
+  await ctx.internalAdapter.linkAccount({ userId: id, providerId: "credential", accountId: id, password: hash });
+  const { rows } = await pool.query<{ name: string; email: string; createdAt: Date }>(`SELECT name, email, "createdAt" FROM "user" WHERE id=$1`, [id]);
+  return { id, name: rows[0].name, email: rows[0].email, role, createdAt: new Date(rows[0].createdAt).toISOString() };
 }
 
 /** The target's active role, after checking the actor ranks above them. */
@@ -61,12 +85,16 @@ export async function resetAdminPassword(id: string, actor: { id: string; role: 
 export async function removeAdmin(id: string, actor: { id: string; role: AppRole }) {
   await assertCanManage(actor, id);
   const ctx = await auth.$context;
-  const { rows } = await pool.query<{ count: string }>(`SELECT count(*) FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL`);
-  if (!(await ctx.internalAdapter.findUserById(id))) throw new AdminError("Admin not found.", 404);
-  const role = await pool.query<{ role: AppRole }>(`SELECT role FROM app_user_role WHERE user_id = $1 AND disabled_at IS NULL`, [id]);
-  if (!role.rows[0]) throw new AdminError("Member not found.", 404);
-  if ((role.rows[0].role === "ADMIN" || role.rows[0].role === "OWNER") && Number(rows[0].count) <= 1) throw new AdminError("You can't remove the last admin.", 400);
-  await pool.query(`UPDATE app_user_role SET disabled_at = now(), updated_at = now() WHERE user_id = $1`, [id]);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // lock the admin rows so two simultaneous removals can't both pass the "last admin" check (as changeRole does)
+    const admins = await client.query<{ user_id: string }>(`SELECT user_id FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL ORDER BY user_id FOR UPDATE`);
+    if (admins.rows.length <= 1 && admins.rows.some((r) => r.user_id === id)) throw new AdminError("You can't remove the last admin.", 400);
+    const removed = await client.query(`UPDATE app_user_role SET disabled_at = now(), updated_at = now() WHERE user_id = $1 AND disabled_at IS NULL`, [id]);
+    if (!removed.rowCount) throw new AdminError("Member not found.", 404);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
   await ctx.internalAdapter.deleteUserSessions(id);
   await ctx.internalAdapter.deleteAccounts(id);
   // Project Intelligence: revoke their Gmail grant and wipe stored tokens (synced mail is removed per the runbook)
@@ -92,7 +120,7 @@ export async function changeRole(actor: { id: string; role: AppRole }, id: strin
   try {
     await client.query("BEGIN");
     // lock the admin rows so two simultaneous demotions can't both pass the "last admin" check
-    const admins = await client.query<{ user_id: string; role: AppRole }>(`SELECT user_id, role FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL FOR UPDATE`);
+    const admins = await client.query<{ user_id: string; role: AppRole }>(`SELECT user_id, role FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL ORDER BY user_id FOR UPDATE`);
     const current = await client.query<{ role: AppRole }>(`SELECT role FROM app_user_role WHERE user_id = $1 AND disabled_at IS NULL FOR UPDATE`, [id]);
     const from = current.rows[0]?.role;
     if (!from) throw new AdminError("Member not found.", 404);

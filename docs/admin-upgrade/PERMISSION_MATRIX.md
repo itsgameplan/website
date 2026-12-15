@@ -1,0 +1,38 @@
+# Permission matrix
+
+Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.ts` (email and AI) and `lib/client-portal.ts` (clients). Roles are read from the database on every request, so a role change or removal applies to the next request.
+
+| Capability | Owner / Admin | Project manager | Finance | Member | Portal client | Demo guest |
+| --- | --- | --- | --- | --- | --- | --- |
+| See projects | All | Assigned | Assigned | Assigned | Linked | – |
+| Create projects | Yes | Yes | – | – | – | – |
+| Edit project, team, tasks, milestones; archive | Yes | Assigned with `can_edit` | – | – | – | – |
+| Change a task's status | Yes | With `can_edit`, or own tasks | Own tasks | Own tasks | – | – |
+| List and restore archived projects | Yes | – | – | – | – | – |
+| Edit a discussion message | Own | Own | Own | Own | – | – |
+| Delete a discussion message | Any | Own, or any with `can_edit` | Own | Own | – | – |
+| Give or revoke portal access | Yes | With `can_edit` | – | – | – | – |
+| Reset a portal password | Yes | With `can_edit` on every project of that client | – | – | – | – |
+| Project folders | Manage | Manage | See used | See used | – | – |
+| Discussion | Yes | Assigned | Assigned | Assigned | Linked projects | – |
+| Documents | Yes | Assigned | Assigned | Assigned | – | – |
+| Project finance | Read, edit | Read with `can_view_finance` | Read, edit (assigned) | – | – | – |
+| Finance page and CSV | All | – | Assigned | – | – | – |
+| Demos page, guests, linking demos | Yes | – | – | – | – | – |
+| See a project's linked demos | Yes | Assigned | Assigned | Assigned | Only demos opened for their email | Own demos, in their window |
+| Website messages | Yes | – | – | – | – | – |
+| Private mailbox content | Own only | Own only | Own only | Own only | – | – |
+| Email shared with a project | Yes | Assigned | Assigned | Assigned | – | – |
+| AI suggestions marked financial or contractual | Yes | With `can_view_finance` | Assigned | – | – | – |
+| Members and settings | Below own rank | – | – | – | – | – |
+
+## Boundaries
+
+- **Contract figures** never appear in project activity; only the client's name is sent from an entry's details.
+- **Clients never see** notes taken from emails, documents, finance, team-only comments or staff email addresses.
+- **Archived projects** answer 404 on every project route, for admins too (`requireProjectAccess`, `requireProjectEdit`, `requireFinanceAccess`); only the archived list and restore reach them.
+- **Client sessions** use their own accounts, cookie and table. A client can never open `/admin`, and a staff session is not a client session.
+- **Demo guests** are not portal clients, and linking a demo to a project gives no guest access.
+- **Private mail** stays with the mailbox owner, admins included, until that person shares the thread.
+- **Removed members** lose their role, sessions, credentials and Gmail grant. Adding the same email again restores the account with no project access.
+- Writes reject cross-site requests by comparing Origin with the host.

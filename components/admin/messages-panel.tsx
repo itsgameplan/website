@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Download, Globe, Inbox, Mail, RefreshCw, Search, Send, Sparkles, Undo2 } from "lucide-react";
 import type { MessageKind } from "@/lib/messages";
 import type { Box, InboxMessage } from "@/lib/message-inbox";
@@ -9,6 +9,7 @@ import { formatStamp } from "@/lib/format";
 import { CountUp, rise } from "@/components/admin/motion";
 import { ReplyComposer } from "@/components/admin/reply-composer";
 import { EmailInbox } from "@/components/admin/email-inbox";
+import { setUrlParams } from "@/components/admin/url-state";
 
 type Result = { messages: InboxMessage[]; total: number; page: number; pageSize: number; byKind: Record<MessageKind, number>; box: Box; boxes: Record<Box, number> };
 
@@ -27,14 +28,8 @@ type Source = "site" | "email";
  * ?view=email opens the email side; notifications about new mail link there.
  */
 export function MessagesPanel({ initial }: { initial?: Result }) {
-  const [source, setSource] = useState<Source>("site");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("view") === "email") queueMicrotask(() => setSource("email"));
-  }, []);
-  const pick = (s: Source) => {
-    setSource(s);
-    window.history.replaceState(null, "", s === "email" ? "/admin?view=email" : "/admin");
-  };
+  const source: Source = useSearchParams().get("view") === "email" ? "email" : "site";
+  const pick = (s: Source) => { if (s !== source) setUrlParams({ view: s === "email" ? "email" : null, thread: null }, "push"); };
   const toggle = (
     <div className="ge-source gx-rise" role="tablist" aria-label="Message source">
       <button type="button" role="tab" aria-selected={source === "site"} className={source === "site" ? "is-on" : ""} onClick={() => pick("site")}><Globe size={15} aria-hidden="true" />Website messages</button>
@@ -73,7 +68,7 @@ function SiteMessages({ initial, toggle }: { initial?: Result; toggle: ReactNode
     queueMicrotask(() => setGmailNote(q.get("connected") === "1"
       ? granted ? { ok: true, text: "Sending from Gmail is allowed. Open a message and choose Reply by email." } : { ok: false, text: "Gmail is connected, but sending wasn't allowed. Tick the send permission on Google's screen to reply from here." }
       : { ok: false, text: "Gmail wasn't connected. You can try again from a message, or from Email settings." }));
-    window.history.replaceState(null, "", window.location.pathname);
+    setUrlParams({ connected: null, send: null, error: null });
   }, []);
   // the server rendered page 1 of the inbox; skip fetching that same view again on mount
   const loadedKey = useRef(initial ? "inbox|all||1|0" : "");
@@ -284,7 +279,7 @@ function SiteMessages({ initial, toggle }: { initial?: Result; toggle: ReactNode
                           : <button type="button" className="ga-btn ga-btn-ghost" onClick={() => moveTo(m.id, "replied")} disabled={moving === m.id}><CheckCheck size={15} />{moving === m.id ? "Moving…" : "Move to Replied"}</button>}
                       </div>
                       {composing === m.id && (
-                        <ReplyComposer key={`${m.id}-${drafts[m.id]?.text ? "d" : "n"}`} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)} onSent={refresh}
+                        <ReplyComposer key={m.id} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)} onSent={refresh}
                           mailto={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message to Gameplan")}${drafts[m.id]?.text ? `&body=${encodeURIComponent(drafts[m.id].text!)}` : ""}`} />
                       )}
                       {drafts[m.id]?.error && <p className="ga-error" role="alert">{drafts[m.id].error}</p>}

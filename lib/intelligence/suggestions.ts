@@ -50,7 +50,7 @@ export async function listSuggestions(user: AppUser, f: ListFilters = {}) {
   if (f.view === "follow_ups") where.push(`s.type = 'CREATE_FOLLOW_UP'`);
   if (f.view === "risks") where.push(`s.type IN ('ADD_PROJECT_RISK','ADD_BLOCKER','FLAG_SCOPE_CHANGE','FLAG_FINANCIAL_EVENT')`);
   const limit = Math.max(1, Math.min(200, f.limit ?? 50)), offset = Math.max(0, Math.min(100_000, f.offset ?? 0));
-  const sql = `SELECT ${COLUMNS} ${FROM} WHERE ${where.join(" AND ")} ORDER BY CASE s.status WHEN 'PENDING' THEN 0 ELSE 1 END, CASE s.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END, s.created_at DESC LIMIT ${limit} OFFSET ${offset}`;
+  const sql = `SELECT ${COLUMNS} ${FROM} WHERE ${where.join(" AND ")} ORDER BY CASE s.status WHEN 'PENDING' THEN 0 ELSE 1 END, CASE s.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'NORMAL' THEN 2 ELSE 3 END, s.created_at DESC, s.id DESC LIMIT ${limit} OFFSET ${offset}`;
   const [{ rows }, counts] = await Promise.all([
     pool.query<SuggestionRow>(sql, params),
     pool.query<{ status: string; n: number }>(`SELECT s.status, count(*)::int AS n ${FROM} WHERE ${where.join(" AND ")} GROUP BY s.status`, params),
@@ -170,13 +170,16 @@ async function executeSuggestion(user: AppUser, id: string, assignedOnly: boolea
     const stale = staleFields(handler, s.current_snapshot, before);
     if (stale.length) return finish("FAILED", { before }, `The record changed since this suggestion was made (${stale.join(", ")}). Review it again before applying.`);
     const applied = await handler.apply(ctx, s.target_id, payload);
-    const after = await handler.read(ctx, s.target_id);
-    await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'ai_suggestion.applied',$3::jsonb)`, [s.project_id, user.id, JSON.stringify({
+    // the change is in the project now: nothing after this may report it as failed
+    const after = await handler.read(ctx, s.target_id).catch(() => null);
+    const done = await finish("APPLIED", { before, after, createdId: applied.createdId ?? null }, null);
+    const logged = pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'ai_suggestion.applied',$3::jsonb)`, [s.project_id, user.id, JSON.stringify({
       suggestionId: id, type: s.type, before, after, createdId: applied.createdId ?? null, approverId: user.id,
       sourceThreadId: s.thread_id, sourceMessageIds: s.evidence.map((e) => e.messageId), idempotencyKey: s.idempotency_key, edited: Boolean(s.approved_payload && JSON.stringify(s.approved_payload) !== JSON.stringify(s.original_payload)),
     })]);
-    await notifyProjectMembers(s.project_id, "AI_SUGGESTION_APPLIED", `Applied: ${s.title}`, `/admin/projects/${s.project_id}?tab=intelligence`, { excludeUserId: user.id, financeOnly: s.restricted_financial, editorsOnly: true });
-    return finish("APPLIED", { before, after, createdId: applied.createdId ?? null }, null);
+    const notified = notifyProjectMembers(s.project_id, "AI_SUGGESTION_APPLIED", `Applied: ${s.title}`, `/admin/projects/${s.project_id}?tab=intelligence`, { excludeUserId: user.id, financeOnly: s.restricted_financial, editorsOnly: true });
+    for (const r of await Promise.allSettled([logged, notified])) if (r.status === "rejected") console.error("[intelligence] applied, but not logged or notified", { suggestionId: id, error: r.reason instanceof Error ? r.reason.name : "error" });
+    return done;
   } catch (error) {
     const message = error instanceof Error && "status" in error ? error.message : "The change could not be applied.";
     if (!(error instanceof Error && "status" in error)) console.error("[intelligence] execution failed", { suggestionId: id, type: s.type, error: error instanceof Error ? error.message : "unknown" });
@@ -206,10 +209,7 @@ export async function revertSuggestion(sessionUser: AppUser, id: string) {
   return { reverted: true };
 }
 
-export async function expireSuggestions() {
-  const r = await pool.query(`UPDATE ai_project_suggestion SET status='EXPIRED', updated_at=now() WHERE status='PENDING' AND expires_at < now()`);
-  return r.rowCount ?? 0;
-}
+export { expireSuggestions } from "@/lib/intelligence/suggestion-cleanup";
 
 /** Quality metrics for the admin overview (no email content). */
 export async function suggestionMetrics(user: AppUser) {

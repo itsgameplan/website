@@ -14,7 +14,7 @@ export async function AdminGate({ children, adminOnly = false }: { children: (us
   const user = await currentUser();
   if (!user) redirect("/admin/login");
   if (adminOnly && !isAdmin(user)) redirect("/admin/dashboard");
-  const unread = await unreadNotifications(user.id).catch(() => 0);
+  const unread = await unreadNotifications(user).catch(() => 0);
   const target = process.env.NODE_ENV === "production" ? null : dbTarget();
   return (
     <AdminFrame user={user} unread={unread} dbTarget={target}>

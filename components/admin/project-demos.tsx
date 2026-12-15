@@ -33,16 +33,16 @@ export function DemoPicker({ value, onAdd, onRemove, busy = false }: { value: De
           {value.map((v) => (
             <li key={key(v)} className={v.kind === "folder" ? "is-folder" : ""} style={hueStyle(v.hue ?? undefined)}>
               {v.kind === "folder" ? <Folder size={14} aria-label="Folder" /> : <MonitorPlay size={14} aria-label="Demo" />}
-              <span>{v.name}</span>{v.kind === "folder" && v.count != null && <b>{v.count}</b>}
-              <button type="button" aria-label={`Unlink ${v.name}`} title="Unlink" disabled={busy} onClick={() => onRemove(v)}><X size={13} /></button>
+              <span>{v.name}</span>{v.kind === "folder" && <small>Live folder{v.count != null && ` · ${v.count} demo${v.count === 1 ? "" : "s"}`}</small>}
+              <button type="button" aria-label={`Unlink ${v.name}`} title="Unlink from this project (nothing is deleted)" disabled={busy} onClick={() => onRemove(v)}><X size={13} /></button>
             </li>
           ))}
         </ul>
       )}
       <select aria-label="Link a demo or demo folder" value="" disabled={busy || !free.length} onChange={(e) => { const c = free.find((o) => key(o) === e.target.value); if (c) onAdd(c); }}>
         <option value="">{error ? "Demos unavailable" : !options ? "Loading demos…" : !options.length ? "No demos yet" : !free.length ? "Everything is linked" : "Link a demo or demo folder…"}</option>
-        {folders.length > 0 && <optgroup label="Demo folders">{folders.map((o) => <option key={key(o)} value={key(o)}>{o.name} ({o.count})</option>)}</optgroup>}
-        {demos.length > 0 && <optgroup label="Demos">{demos.map((o) => <option key={key(o)} value={key(o)}>{o.name}</option>)}</optgroup>}
+        {folders.length > 0 && <optgroup label="Live folders: include demos added later">{folders.map((o) => <option key={key(o)} value={key(o)}>{o.name} ({o.count})</option>)}</optgroup>}
+        {demos.length > 0 && <optgroup label="Single demos: only the one you pick">{demos.map((o) => <option key={key(o)} value={key(o)}>{o.name}</option>)}</optgroup>}
       </select>
       {error && <p className="ga-error" role="alert">{error}</p>}
     </div>
@@ -58,14 +58,21 @@ export function ProjectDemos({ id, canLink, cards = false, onChanged }: { id: st
   const [data, setData] = useState<Linked | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
     api<Linked>(path).then((d) => { if (live) setData(d); }).catch((e) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [path]);
-  const change = async (method: "POST" | "DELETE", payload: unknown) => {
-    setBusy(true); setError("");
-    try { setData(await api<Linked>(path, jsonInit(method, payload))); onChanged(); }
+  const change = async (method: "POST" | "DELETE", c: DemoChoice) => {
+    setBusy(true); setError(""); setNote("");
+    const target = { kind: c.kind, id: c.id };
+    try {
+      setData(await api<Linked>(path, jsonInit(method, method === "POST" ? { targets: [target] } : target)));
+      setNote(method === "DELETE" ? `“${c.name}” is no longer on this project. The ${c.kind === "folder" ? "folder and its demos are" : "demo is"} still on the Demos page.`
+        : c.kind === "folder" ? `“${c.name}” is linked. Demos added to that folder later show here too.` : `“${c.name}” is linked.`);
+      onChanged();
+    }
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   };
@@ -75,9 +82,11 @@ export function ProjectDemos({ id, canLink, cards = false, onChanged }: { id: st
       <h2>{cards ? "Demos" : "Linked demos"}</h2>
       {error && <p className="ga-error" role="alert">{error}</p>}
       {canLink && data && (
-        <DemoPicker value={data.links} busy={busy} onAdd={(c) => change("POST", { targets: [{ kind: c.kind, id: c.id }] })} onRemove={(c) => change("DELETE", { kind: c.kind, id: c.id })} />
+        <DemoPicker value={data.links} busy={busy} onAdd={(c) => change("POST", c)} onRemove={(c) => change("DELETE", c)} />
       )}
-      {canLink && !cards && <p className="ga-muted ga-small">Linked demos show on this project&apos;s Demos tab for everyone on the project. A linked folder includes demos added to it later.</p>}
+      {note && <p className="ga-note" role="status">{note}</p>}
+      {!data && !error && <p className="gx-empty-line">Loading demos…</p>}
+      {canLink && !cards && <p className="ga-muted ga-small">Everyone on the project sees these on its Demos tab. Linking gives no one guest access.</p>}
       {cards && data && data.demos.length === 0 && <p className="gx-empty-line">{data.links.length ? "The linked folder has no demos yet." : "No demos linked to this project."}</p>}
       {cards && data && data.demos.length > 0 && (
         <div className="ga-demo-grid gx-project-demos">

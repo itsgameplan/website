@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CircleCheck, Link2, Mail, Send, TriangleAlert, X } from "lucide-react";
+import { CircleCheck, Link2, Mail, Send, Sparkles, TriangleAlert, X } from "lucide-react";
 
 type Block = "disabled" | "not_connected" | "needs_reconnect" | "needs_send_permission";
 type Context = {
@@ -39,6 +39,7 @@ export function ReplyComposer({ messageId, rtl, draft, onClose, onSent, mailto }
   const [sentTo, setSentTo] = useState("");
   const clientToken = useRef(token());
   const filled = useRef(false);
+  const [used, setUsed] = useState(draft?.trim() ?? ""); // the AI draft already in the message
 
   const load = () => fetch(`/api/messages/${messageId}/reply`, { cache: "no-store" }).then((r) => json<Context>(r));
   useEffect(() => {
@@ -52,6 +53,14 @@ export function ReplyComposer({ messageId, rtl, draft, onClose, onSent, mailto }
     // the composer loads once per open message; the draft only seeds the first body
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messageId]);
+
+  // a draft that arrives while the composer is open is offered, never put over what was typed
+  const offered = draft?.trim() && draft.trim() !== used ? draft.trim() : "";
+  const useDraft = () => {
+    const quoteAt = ctx?.quote ? body.lastIndexOf(ctx.quote) : -1, own = (quoteAt >= 0 ? body.slice(0, quoteAt) : body).trim();
+    if (own && own !== used && !confirm("Replace what you wrote with the AI draft?")) return;
+    setBody(`${offered}\n\n${quoteAt >= 0 ? body.slice(quoteAt) : ""}`); setUsed(offered);
+  };
 
   const allowSending = async () => {
     setBusy("connect"); setError("");
@@ -133,6 +142,7 @@ export function ReplyComposer({ messageId, rtl, draft, onClose, onSent, mailto }
         <span className="ga-label">Message · plain text</span>
         <textarea dir={rtl ? "rtl" : "ltr"} rows={12} value={body} onChange={(e) => setBody(e.target.value)} maxLength={20000} required />
       </label>
+      {offered && <div className="ga-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={useDraft} disabled={busy === "send"}><Sparkles size={15} />Use the AI draft</button></div>}
       {history}
       <div className="ga-actions">
         <button type="submit" className="ga-btn ga-btn-primary" disabled={busy !== null || !subject.trim() || !body.trim()}><Send size={15} />{busy === "send" ? "Sending…" : "Send"}</button>

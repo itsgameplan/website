@@ -14,11 +14,26 @@ const isDateOnly = (v: string) => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.tes
 export const formatDate = (value: string | null | undefined) => (value ? (isDateOnly(value) ? dayUtc : day).format(new Date(value)) : "—");
 export const formatStamp = (value: string) => stamp.format(new Date(value));
 
-/** Whole days from today until the date (negative = in the past). */
-export function daysUntil(value: string) {
-  const target = new Date(value);
-  const startOf = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  return Math.round((startOf(target) - startOf(new Date())) / 86_400_000);
+/** "YYYY-MM-DD" of a moment as the workspace's calendar shows it (the one clock for "today", overdue and due dates). */
+export function dayInZone(at: Date, zone: string = ADMIN_TIME_ZONE) {
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+/** Today in the workspace time zone. DATE columns are compared with this, never with the server's local or UTC date. */
+export const adminToday = (now: Date = new Date()) => dayInZone(now);
+
+/** Whole days from one "YYYY-MM-DD" to another (negative when `to` is earlier). */
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+/** A "YYYY-MM-DD" day plus n days. */
+export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** The calendar day of a DATE value ("YYYY-MM-DD" or its UTC-midnight timestamp) or of a moment (as the workspace sees it). */
+const dayKey = (value: string) => (isDateOnly(value) ? value.slice(0, 10) : dayInZone(new Date(value)));
+
+/** Whole calendar days from today until the date (negative = in the past). */
+export function daysUntil(value: string, now: Date = new Date()) {
+  return daysBetween(dayInZone(now), dayKey(value));
 }
 
 export function dueLabel(value: string | null) {

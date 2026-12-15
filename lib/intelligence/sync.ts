@@ -265,6 +265,14 @@ export async function renewWatch(connectionId: string) {
   return { expiration: res.expiration };
 }
 
+/** An import whose job is gone (it failed for good, or was cancelled) must not look as if it were still running. */
+export async function closeStalledBackfills() {
+  const r = await pool.query(`UPDATE email_sync_state s SET backfill_status=CASE WHEN backfill_status='CANCEL_REQUESTED' THEN 'CANCELLED' ELSE 'FAILED' END, backfill_finished_at=now(), updated_at=now()
+    WHERE backfill_status IN ('RUNNING','CANCEL_REQUESTED') AND updated_at < now() - interval '5 minutes'
+      AND NOT EXISTS (SELECT 1 FROM intelligence_job j WHERE j.connection_id=s.connection_id AND j.kind='GMAIL_BACKFILL' AND j.status IN ('QUEUED','RUNNING'))`);
+  return r.rowCount ?? 0;
+}
+
 export async function recordSyncFailure(connectionId: string, message: string) {
   const { rows } = await pool.query<{ consecutive_failures: number; user_id: string }>(
     `UPDATE email_sync_state s SET consecutive_failures=consecutive_failures+1, last_error=$2, updated_at=now() FROM email_connection c WHERE s.connection_id=$1 AND c.id=s.connection_id RETURNING s.consecutive_failures, c.user_id`, [connectionId, message.slice(0, 300)]);

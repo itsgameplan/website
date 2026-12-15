@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { pool } from "@/lib/db";
 import type { AnalysisInput, ContextEmail } from "@/lib/intelligence/ai/prompt";
 import { PROMPT_VERSION, type AiSuggestion, type ThreadAnalysis } from "@/lib/intelligence/ai/schemas";
-import { assertBudget, getProvider, recordUsage, withConcurrency, type ProviderResult } from "@/lib/intelligence/ai/provider";
+import { AiBusyError, BudgetExceededError, getProvider, meteredCall, type Tier } from "@/lib/intelligence/ai/provider";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { isExecutable, type SuggestionType } from "@/lib/intelligence/types";
 import { notifyProjectMembers } from "@/lib/intelligence/notify";
@@ -283,23 +283,28 @@ export async function analyzeThread(threadId: string, projectId: string): Promis
   const done = await pool.query(`SELECT id FROM intelligence_analysis WHERE thread_id=$1 AND project_id=$2 AND content_hash=$3 AND prompt_version=$4 AND status='COMPLETED'`, [threadId, projectId, g.content_hash, PROMPT_VERSION]);
   if (done.rowCount) return { status: "SKIPPED", reason: "unchanged since last analysis", analysisId: String(done.rows[0].id) };
 
-  await assertBudget();
   const provider = await getProvider();
   const { input, refs } = await buildContext(projectId, threadId);
   if (!input.emails.length) return { status: "SKIPPED", reason: "no eligible messages" };
-  const { rows } = await pool.query<{ id: string }>(
-    `INSERT INTO intelligence_analysis(thread_id,project_id,content_hash,prompt_version,provider,model,status) VALUES($1,$2,$3,$4,$5,'',  'RUNNING')
-     ON CONFLICT (thread_id, COALESCE(project_id,0), content_hash, prompt_version) DO UPDATE SET status='RUNNING', error=NULL, created_at=now() RETURNING id`,
+  // one analysis at a time; a row left RUNNING by a crash is free again before the job queue hands its job out (15 minutes)
+  const { rows } = await pool.query<{ id: string; result: unknown }>(
+    `INSERT INTO intelligence_analysis AS a (thread_id,project_id,content_hash,prompt_version,provider,model,status) VALUES($1,$2,$3,$4,$5,'',  'RUNNING')
+     ON CONFLICT (thread_id, COALESCE(project_id,0), content_hash, prompt_version) DO UPDATE SET status='RUNNING', error=NULL, created_at=now()
+       WHERE a.status <> 'COMPLETED' AND (a.status <> 'RUNNING' OR a.created_at < now() - interval '14 minutes') RETURNING a.id, a.result`,
     [threadId, projectId, g.content_hash, PROMPT_VERSION, provider.name]);
+  if (!rows[0]) throw new AiBusyError("This thread is already being analysed.");
   const analysisId = rows[0].id;
   try {
-    let result: ProviderResult = await withConcurrency(() => provider.analyzeThread(input, "fast"));
-    await recordUsage({ projectId, userId: g.owner, analysisId, provider: provider.name, model: result.model, purpose: "analysis:fast", usage: result.usage });
+    const call = (tier: Tier) => meteredCall({ projectId, userId: g.owner, analysisId, provider: provider.name, purpose: `analysis:${tier}` }, provider.size(input, tier), () => provider.analyzeThread(input, tier));
+    const twoPass = process.env.ANTHROPIC_REASONING_MODEL !== process.env.ANTHROPIC_FAST_MODEL;
+    // an earlier attempt got as far as asking for the second pass: don't pay for the first one again
+    const stored = (typeof rows[0].result === "string" ? JSON.parse(rows[0].result) : rows[0].result) as { needsReasoning?: boolean } | null;
+    const resume = twoPass && stored?.needsReasoning === true;
+    let result = await call(resume ? "reasoning" : "fast");
     const needsReasoning = result.output.relevant && (result.output.escalate || result.output.categories.some((c) => SENSITIVE.includes(c)));
-    if (needsReasoning && process.env.ANTHROPIC_REASONING_MODEL !== process.env.ANTHROPIC_FAST_MODEL) {
-      await assertBudget();
-      result = await withConcurrency(() => provider.analyzeThread(input, "reasoning"));
-      await recordUsage({ projectId, userId: g.owner, analysisId, provider: provider.name, model: result.model, purpose: "analysis:reasoning", usage: result.usage });
+    if (!resume && twoPass && needsReasoning) {
+      await pool.query(`UPDATE intelligence_analysis SET result='{"needsReasoning":true}'::jsonb WHERE id=$1`, [analysisId]);
+      result = await call("reasoning");
     }
     const out = result.output;
     const { accepted, rejected } = out.relevant && flags.suggestions ? verifySuggestions(out, refs) : { accepted: [], rejected: [] };
@@ -314,6 +319,8 @@ export async function analyzeThread(threadId: string, projectId: string): Promis
     await notifyCreated(projectId, created);
     return { status: "COMPLETED", analysisId, created: created.length, rejected, suppressed };
   } catch (error) {
+    // refused before anything was paid for: not a failed analysis, the job comes back when there is budget
+    if (error instanceof BudgetExceededError && (await pool.query(`DELETE FROM intelligence_analysis WHERE id=$1 AND result IS NULL`, [analysisId])).rowCount) throw error;
     await pool.query(`UPDATE intelligence_analysis SET status='FAILED', error=$2 WHERE id=$1`, [analysisId, (error instanceof Error ? error.message : "failed").slice(0, 300)]);
     throw error;
   }

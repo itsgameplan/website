@@ -75,7 +75,7 @@ Money is stored as integer minor units: `10000000` represents 100,000.00 EGP. Fi
 
 The per-project financial summary is rebuilt inside every finance mutation transaction and refreshed on finance reads after a date change. Contract, fee, charge, and payment rows remain sources of truth. Use **Generate due recurring charges** in a project's Financials tab; rerunning it is safe.
 
-Project progress equals completed task weight divided by total task weight. An empty task list displays **No tasks yet**. Dashboard average covers every accessible, nonarchived project across all statuses; a project without tasks contributes zero to this aggregate. Project status changes only when explicitly edited.
+Project progress equals completed task weight divided by total task weight. An empty task list displays **No tasks yet**. The dashboard average covers every accessible, nonarchived project that has tasks and is not cancelled; projects without tasks are left out rather than counted as 0%. Project status changes only when explicitly edited.
 
 ## Use
 
@@ -84,10 +84,10 @@ Project progress equals completed task weight divided by total task weight. An e
 3. In Tasks & Milestones, add work, assign a teammate, and update status. Assignment creates a notification.
 4. In Discussion, type `@` and select a teammate. Attach a business document if needed. Mentions create notifications.
 5. In Documents, upload files, assign teammates, and open authorized downloads. Download links expire after 60 seconds.
-6. In Financials, enter contract value, add fees, and record payments against charges. Use **Edit** for fee or manual charge amounts. Save contract changes in its form. Reverse and re-record payments to correct settled cash. Trigger conditional fees explicitly.
+6. In Financials, enter the contract value, the payment plan (upfront or monthly instalments), the amount collected so far and any monthly subscription, then press **Save changes**. Lowering the collected amount records a reversal in the history.
 7. Dashboard shows project deadlines. Finance shows currency-scoped totals, payment trends, and CSV export.
 
-Uploads allow up to 20 MB and only PDF, Word, Excel, PowerPoint, UTF-8 text, PNG, JPEG, and WebP. Private API responses use `Cache-Control: no-store`. CSV export is limited to 100 projects per request; filter before exporting larger workspaces.
+Uploads allow up to 20 MB and only PDF, Word, Excel, PowerPoint, UTF-8 text, PNG, JPEG, and WebP. Private API responses use `Cache-Control: no-store`. CSV export covers every matching project, up to 20,000 per file.
 
 ## Display quality (performance)
 

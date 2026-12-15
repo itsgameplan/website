@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
+import { visibleNotifications } from "@/lib/admin-data";
 import { requireUser, PermissionError, assertSameOrigin } from "@/lib/permissions";
 
 const noStore = { "Cache-Control": "no-store" };
+
 const fail = (error: unknown) => {
   if (!(error instanceof PermissionError)) console.error("[api/admin/notifications]", error);
   return NextResponse.json({ error: error instanceof PermissionError ? error.message : "Could not load notifications." }, { status: error instanceof PermissionError ? error.status : 500 });
@@ -17,7 +19,7 @@ const fail = (error: unknown) => {
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req.headers);
-    const where = { user_id: user.id, read_at: null };
+    const where = visibleNotifications(user);
     if (req.nextUrl.searchParams.get("count")) return NextResponse.json({ unread: await prisma.project_notification.count({ where }) }, { headers: noStore });
     const [items, unread, grouped] = await Promise.all([
       prisma.project_notification.findMany({ where, orderBy: { created_at: "desc" }, take: 100, select: { id: true, kind: true, title: true, href: true, created_at: true } }),
@@ -39,8 +41,8 @@ export async function PATCH(req: NextRequest) {
     const user = await requireUser(req.headers);
     const input = await req.json().catch(() => ({}));
     if (input.id && !/^[1-9]\d*$/.test(String(input.id))) return NextResponse.json({ error: "Invalid notification ID." }, { status: 400 });
-    const { count } = await prisma.project_notification.updateMany({ where: { user_id: user.id, read_at: null, ...(input.id ? { id: BigInt(input.id) } : {}) }, data: { read_at: new Date() } });
-    const unread = await prisma.project_notification.count({ where: { user_id: user.id, read_at: null } });
+    const { count } = await prisma.project_notification.updateMany({ where: { ...visibleNotifications(user), ...(input.id ? { id: BigInt(input.id) } : {}) }, data: { read_at: new Date() } });
+    const unread = await prisma.project_notification.count({ where: visibleNotifications(user) });
     return NextResponse.json({ ok: true, marked: count, unread }, { headers: noStore });
   } catch (error) { return fail(error); }
 }

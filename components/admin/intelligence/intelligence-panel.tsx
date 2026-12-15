@@ -1,18 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
-  Activity, CircleDollarSign, Flag, Gauge, Inbox, ListChecks, Mail, MailQuestion, PlugZap, Scale, Settings2, ShieldAlert, Sparkles, TriangleAlert,
+  Activity, ChevronLeft, ChevronRight, CircleDollarSign, Flag, Gauge, Inbox, ListChecks, Mail, MailQuestion, PlugZap, Scale, Settings2, ShieldAlert, Sparkles, TriangleAlert,
 } from "lucide-react";
 import type { AppUser } from "@/lib/permissions";
 import { SUGGESTION_STATUSES, SUGGESTION_TYPES, TYPE_LABELS } from "@/lib/intelligence/types";
 import { CountUp, Ring, rise } from "@/components/admin/motion";
+import { setUrlParams } from "@/components/admin/url-state";
+import { filterChange, readFilters, tabChange, type InboxMode, type Tab } from "@/components/admin/intelligence/filters";
 import { ago, call, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, toneOf, usd, useApi, when } from "@/components/admin/intelligence/shared";
 import { SuggestionList, type SuggestionView } from "@/components/admin/intelligence/suggestion-card";
 import { AssignForm, IgnoreForm, reasonText, ThreadDrawer, useProjectOptions, type Reason } from "@/components/admin/intelligence/thread-drawer";
 
-type Tab = "overview" | "pending" | "unassigned" | "decisions" | "follow_ups" | "risks";
 const TABS: { id: Tab; label: string; Icon: typeof Sparkles }[] = [
   { id: "overview", label: "Overview", Icon: Gauge },
   { id: "pending", label: "Pending", Icon: ListChecks },
@@ -27,9 +29,11 @@ type Health = {
   flags: Record<string, boolean>;
   connections: { member: string; status: string; last_sync_at: string | null; connected_at: string | null; consecutive_failures: number | null; backfill_status: string | null; watch_expiration: string | null; last_error: string | null }[];
   jobs: { status: string; kind: string; n: number }[];
-  usage: { todayUsd: number; monthUsd: number; calls: number; dailyBudgetUsd: number; monthlyBudgetUsd: number };
+  usage: { todayUsd: number; monthUsd: number; calls: number; reservedUsd: number | null; dailyBudgetUsd: number; monthlyBudgetUsd: number };
   analyses: Record<string, number>;
   costs: { projectId: string; title: string; usd: number; calls: number }[];
+  unassociated: { usd: number; calls: number; byPurpose: { purpose: string; usd: number; calls: number }[] };
+  unpricedModels: string[];
   metrics: { byTypeStatus: { type: string; status: string; n: number }[]; feedback: { feedback: string; n: number }[]; acceptanceRate: number | null };
 };
 type InboxThread = {
@@ -48,23 +52,12 @@ const FLAG_NAMES: Record<string, string> = {
  */
 export function IntelligencePanel({ user }: { user: AppUser }) {
   const admin = user.role === "OWNER" || user.role === "ADMIN";
-  const [tab, setTab] = useState<Tab>("overview");
-  const [projectId, setProjectId] = useState("");
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState("");
-  const { projects } = useProjectOptions();
+  const { tab, projectId, type, status, page } = readFilters(useSearchParams());
+  const { projects, error: projectsError } = useProjectOptions();
   const { data: summaryData, error: summaryError, off } = useApi<{ summary: Summary | null }>("/api/admin/intelligence/summary");
 
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const t = q.get("tab"), p = q.get("project");
-    if (t && TABS.some((x) => x.id === t)) queueMicrotask(() => setTab(t as Tab));
-    if (p && /^[1-9]\d*$/.test(p)) queueMicrotask(() => setProjectId(p));
-  }, []);
-  const choose = (t: Tab) => {
-    setTab(t);
-    window.history.replaceState(null, "", t === "overview" ? window.location.pathname : `${window.location.pathname}?tab=${t}`);
-  };
+  const choose = (t: Tab) => { if (t !== tab) setUrlParams(tabChange(t), "push"); };
+  const filter = (changes: Parameters<typeof filterChange>[0]) => setUrlParams(filterChange(changes));
 
   const listTab = tab !== "overview" && tab !== "unassigned";
   return (
@@ -81,29 +74,31 @@ export function IntelligencePanel({ user }: { user: AppUser }) {
             <button type="button" key={id} className={`ga-tab ${tab === id ? "is-on" : ""}`} aria-pressed={tab === id} onClick={() => choose(id)}><Icon size={15} aria-hidden="true" />{text}</button>
           ))}
         </nav>
+        {listTab && projectsError && <ErrorNote message={`The project list could not be loaded: ${projectsError}`} />}
         {listTab && (
           <div className="gx-toolbar gx-glass gx-rise" style={rise(2)} role="group" aria-label="Filters">
-            <select aria-label="Project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <select aria-label="Project" value={projectId} onChange={(e) => filter({ project: e.target.value })}>
               <option value="">All projects</option>
               {projects?.map((p) => <option key={p.id} value={String(p.id)}>{p.title}</option>)}
+              {projectId && !projects?.some((p) => String(p.id) === projectId) && <option value={projectId}>{projects ? "Unavailable project" : projectsError ? "Selected project" : "Loading…"}</option>}
             </select>
-            <select aria-label="Suggestion type" value={type} onChange={(e) => setType(e.target.value)}>
+            <select aria-label="Suggestion type" value={type} onChange={(e) => filter({ type: e.target.value })}>
               <option value="">All types</option>
               {SUGGESTION_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}
             </select>
             {tab !== "pending" && (
-              <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <select aria-label="Status" value={status} onChange={(e) => filter({ status: e.target.value })}>
                 <option value="">Any status</option>
                 {SUGGESTION_STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
               </select>
             )}
-            {(projectId || type || status) && <button type="button" className="ga-btn ga-btn-ghost gx-chip-btn" onClick={() => { setProjectId(""); setType(""); setStatus(""); }}>Clear filters</button>}
+            {(projectId || type || status) && <button type="button" className="ga-btn ga-btn-ghost gx-chip-btn" onClick={() => filter({ project: "", type: "", status: "" })}>Clear filters</button>}
           </div>
         )}
         <div className="gx-tab-panel" key={tab}>
           {tab === "overview" && <Overview admin={admin} onOpen={choose} summary={summaryData?.summary ?? null} error={summaryError} />}
           {tab === "unassigned" && <MyInbox />}
-          {listTab && <SuggestionList view={tab as SuggestionView} projectId={projectId || undefined} type={type || undefined} status={tab === "pending" ? undefined : status || undefined} showProject />}
+          {listTab && <SuggestionList view={tab as SuggestionView} projectId={projectId || undefined} type={type || undefined} status={status || undefined} showProject page={page} onPage={(p) => setUrlParams({ page: p === 1 ? null : p }, "push")} />}
         </div>
       </>}
     </section>
@@ -153,6 +148,12 @@ function Overview({ admin, onOpen, summary: s, error }: { admin: boolean; onOpen
   );
 }
 
+/** What AI spend without a project was for (ai_usage_record.purpose). Analyses land here once their project is deleted. */
+const PURPOSES: Record<string, string> = {
+  "email:brief": "Email summaries", "email:draft": "Email reply drafts", "website:draft": "Website reply drafts",
+  "analysis:fast": "Analyses of deleted projects", "analysis:reasoning": "Deeper analyses of deleted projects",
+};
+
 function Meter({ label: text, value, budget }: { label: string; value: number; budget: number }) {
   const pct = budget > 0 ? Math.min(100, Math.round((100 * value) / budget)) : 0;
   return (
@@ -182,9 +183,16 @@ function HealthPanel() {
           <header className="gx-card-head"><span className="gx-card-icon"><CircleDollarSign size={16} /></span><h2>AI spend</h2><span className="ga-small ga-muted gx-push">{data.usage.calls} calls this month</span></header>
           <Meter label="Today" value={data.usage.todayUsd} budget={data.usage.dailyBudgetUsd} />
           <Meter label="This month" value={data.usage.monthUsd} budget={data.usage.monthlyBudgetUsd} />
-          {data.costs.length > 0 && (
-            <details className="gi-disclose"><summary>By project ({data.costs.length})</summary>
-              <ul className="gi-kv">{data.costs.slice(0, 15).map((c) => <li key={c.projectId}><Link href={`/admin/projects/${c.projectId}?tab=intelligence`}>{c.title}</Link><span>{usd(c.usd)} · {c.calls} calls</span></li>)}</ul>
+          {data.usage.reservedUsd === null && <p className="ga-error ga-small" role="alert">AI calls are stopped: a database table is missing. Run <code>npm run db:migrate</code>.</p>}
+          {!!data.usage.reservedUsd && <p className="ga-small ga-muted">{usd(data.usage.reservedUsd)} more is held for calls running now.</p>}
+          {data.unpricedModels.length > 0 && <p className="ga-error ga-small">No known price for {data.unpricedModels.join(", ")}: counted at the highest rate. Set ANTHROPIC_PRICE_… for the real one.</p>}
+          {data.usage.calls > 0 && (
+            <details className="gi-disclose" open><summary>Where this month&apos;s spend went</summary>
+              <ul className="gi-kv">
+                {data.costs.map((c) => <li key={c.projectId}><Link href={`/admin/projects/${c.projectId}?tab=intelligence`}>{c.title}</Link><span>{usd(c.usd)} · {c.calls} calls</span></li>)}
+                {data.unassociated.byPurpose.map((p) => <li key={p.purpose}><span>{PURPOSES[p.purpose] ?? p.purpose} <small className="ga-muted">not tied to a project</small></span><span>{usd(p.usd)} · {p.calls} calls</span></li>)}
+                <li><strong>Total this month</strong><strong>{usd(data.usage.monthUsd)} · {data.usage.calls} calls</strong></li>
+              </ul>
             </details>
           )}
         </section>
@@ -229,8 +237,7 @@ function HealthPanel() {
 
 /* ───────────── my unassigned mail ───────────── */
 
-type InboxMode = "needs" | "ASSIGNED" | "IGNORED" | "ALL";
-const MODES: { id: InboxMode; label: string }[] = [{ id: "needs", label: "Needs a decision" }, { id: "ASSIGNED", label: "Assigned" }, { id: "IGNORED", label: "Ignored" }, { id: "ALL", label: "All" }];
+const MODES: { id: InboxMode; label: string }[] = [{ id: "NEEDS", label: "Needs a decision" }, { id: "ASSIGNED", label: "Assigned" }, { id: "IGNORED", label: "Ignored" }, { id: "ALL", label: "All" }];
 
 /** Personal rule so future mail like this is matched to a project (only affects the member's own mail). */
 function RuleForm({ onDone }: { onDone: (msg: string) => void }) {
@@ -306,19 +313,20 @@ function InboxRow({ t, onOpen, onDone }: { t: InboxThread; onOpen: () => void; o
 
 /** The signed-in member's own synced threads that still need a project decision. Never anyone else's mail. */
 function MyInbox() {
-  const [mode, setMode] = useState<InboxMode>("needs");
+  const { show: mode, page } = readFilters(useSearchParams());
   const [thread, setThread] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const { data, error, loading, off, reload } = useApi<{ threads: InboxThread[]; thresholds?: { auto: number; suggest: number } }>(`/api/admin/intelligence/inbox?state=${mode === "needs" ? "ALL" : mode}`);
+  const { data, error, loading, off, reload } = useApi<{ threads: InboxThread[]; total: number; pageSize: number; thresholds?: { auto: number; suggest: number } }>(`/api/admin/intelligence/inbox?state=${mode}&page=${page}`);
   const { data: gmail } = useApi<{ connection: { status: string } | null }>("/api/admin/intelligence/gmail");
   const done = useCallback((msg: string) => { setNote(msg); reload(); }, [reload]);
   if (off) return <NotEnabled />;
-  const threads = (data?.threads ?? []).filter((t) => mode !== "needs" || t.match_state === "UNASSIGNED" || t.match_state === "SUGGESTED");
+  const threads = data?.threads ?? [], pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const goPage = (p: number) => setUrlParams({ page: p === 1 ? null : p }, "push");
   const noMailbox = gmail && !gmail.connection;
   return (
     <div className="ga-stack">
       <div className="ga-tabs" role="group" aria-label="Show threads">
-        {MODES.map((m) => <button type="button" key={m.id} className={`ga-tab ${mode === m.id ? "is-on" : ""}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>)}
+        {MODES.map((m) => <button type="button" key={m.id} className={`ga-tab ${mode === m.id ? "is-on" : ""}`} aria-pressed={mode === m.id} onClick={() => { setNote(""); setUrlParams(filterChange({ show: m.id === "NEEDS" ? "" : m.id })); }}>{m.label}</button>)}
       </div>
       <p className="ga-small ga-muted gi-lead">
         Only your own synced mail is listed here.
@@ -327,10 +335,17 @@ function MyInbox() {
       <OkNote message={note} />
       <ErrorNote message={error} />
       {!data && loading && <Rows count={3} tall />}
-      {data && !threads.length && (noMailbox
+      {data && !threads.length && !loading && page === 1 && (noMailbox
         ? <Empty icon={<MailQuestion size={26} aria-hidden="true" />}>You haven&apos;t connected Gmail. <Link href="/admin/settings/email">Connect it in Email settings</Link> to match your project mail.</Empty>
-        : <Empty icon={<Inbox size={26} aria-hidden="true" />}>{mode === "needs" ? "Nothing needs a decision. New matching mail shows up here." : "No threads here."}</Empty>)}
+        : <Empty icon={<Inbox size={26} aria-hidden="true" />}>{mode === "NEEDS" ? "Nothing needs a decision. New matching mail shows up here." : "No threads here."}</Empty>)}
       {threads.length > 0 && <ul className="gi-inbox" aria-busy={loading}>{threads.map((t) => <InboxRow key={t.id} t={t} onOpen={() => setThread(t.id)} onDone={done} />)}</ul>}
+      {data && (pages > 1 || page > 1) && (
+        <nav className="ga-pager" aria-label="Pages">
+          <button type="button" className="ga-btn ga-btn-ghost" disabled={page <= 1} onClick={() => goPage(Math.min(page - 1, pages))}><ChevronLeft size={15} />Newer</button>
+          <span className="ga-muted">Page {page} of {pages} · {data.total} threads</span>
+          <button type="button" className="ga-btn ga-btn-ghost" disabled={page >= pages} onClick={() => goPage(page + 1)}>Older<ChevronRight size={15} /></button>
+        </nav>
+      )}
       <ThreadDrawer threadId={thread} onClose={() => setThread(null)} onChanged={reload} />
     </div>
   );

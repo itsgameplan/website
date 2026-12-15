@@ -3,8 +3,8 @@ import { isAdmin, type AppUser } from "@/lib/permissions";
 import { AccessError, freshUser, isId, projectAccess, requireThreadOwner, visibleProjectIds } from "@/lib/intelligence/access";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { hasSendScope } from "@/lib/intelligence/google-oauth";
-import { AiResponseError, assertBudget, getProvider, recordUsage, withConcurrency } from "@/lib/intelligence/ai/provider";
-import { anthropicBrief, anthropicDraft, mockBrief, mockDraft, type Brief, type BriefActionType, type BriefInput } from "@/lib/intelligence/ai/brief";
+import { AiBusyError, AiResponseError, getProvider, meteredCall } from "@/lib/intelligence/ai/provider";
+import { prepareBrief, prepareDraft, type Brief, type BriefActionType, type BriefInput } from "@/lib/intelligence/ai/brief";
 import { assignThread, ignoreThread } from "@/lib/intelligence/mailbox";
 import { notifyUser } from "@/lib/intelligence/notify";
 
@@ -101,7 +101,7 @@ export async function emailInbox(user: AppUser, query: InboxQuery = {}) {
     pool.query<{ inbox: number; all: number }>(`WITH b AS (${BASE}) SELECT count(*) FILTER (WHERE b.waiting)::int AS inbox, count(*)::int AS all FROM b`, [conn.id]),
     pool.query<{ domain: string; n: number }>(`WITH b AS (${BASE}) SELECT split_part(lower(a),'@',2) AS domain, count(DISTINCT b.id)::int AS n FROM b, unnest(b.participants) a
       WHERE lower(a) <> $2 AND position('@' in a) > 0 GROUP BY 1 ORDER BY n DESC, 1 LIMIT 40`, [conn.id, own]),
-    pool.query<{ id: string; title: string }>(`SELECT id, title FROM project WHERE archived=false AND ($1::bigint[] IS NULL OR id = ANY($1::bigint[])) ORDER BY title LIMIT 300`, [visible]),
+    pool.query<{ id: string; title: string }>(`SELECT id, title FROM project WHERE archived=false AND ($1::bigint[] IS NULL OR id = ANY($1::bigint[])) ORDER BY title LIMIT 2000`, [visible]),
   ]);
   const c = counts.rows[0] ?? { inbox: 0, all: 0 };
   return {
@@ -208,13 +208,36 @@ export function normaliseBrief(out: Brief, refs: Map<string, { id: string; title
   return { summary: clip(out.summary.replace(/\s+/g, " ").trim(), 400), needsReply: out.needsReply, urgency: out.urgency, actions: [best] };
 }
 
+const BRIEF_WAIT_MS = 45_000;
+const briefKey = (threadId: string) => `email:brief:${threadId}`;
+
+/**
+ * One brief per thread at a time: the same thread open in two tabs, or opened while the worker writes its brief,
+ * waits for that request and shares its result instead of paying for a second one.
+ */
 async function generateBrief(threadId: string, owner: AppUser) {
+  const started = Date.now();
+  try { return await writeBrief(threadId, owner, true); }
+  catch (error) {
+    if (!(error instanceof AiBusyError)) throw error;
+    // the brief is stored just after its reservation goes, so look a few times more once it is gone
+    for (let gone = 0; gone < 6 && Date.now() - started < BRIEF_WAIT_MS;) {
+      await new Promise((r) => setTimeout(r, 300));
+      if ((await pool.query(`SELECT 1 FROM ai_budget_reservation WHERE request_key=$1 AND expires_at > now()`, [briefKey(threadId)])).rowCount) continue;
+      const brief = await storedBrief(threadId);
+      if (brief?.fresh) return brief;
+      gone++;
+    }
+    throw error;
+  }
+}
+
+async function writeBrief(threadId: string, owner: AppUser, interactive: boolean) {
   const { input, refs, hash, linked } = await briefInput(threadId, owner);
   if (!input.emails.length) throw new AccessError("This thread has no readable messages.", 409);
-  await assertBudget();
   const provider = await getProvider();
-  const result = await withConcurrency(async () => (provider.name === "mock" ? mockBrief(input) : anthropicBrief(input)));
-  await recordUsage({ projectId: null, userId: owner.id, analysisId: null, provider: provider.name, model: result.model, purpose: "email:brief", usage: result.usage });
+  const ai = prepareBrief(provider.name, input, interactive);
+  const result = await meteredCall({ projectId: null, userId: owner.id, analysisId: null, provider: provider.name, purpose: "email:brief", requestKey: briefKey(threadId), lane: interactive ? "interactive" : "background" }, ai.size, ai.run);
   const b = normaliseBrief(result.output, refs, linked);
   await pool.query(
     `INSERT INTO email_thread_brief(thread_id,content_hash,summary,needs_reply,urgency,actions,provider,model) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)
@@ -238,10 +261,9 @@ export async function draftReply(user: AppUser, threadId: string) {
   await requireAi(user, threadId);
   const { input } = await briefInput(threadId, user);
   if (!input.emails.some((e) => e.direction === "INBOUND")) throw new AccessError("There is no one to reply to in this thread yet.", 409);
-  await assertBudget();
   const provider = await getProvider();
-  const result = await withConcurrency(async () => (provider.name === "mock" ? mockDraft(input) : anthropicDraft(input)));
-  await recordUsage({ projectId: null, userId: user.id, analysisId: null, provider: provider.name, model: result.model, purpose: "email:draft", usage: result.usage });
+  const ai = prepareDraft(provider.name, input);
+  const result = await meteredCall({ projectId: null, userId: user.id, analysisId: null, provider: provider.name, purpose: "email:draft", requestKey: `email:draft:${threadId}`, lane: "interactive" }, ai.size, ai.run);
   const draft = clip(result.output.reply, 8000).trim();
   if (!draft) throw new AiResponseError("The AI returned an empty draft. Try again.", true);
   return { draft };
@@ -314,7 +336,8 @@ export async function briefAndNotify(threadId: string) {
 
   let brief: Awaited<ReturnType<typeof storedBrief>> = null;
   if (aiState(t) === "on") {
-    try { brief = await generateBrief(String(threadId), owner); }
+    // several new messages in one thread, or a job that runs again, queue this more than once: one brief per state of the thread
+    try { brief = await storedBrief(String(threadId)); if (!brief?.fresh) { brief = null; brief = await writeBrief(String(threadId), owner, false); } }
     catch (error) { console.warn("[intelligence] email brief failed", { threadId: String(threadId), error: error instanceof Error ? error.name : "error" }); }
   }
   if (t.direction !== "INBOUND") return { status: "COMPLETED", notified: false, briefed: Boolean(brief) };

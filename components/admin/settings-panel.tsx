@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { canAssignRole, canManageRole } from "@/lib/roles";
+import { setUrlParams } from "@/components/admin/url-state";
 import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
 type Me = { id: string; name: string; email: string; role?: AppRole };
@@ -23,12 +25,10 @@ const fmtDate = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeri
 
 /** Settings: your own password, and the team of admins. */
 export function SettingsPanel({ me }: { me: Me }) {
-  const [tab, setTab] = useState<Tab>("members");
-  // ?tab=integrations opens that tab directly (linked from the email settings page)
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
-    if (t && TABS.includes(t)) queueMicrotask(() => setTab(t));
-  }, []);
+  // the tab lives in the URL (?tab=integrations is linked from the email settings page)
+  const asked = useSearchParams().get("tab") as Tab | null;
+  const tab: Tab = asked && TABS.includes(asked) ? asked : "members";
+  const setTab = (t: Tab) => setUrlParams({ tab: t === "members" ? null : t }, "push");
   return (
     <section className="ga-pad">
       <div className="ga-head">

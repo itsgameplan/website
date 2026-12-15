@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ id: string }> };
 const valid = (id: string) => { if (!isId(id)) throw new AccessError("Project not found.", 404); return id; };
 
 /** Communications tab: shared threads, latest AI summaries (with time and sources), suggestion counts. */
-export async function GET(req: Request, { params }: Ctx) { return withUser(req, "project", async (user) => projectCommunications(user, valid((await params).id))); }
+export async function GET(req: Request, { params }: Ctx) { return withUser(req, "project", async (user) => projectCommunications(user, valid((await params).id), Number(new URL(req.url).searchParams.get("threads")) || 50)); }
 
 /** POST: re-queue analysis of this project's shared threads (unchanged threads are skipped, so this is cheap). Editors only. */
 export async function POST(req: Request, { params }: Ctx) {

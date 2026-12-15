@@ -18,6 +18,7 @@ export type ClientPortalCopy = {
   milestones: string; noMilestones: string; status: Record<string, string>; taskStatus: Record<string, string>;
   discussionIntro: string; write: string; send: string; sending: string; noComments: string; removed: string; edited: string; you: string; team: string;
   noActivity: string; actions: Record<string, string>; someone: string; signedOut: string;
+  loadEarlier: string; loadingEarlier: string; loadFailed: string; retry: string;
 };
 
 export const clientPortal: Record<Locale, ClientPortalCopy> = {
@@ -82,6 +83,7 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     },
     someone: "Gameplan team",
     signedOut: "Your session has ended. Please sign in again.",
+    loadEarlier: "Load earlier messages", loadingEarlier: "Loading…", loadFailed: "Could not load earlier messages. Please try again.", retry: "Try again",
   },
   ar: {
     nav: "بوابة العملاء",
@@ -144,5 +146,6 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     },
     someone: "فريق Gameplan",
     signedOut: "انتهت جلستك. يُرجى تسجيل الدخول مجددًا.",
+    loadEarlier: "تحميل الرسائل الأقدم", loadingEarlier: "جارٍ التحميل…", loadFailed: "تعذّر تحميل الرسائل الأقدم. يُرجى المحاولة مرة أخرى.", retry: "إعادة المحاولة",
   },
 };

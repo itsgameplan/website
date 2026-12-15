@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireProjectAccess, PermissionError, assertSameOrigin } from "@/lib/permissions";
-import { listDocuments, uploadDocument, MAX_DOCUMENT_BYTES, CollaborationError } from "@/lib/collaboration";
+import { canModerateProject, listDocuments, uploadDocument, MAX_DOCUMENT_BYTES, CollaborationError } from "@/lib/collaboration";
 type Context = { params: Promise<{ id: string }> };
 const fail = (error: unknown) => NextResponse.json({ error: error instanceof PermissionError || error instanceof CollaborationError ? error.message : "Could not process document." }, { status: error instanceof PermissionError || error instanceof CollaborationError ? error.status : 500, headers: { "Cache-Control": "no-store" } });
 export async function GET(req: NextRequest, { params }: Context) {
   const { id } = await params;
-  try { await requireProjectAccess(req.headers, id); return NextResponse.json({ documents: await listDocuments(id) }, { headers: { "Cache-Control": "no-store" } }); }
+  try { const user = await requireProjectAccess(req.headers, id); return NextResponse.json({ documents: await listDocuments(id, { userId: user.id, canModerate: await canModerateProject(user, id) }) }, { headers: { "Cache-Control": "no-store" } }); }
   catch (error) { return fail(error); }
 }
 export async function POST(req: NextRequest, { params }: Context) {

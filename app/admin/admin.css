@@ -143,3 +143,15 @@ html, body { margin: 0; }
 .ga-box-tabs .ga-tab { display: inline-flex; align-items: center; gap: 6px; }
 .ga-replied-tag { background: rgba(120, 200, 160, .16); color: #a7dcc4; }
 .ga-draft-send { display: grid; gap: 6px; margin-top: 8px; }
+
+/* Project discussion: edit / delete controls, paging, deep-link highlight */
+.gx-comment-actions { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.gx-comment-edit { display: grid; gap: 8px; margin: 6px 0; }
+.gx-comment-edit textarea { width: 100%; }
+.gx-comment-edited { font-style: normal; color: var(--ga-muted); }
+.gx-comment-deleted { color: var(--ga-muted); font-style: italic; }
+.gx-comment-private { background: rgba(245, 242, 233, .1); color: var(--ga-muted); }
+.gx-comment-earlier { display: flex; justify-content: center; margin: 8px 0 12px; }
+.gx-comment-flash { animation: gx-comment-flash 2.4s ease-out 1; }
+@keyframes gx-comment-flash { from { box-shadow: 0 0 0 2px var(--ga-amber, #d8a45d); } to { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .gx-comment-flash { animation: none; outline: 2px solid var(--ga-amber, #d8a45d); } }

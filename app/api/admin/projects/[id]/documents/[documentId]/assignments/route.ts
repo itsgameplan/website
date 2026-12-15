@@ -6,7 +6,7 @@ type Context = { params: Promise<{ id: string; documentId: string }> };
 const fail = (error: unknown) => NextResponse.json({ error: error instanceof PermissionError || error instanceof CollaborationError ? error.message : "Could not change assignment." }, { status: error instanceof PermissionError || error instanceof CollaborationError ? error.status : 500 });
 export async function POST(req: NextRequest, { params }: Context) {
   const { id, documentId } = await params;
-  try { assertSameOrigin(req); const user = await requireProjectAccess(req.headers, id); const input = await req.json(); await assignDocument(id, documentId, user.id, Array.isArray(input.userIds) ? input.userIds : [], input.dueAt || null); return NextResponse.json({ ok: true }); }
+  try { assertSameOrigin(req); const user = await requireProjectAccess(req.headers, id); const input = await req.json().catch(() => null); if (!input || typeof input !== "object") throw new CollaborationError("Invalid request."); await assignDocument(id, documentId, user.id, Array.isArray(input.userIds) ? input.userIds : [], input.dueAt || null); return NextResponse.json({ ok: true }); }
   catch (error) { return fail(error); }
 }
 export async function PATCH(req: NextRequest, { params }: Context) {

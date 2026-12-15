@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "@/lib/db";
-import { claim, enqueue, fail, safeError, succeed, type Job, type JobKind } from "@/lib/intelligence/jobs";
+import { claim, defer, enqueue, fail, safeError, succeed, type Job, type JobKind } from "@/lib/intelligence/jobs";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { OAuthError } from "@/lib/intelligence/google-oauth";
 import { GmailApiError } from "@/lib/intelligence/gmail-client";
-import { AiResponseError, AiUnavailableError, BudgetExceededError } from "@/lib/intelligence/ai/provider";
+import { AiBusyError, AiResponseError, AiUnavailableError, BudgetExceededError } from "@/lib/intelligence/ai/provider";
 
 /**
  * Job runner. Runs from `npm run intelligence:worker` (a long-running process or a cron one-shot) or from the
@@ -23,8 +23,8 @@ async function handle(job: Job) {
     }
     case "MATCH_THREAD": return (await import("@/lib/intelligence/matching-store")).matchThread(p.threadId);
     case "ANALYZE_THREAD": return (await import("@/lib/intelligence/analysis")).analyzeThread(p.threadId, p.projectId);
-    // inline (not via suggestions.ts) so the worker never loads the project write services
-    case "EXPIRE_SUGGESTIONS": return (await pool.query(`UPDATE ai_project_suggestion SET status='EXPIRED', updated_at=now() WHERE status='PENDING' AND expires_at < now()`)).rowCount;
+    // its own module (not suggestions.ts) so the worker never loads the project write services
+    case "EXPIRE_SUGGESTIONS": return (await import("@/lib/intelligence/suggestion-cleanup")).expireSuggestions();
     case "FOLLOW_UP_SCAN": return (await import("@/lib/intelligence/followups")).scanFollowUps();
     case "DIGEST": return (await import("@/lib/intelligence/digest")).sendDigests((p.kind as "DAILY" | "WEEKLY" | "MANAGEMENT") ?? "DAILY");
     case "EMAIL_BRIEF": return (await import("@/lib/intelligence/email-inbox")).briefAndNotify(p.threadId);
@@ -46,10 +46,10 @@ export async function runJob(job: Job) {
     await succeed(job.id);
     return "succeeded" as const;
   } catch (error) {
-    if (error instanceof BudgetExceededError) {
-      // not a failure of the job: put it back for tomorrow / next month without burning attempts
-      await pool.query(`UPDATE intelligence_job SET status='QUEUED', attempts=attempts-1, run_after=$2, last_error=$3, locked_at=NULL, updated_at=now() WHERE id=$1 AND status='RUNNING'`,
-        [job.id, new Date(Date.now() + (error.scope === "daily" ? 6 : 24) * 3600_000), safeError(error)]);
+    if (error instanceof BudgetExceededError || error instanceof AiBusyError) {
+      // not a failure of the job: a few minutes when other calls are in the way, else until there is budget again
+      const minutes = error instanceof AiBusyError || error.temporary ? 3 : error.scope === "daily" ? 6 * 60 : 24 * 60;
+      await defer(job.id, minutes * 60_000, error);
       return "deferred" as const;
     }
     const dead = await fail(job, error, retryable(error));
@@ -99,10 +99,12 @@ export async function runWorker(opts: { budgetMs?: number; maxJobs?: number; wor
   const stats: Record<string, number> = { succeeded: 0, retry: 0, dead: 0, deferred: 0 };
   let processed = 0;
   await scheduleRecurring();
+  await (await import("@/lib/intelligence/sync")).closeStalledBackfills();
+  // one at a time: a job claimed early would sit locked behind a slow one, and could be handed to a second worker
   while (Date.now() < deadline && processed < (opts.maxJobs ?? 50)) {
-    const jobs = await claim(workerId, 3);
-    if (!jobs.length) break;
-    for (const job of jobs) { stats[await runJob(job)]++; processed++; }
+    const [job] = await claim(workerId, 1);
+    if (!job) break;
+    stats[await runJob(job)]++; processed++;
   }
   return { processed, ...stats };
 }

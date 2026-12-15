@@ -37,7 +37,7 @@ describe("finance maths", () => {
 
   test("upfront is due on its start date; a future subscription is not income yet", () => {
     assert.equal(fin.contractTotals(row({ value_minor: "500", signed_at: "2030-01-01" }), "2026-06-01").due, BigInt(0));
-    assert.equal(fin.contractTotals(row({ value_minor: "500" }), "2026-06-01").due, BigInt(500));
+    assert.equal(fin.contractTotals(row({ value_minor: "500", signed_at: "2026-06-01" }), "2026-06-01").due, BigInt(500));
     assert.equal(fin.contractTotals(row({ monthly_minor: "700", subscription_start: "2026-07-01" }), "2026-06-01").mrr, BigInt(0));
     assert.equal(fin.contractTotals(row({ monthly_minor: "700", subscription_start: "2026-05-01" }), "2026-06-01").mrr, BigInt(700));
   });
@@ -65,12 +65,14 @@ describe("finance writes", () => {
     assert.ok(f.schedule.every((s) => s.state === "paid"));
   });
 
-  test("collected can't exceed the value; lowering the value lowers collected with it", async () => {
+  test("collected can't exceed the value; the value can't drop below what was collected unless the same save lowers collected too", async () => {
     const { saveFinance, FinanceError } = fin;
     await assert.rejects(saveFinance(projectId, "fin", { collectedMinor: "9500001" }), FinanceError);
-    await saveFinance(projectId, "fin", { valueMinor: "6000000" });
+    await assert.rejects(saveFinance(projectId, "fin", { valueMinor: "6000000" }), /below the amount already collected/);
+    assert.equal((await summary()).collected_minor, "9500000"); // nothing changed
+    await saveFinance(projectId, "fin", { valueMinor: "6000000", collectedMinor: "6000000" });
     assert.equal((await summary()).collected_minor, "6000000");
-    assert.equal((await events()).at(-1), "-3500000");
+    assert.equal((await events()).at(-1), "-3500000"); // a refund of the difference, in the ledger
   });
 
   test("bad input is refused", async () => {

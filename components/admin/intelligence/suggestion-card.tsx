@@ -281,35 +281,36 @@ const EMPTY: Record<SuggestionView, string> = {
   follow_ups: "No follow-ups suggested.", risks: "No risks, blockers or scope changes flagged.", all: "No AI suggestions yet.",
 };
 
-/** Paged list of suggestions for a view, optionally filtered by project, type and status. Owns the thread drawer. */
-export function SuggestionList({ view = "all", projectId, type, status, showProject = false, onCounts }: { view?: SuggestionView; projectId?: string; type?: string; status?: string; showProject?: boolean; onCounts?: (c: Record<string, number>) => void }) {
-  const [page, setPage] = useState(0);
+/** Paged list of suggestions for a view, optionally filtered by project, type and status. Owns the thread drawer, and the page number unless given one. */
+export function SuggestionList({ view = "all", projectId, type, status, showProject = false, onCounts, page: given, onPage }: { view?: SuggestionView; projectId?: string; type?: string; status?: string; showProject?: boolean; onCounts?: (c: Record<string, number>) => void; page?: number; onPage?: (page: number) => void }) {
+  const [own, setOwn] = useState(1);
+  const page = given ?? own, setPage = onPage ?? setOwn;
   const [thread, setThread] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const filterKey = `${view}|${projectId}|${type}|${status}`;
   const [lastKey, setLastKey] = useState(filterKey);
-  if (lastKey !== filterKey) { setLastKey(filterKey); setPage(0); }
-  const q = new URLSearchParams({ view, limit: String(PAGE), offset: String(page * PAGE) });
+  if (lastKey !== filterKey) { setLastKey(filterKey); setOwn(1); }
+  const q = new URLSearchParams({ view, limit: String(PAGE), offset: String((page - 1) * PAGE) });
   if (projectId) q.set("projectId", projectId);
   if (type) q.set("type", type);
   if (status) q.set("status", status);
   const { data, error, loading, off, reload } = useApi<{ suggestions: Suggestion[]; counts: Record<string, number> }>(`/api/admin/intelligence/suggestions?${q}`);
   useEffect(() => { if (data && onCounts) onCounts(data.counts); }, [data, onCounts]);
   if (off) return <NotEnabled />;
-  const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
+  const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0, pages = Math.max(1, Math.ceil(total / PAGE));
   return (
     <div className="gi-list" aria-busy={loading}>
       <OkNote message={note} />
       <ErrorNote message={error} />
       {!data && loading && <Rows count={3} tall />}
-      {data && !data.suggestions.length && <Empty icon={<Sparkles size={26} aria-hidden="true" />}>{status ? `No ${label(status)} suggestions here.` : EMPTY[view]}</Empty>}
+      {data && !data.suggestions.length && !loading && <Empty icon={<Sparkles size={26} aria-hidden="true" />}>{total ? "Nothing on this page." : status ? `No ${label(status)} suggestions here.` : EMPTY[view]}</Empty>}
       {data?.suggestions.map((s) => <SuggestionCard key={`${s.id}-${s.status}`} s={s} showProject={showProject} onChanged={(m) => { if (m) setNote(m); reload(); }} onOpenThread={setThread} />)}
-      {data && (page > 0 || data.suggestions.length === PAGE) && (
+      {data && (page > 1 || pages > 1) && (
         <div className="ga-pager">
-          <span className="ga-muted">Page {page + 1}{total ? ` · ${total} in total` : ""}</span>
+          <span className="ga-muted">Page {page} of {pages} · {total} in total</span>
           <div className="ga-actions">
-            <button type="button" className="ga-btn ga-btn-ghost" disabled={page === 0} onClick={() => setPage(page - 1)}><ChevronLeft size={14} />Previous</button>
-            <button type="button" className="ga-btn ga-btn-ghost" disabled={data.suggestions.length < PAGE} onClick={() => setPage(page + 1)}>Next<ChevronRight size={14} /></button>
+            <button type="button" className="ga-btn ga-btn-ghost" disabled={page <= 1} onClick={() => setPage(Math.min(page - 1, pages))}><ChevronLeft size={14} />Previous</button>
+            <button type="button" className="ga-btn ga-btn-ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next<ChevronRight size={14} /></button>
           </div>
         </div>
       )}

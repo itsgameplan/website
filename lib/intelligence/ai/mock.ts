@@ -145,6 +145,7 @@ export function mockAnalyze(input: AnalysisInput): ThreadAnalysis {
 
 export class MockProvider implements IntelligenceProvider {
   readonly name = "mock" as const;
+  size(_input: AnalysisInput, tier: Tier) { return { model: `mock-${tier}`, text: "", maxOutputTokens: 0 }; }
   async analyzeThread(input: AnalysisInput, tier: Tier): Promise<ProviderResult> {
     return { output: mockAnalyze(input), model: `mock-${tier}`, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } };
   }

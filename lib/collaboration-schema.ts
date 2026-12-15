@@ -10,6 +10,10 @@ CREATE TABLE IF NOT EXISTS project_comment (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS project_comment_project_date ON project_comment(project_id, created_at DESC);
+-- false = team only (never shown in the client portal): notes Project Intelligence writes from emails
+ALTER TABLE project_comment ADD COLUMN IF NOT EXISTS client_visible BOOLEAN NOT NULL DEFAULT true;
+UPDATE project_comment SET client_visible=false WHERE client_visible AND body LIKE '[% \u00b7 from email, approved by %';
+CREATE INDEX IF NOT EXISTS project_comment_project_page ON project_comment(project_id, created_at DESC, id DESC);
 CREATE TABLE IF NOT EXISTS project_comment_mention (
   comment_id BIGINT NOT NULL REFERENCES project_comment(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,

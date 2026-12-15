@@ -8,7 +8,7 @@ import { ThreadDrawer } from "@/components/admin/intelligence/thread-drawer";
 import { SuggestionList } from "@/components/admin/intelligence/suggestion-card";
 
 type Comms = {
-  canEdit: boolean; canSeeFinance: boolean;
+  canEdit: boolean; canSeeFinance: boolean; threadTotal: number;
   threads: { id: string; subject: string; message_count: number; last_message_at: string | null; source: string; decided_at: string | null; shared_by: string; snippet: string | null; last_direction: string | null }[];
   summaries: { summary: string; categories: string[] | null; at: string | null; model: string; threadId: string; subject: string }[];
   suggestionCounts: Record<string, number>;
@@ -32,7 +32,8 @@ const RULE_HELP: Record<string, string> = {
  * project's matching settings. Only threads a mailbox owner shared with this project appear here.
  */
 export function CommunicationsTab({ projectId }: { projectId: string }) {
-  const { data, error, loading, off, reload } = useApi<Comms>(`/api/admin/intelligence/projects/${projectId}`);
+  const [limit, setLimit] = useState(50);
+  const { data, error, loading, off, reload } = useApi<Comms>(`/api/admin/intelligence/projects/${projectId}?threads=${limit}`);
   const [thread, setThread] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,7 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
   return (
     <div className="gi-comms">
       <div className="gi-stats">
-        <div className="gi-stat"><Mail size={16} aria-hidden="true" /><strong>{data.threads.length}</strong><span>shared threads</span></div>
+        <div className="gi-stat"><Mail size={16} aria-hidden="true" /><strong>{data.threadTotal}</strong><span>shared threads</span></div>
         <div className="gi-stat"><Sparkles size={16} aria-hidden="true" /><strong>{pending}</strong><span>suggestions to review</span></div>
         <div className="gi-stat"><FileText size={16} aria-hidden="true" /><strong>{applied}</strong><span>applied from email</span></div>
         <div className="gi-stat"><Clock3 size={16} aria-hidden="true" /><strong className="gi-stat-text">{ago(data.threads[0]?.last_message_at)}</strong><span>latest message</span></div>
@@ -91,8 +92,8 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
       </section>
 
       <section className="gp-section gx-glass gi-section">
-        <header className="gx-card-head"><span className="gx-card-icon"><Mail size={16} /></span><h2>Shared email</h2><span className="gx-count-pill gx-push">{data.threads.length}</span></header>
-        {data.threads.length ? (
+        <header className="gx-card-head"><span className="gx-card-icon"><Mail size={16} /></span><h2>Shared email</h2><span className="gx-count-pill gx-push">{data.threadTotal}</span></header>
+        {data.threads.length ? (<>
           <ol className="gi-timeline">
             {data.threads.map((t) => (
               <li key={t.id}>
@@ -108,7 +109,8 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
               </li>
             ))}
           </ol>
-        ) : (
+          {data.threads.length < data.threadTotal && limit < 1000 && <button type="button" className="ga-btn ga-btn-ghost" disabled={loading} onClick={() => setLimit(limit + 100)}>{loading ? "Loading…" : `Show more (${data.threadTotal - data.threads.length} older)`}</button>}
+        </>) : (
           <Empty icon={<Mail size={26} aria-hidden="true" />}>
             No email is shared with this project yet. Team members connect their own Gmail in <Link href="/admin/settings/email">Email settings</Link> and choose which threads to share.
           </Empty>

@@ -8,8 +8,11 @@ import { pool } from "@/lib/db";
 export const RETENTION_DAYS = Number(process.env.INTELLIGENCE_EMAIL_RETENTION_DAYS) || 365;
 
 async function scrubSuggestions(where: string, params: unknown[]) {
+  // an approver's edited version can repeat the email too
+  await pool.query(`UPDATE ai_project_suggestion_decision SET edited_payload=NULL WHERE edited_payload IS NOT NULL AND suggestion_id IN (SELECT id FROM ai_project_suggestion WHERE ${where})`, params);
   await pool.query(`UPDATE ai_project_suggestion SET status=CASE WHEN status='PENDING' THEN 'DISMISSED' ELSE status END, evidence='[]'::jsonb, reasoning='', description='Source email removed.',
-    original_payload=original_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description', updated_at=now() WHERE ${where}`, params);
+    original_payload=original_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions',
+    approved_payload=approved_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions', updated_at=now() WHERE ${where}`, params);
 }
 
 /** Disconnect with "delete my data", or a member leaving: everything synced from that mailbox. */
@@ -30,6 +33,11 @@ export async function deleteUserMailData(userId: string) {
 /** Owner withdraws one thread from a project: unshare it and dismiss pending suggestions that quote it. */
 export async function withdrawThread(threadId: string, projectId: string) {
   await pool.query(`UPDATE project_email_link SET status='REJECTED', shared=false, updated_at=now() WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
+  await removeSharedTraces(threadId, projectId);
+}
+
+/** What a project's members could read of a thread that is no longer shared with them: quotes, summaries, suggestions. */
+export async function removeSharedTraces(threadId: string, projectId: string) {
   await scrubSuggestions(`thread_id=$1 AND project_id=$2`, [threadId, projectId]);
   await pool.query(`DELETE FROM intelligence_analysis WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
 }
@@ -40,6 +48,7 @@ export async function retentionSweep() {
   const threads = await pool.query(`DELETE FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval`, [String(RETENTION_DAYS)]);
   await pool.query(`DELETE FROM email_oauth_state WHERE expires_at < now() - interval '1 day'`);
   await pool.query(`DELETE FROM gmail_push_event WHERE received_at < now() - interval '14 days'`);
+  await pool.query(`DELETE FROM ai_budget_reservation WHERE expires_at < now()`);
   await pool.query(`DELETE FROM intelligence_job WHERE status IN ('SUCCEEDED','CANCELLED') AND updated_at < now() - interval '14 days'`);
   return { threadsDeleted: threads.rowCount ?? 0 };
 }

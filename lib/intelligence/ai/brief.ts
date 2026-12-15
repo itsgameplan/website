@@ -1,7 +1,6 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { AiResponseError, AiUnavailableError, type Usage } from "@/lib/intelligence/ai/provider";
+import { askStructured, parseEffort, sizeOf, structuredRequest } from "@/lib/intelligence/ai/client";
+import { AiUnavailableError, type CallSize, type Usage } from "@/lib/intelligence/ai/provider";
 
 /**
  * The AI behind Messages → Email, for one thread in a member's own mailbox:
@@ -89,53 +88,22 @@ ${emails}
 
 /* ───────────── Claude ───────────── */
 
-let client: Anthropic | null = null;
-function getClient() {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new AiUnavailableError("ANTHROPIC_API_KEY is not set.");
-  client ??= new Anthropic({ apiKey, timeout: Number(process.env.ANTHROPIC_REQUEST_TIMEOUT_MS) || 120_000, maxRetries: 2 });
-  return client;
-}
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+/** A prepared call: its size for the budget estimate, and the request itself. */
+export type Prepared<T> = { size: CallSize; run: () => Promise<{ output: T; model: string; usage: Usage }> };
 
-/** One structured request to Claude, with Anthropic's errors turned into ours. `what` names the result in messages. */
-async function ask<T>(system: string, schema: z.ZodType<T>, input: BriefInput, what: string): Promise<{ output: T; model: string; usage: Usage }> {
-  const model = process.env.ANTHROPIC_FAST_MODEL;
+function prepare<T>(system: string, schema: z.ZodType<T>, input: BriefInput, what: string, interactive: boolean): Prepared<T> {
+  const model = process.env.ANTHROPIC_FAST_MODEL?.trim();
   if (!model) throw new AiUnavailableError("ANTHROPIC_FAST_MODEL is not set.");
-  const raw = (process.env.ANTHROPIC_FAST_EFFORT ?? "low").trim();
-  const effort = (EFFORTS as readonly string[]).includes(raw) ? (raw as (typeof EFFORTS)[number]) : null;
-  try {
-    const response = await getClient().messages.parse({
-      model,
-      max_tokens: 8000,
-      // frozen instructions first so the prefix caches across threads
-      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: buildBriefMessage(input) }],
-      output_config: { format: zodOutputFormat(schema), ...(effort ? { effort } : {}) },
-    });
-    if (response.stop_reason === "refusal") throw new AiResponseError(`The model declined to write the ${what} for this thread.`, false);
-    if (response.stop_reason === "max_tokens") throw new AiResponseError(`The ${what} was cut off (max_tokens).`, true);
-    if (!response.parsed_output) throw new AiResponseError("The model returned output that did not match the schema.", true);
-    const u = response.usage;
-    return {
-      output: schema.parse(response.parsed_output),
-      model: response.model,
-      usage: { inputTokens: u.input_tokens, outputTokens: u.output_tokens, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0 },
-    };
-  } catch (error) {
-    if (error instanceof AiResponseError || error instanceof AiUnavailableError) throw error;
-    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) throw new AiUnavailableError("Anthropic rejected the API key.");
-    if (error instanceof Anthropic.BadRequestError) throw new AiResponseError(`Anthropic rejected the request (${error.status}).`, false);
-    if (error instanceof Anthropic.RateLimitError) throw new AiResponseError("Anthropic is rate-limiting requests. Try again in a minute.", true);
-    if (error instanceof Anthropic.APIConnectionTimeoutError || error instanceof Anthropic.APIConnectionError) throw new AiResponseError("Couldn't reach Anthropic. Try again in a moment.", true);
-    if (error instanceof Anthropic.APIError) throw new AiResponseError(`Anthropic returned an error (${error.status ?? "unknown"}).`, true);
-    throw error;
-  }
+  const params = structuredRequest({ model, maxTokens: 8000, effort: parseEffort(process.env.ANTHROPIC_FAST_EFFORT, "low"), system, user: buildBriefMessage(input), schema });
+  return { size: sizeOf(params), run: () => askStructured(params, schema, { refused: `The model declined to write the ${what} for this thread.`, cutOff: `The ${what} was cut off (max_tokens).`, retryCutOff: true, interactive }) };
 }
+const mocked = <T>(result: () => { output: T; model: string; usage: Usage }): Prepared<T> => ({ size: { model: "mock", text: "", maxOutputTokens: 0 }, run: async () => result() });
 
-export const anthropicBrief = (input: BriefInput): Promise<BriefResult> => ask(BRIEF_SYSTEM_PROMPT, BriefSchema, input, "summary");
+export const prepareBrief = (provider: "anthropic" | "mock", input: BriefInput, interactive: boolean): Prepared<Brief> =>
+  provider === "mock" ? mocked(() => mockBrief(input)) : prepare(BRIEF_SYSTEM_PROMPT, BriefSchema, input, "summary", interactive);
 /** A reply draft. The project list is left out: the reply goes to someone outside, and must not name other clients. */
-export const anthropicDraft = (input: BriefInput): Promise<DraftResult> => ask(DRAFT_SYSTEM_PROMPT, DraftSchema, { ...input, projects: [], linkedRefs: [] }, "reply draft");
+export const prepareDraft = (provider: "anthropic" | "mock", input: BriefInput): Prepared<z.infer<typeof DraftSchema>> =>
+  provider === "mock" ? mocked(() => mockDraft(input)) : prepare(DRAFT_SYSTEM_PROMPT, DraftSchema, { ...input, projects: [], linkedRefs: [] }, "reply draft", true);
 
 /* ───────────── mock (deterministic rules, no network) ───────────── */
 
