@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useBackground } from "@/components/admin/appearance";
 import { useQuality } from "@/components/admin/quality";
-import { makeScene, SceneView, type Scene } from "@/components/admin/scenes";
+import { Giza, makeScene, SceneView, type Scene } from "@/components/admin/scenes";
 import type { Background } from "@/lib/admin-theme";
 
 type Shown = { id: number; leaving: boolean; from?: number };
@@ -153,6 +153,8 @@ export function Ambient() {
           </div>
         </div>
       )))}
+      {/* over the light, and not part of the pages' scenes: it stays put until another background is chosen */}
+      {(background === "prism" || lines.some((line) => "scene" in line && line.scene.kind === "prism")) && <Giza leaving={background !== "prism"} />}
     </div>
   );
 }

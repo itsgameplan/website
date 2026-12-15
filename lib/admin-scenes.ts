@@ -51,25 +51,49 @@ export function dunes(w: number, rnd: Rnd = Math.random) {
   });
 }
 
-export type Pyramid = { left: string; right: string; back: string };
-export type Ray = { x: number; y: number; reach: number; wedges: string[] };
-/** Three glass pyramids. On most pages a beam of light meets one, splits into a spectrum and may carry on through the others. */
-export function prism(w: number, rnd: Rnd = Math.random) {
-  const scale = Math.min(1.1, Math.max(0.5, w / 1400)), dir = rnd() < 0.5 ? 1 : -1;
-  const spots = [0.17, 0.5, 0.83].map((at) => {
-    const h = between(rnd, 190, 330) * scale, b = h * between(rnd, 0.55, 0.7), x = w * (at + between(rnd, -0.05, 0.05)), y = between(rnd, 420, 800), turn = between(rnd, -0.4, 0.4) * b;
-    const [apex, l, r, front, back]: Point[] = [[x, y - h], [x - b, y], [x + b, y], [x + turn, y + h * 0.17], [x - turn, y - h * 0.15]];
-    return { heart: [x, y - h * 0.42] as Point, h, shape: { left: `${path([apex, l, front])}Z`, right: `${path([apex, front, r])}Z`, back: `${path([l, back, r])}${path([apex, back])}` } satisfies Pyramid };
+/**
+ * The pyramids of Giza, where they really stand: metres east and north of the Great Pyramid, half the base, and height.
+ * Farthest first. They are seen from the south-south-east, so Menkaure's is nearest, on the left, and Khufu's on the right.
+ */
+const GIZA = [[0, 0, 115, 147], [-334, -354, 108, 144], [-574, -740, 54, 65]];
+const VIEW = { turn: 0.38, distance: 1700, eye: 260, size: 1.4 };
+
+/** The fixed part of the prism background, the same on every page: the three pyramids and the stars above them. */
+export function giza(w: number) {
+  const [sin, cos] = [Math.sin(VIEW.turn), Math.cos(VIEW.turn)];
+  const project = (east: number, north: number, up: number): Point => {
+    const near = VIEW.distance / (VIEW.distance + north * cos - east * sin);
+    return [(east * cos + north * sin) * near, (VIEW.eye - up) * near];
+  };
+  const solids = GIZA.map(([e, n, half, height]) => {
+    const b = half * VIEW.size, up = height * VIEW.size;
+    return [project(e, n, up), project(e - b, n - b, 0), project(e + b, n - b, 0), project(e + b, n + b, 0), project(e - b, n + b, 0), project(e, n, up * 0.42)];
   });
-  const order = dir > 0 ? spots : [...spots].reverse(), hits = rnd() < 0.75 ? 1 + Math.floor(rnd() * 3) : 0;
-  const start: Point = [dir > 0 ? -40 : w + 40, between(rnd, 60, 420)];
-  const rays = order.slice(0, hits).map(({ heart: [x, y] }, i): Ray => {
-    const next = i + 1 < hits ? order[i + 1] : null;
-    const [tx, ty, spread] = next ? [next.heart[0], next.heart[1], next.h * 0.28] : [x + dir * w * 0.95, y + between(rnd, -120, 420), 460];
-    const wedges = Array.from({ length: 7 }, (_, k) => `${path([[x, y], [tx, ty + spread * (k / 7 - 0.5)], [tx, ty + spread * ((k + 1) / 7 - 0.5)]])}Z`);
-    return { x, y, reach: Math.hypot(tx - x, ty - y), wedges };
+  // fit the group to the width of the drawing, standing near its foot
+  const xs = solids.flat().map(([x]) => x), min = Math.min(...xs), scale = (w * 0.94) / (Math.max(...xs) - min), foot = Math.max(...solids.flat().map(([, y]) => y));
+  const pyramids = solids.map((points) => {
+    const [apex, sw, se, ne, nw, heart] = points.map(([x, y]): Point => [w * 0.03 + (x - min) * scale, H * 0.93 + (y - foot) * scale]);
+    return { heart, left: `${path([apex, sw, se])}Z`, right: `${path([apex, se, ne])}Z`, back: `${path([sw, nw, ne])}${path([apex, nw])}` };
   });
-  return { pyramids: spots.map((s) => s.shape), beam: hits ? { from: start, to: order[0].heart } : null, rays };
+  // a fixed seed puts the stars in the same places every time; four layers, so they don't all glimmer together
+  let seed = 4021;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, count = Math.round(8 + w / 110);
+  const stars = [0, 1, 2, 3].map(() => [1.5, 2.6].map((size, big) => ({
+    size, d: Array.from({ length: big ? Math.ceil(count / 4) : count }, () => `M${(rnd() * w).toFixed(1)} ${(H * 0.62 * rnd() ** 1.25).toFixed(1)}h0`).join(""),
+  })));
+  return { pyramids, stars };
+}
+
+/** The light: one ray from the sky to one pyramid, never the one it met last time, and one rainbow out of its other side. */
+export function lightPick(last: number | null, rnd: Rnd = Math.random) {
+  const others = [0, 1, 2].filter((i) => i !== last), target = others[Math.floor(rnd() * others.length)];
+  // the outer pyramids (0 is on the right, 2 on the left) send their rainbow inwards, across the screen, and get a steeper ray so it stays in view
+  return { target, dir: target === 0 ? -1 : target === 2 ? 1 : rnd() < 0.5 ? 1 : -1, slant: between(rnd, 0.2, 0.55) * (target === 1 ? 0.8 : 0.28), drop: between(rnd, -0.22, 0.06) };
+}
+export function light(w: number, { target, dir, slant, drop }: ReturnType<typeof lightPick>) {
+  const [x, y] = giza(w).pyramids[target].heart, reach = w * 1.05, spread = reach * 0.3;
+  const end = (k: number): Point => [x + dir * reach, y + reach * drop + spread * (k / 7 - 0.5)];
+  return { x, y, reach, from: [x - dir * slant * w, -40] as Point, wedges: Array.from({ length: 7 }, (_, k) => `${path([[x, y], end(k), end(k + 1)])}Z`) };
 }
 
 /** The black void: one glow somewhere, or nothing at all. */

@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { dunes, prism, ribbon, voidGlow } from "@/lib/admin-scenes";
+import { dunes, giza, light, lightPick, ribbon, voidGlow } from "@/lib/admin-scenes";
 import { asBackground, asTheme, BACKGROUND_KEY, BACKGROUNDS, THEME_KEY, THEME_SCRIPT, THEMES } from "@/lib/admin-theme";
 
 const css = (file: string) => readFileSync(`app/admin/${file}`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -35,13 +35,16 @@ test("the before-paint script applies a saved theme and background and ignores a
 test("every random scene is drawable, on a phone and on a wide screen, and the random parts do vary", () => {
   let seed = 11;
   const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-  const beams = new Set<number>(), glows = new Set<boolean>();
+  const targets = new Set<number>(), glows = new Set<boolean>();
+  let last: number | null = null;
   for (let i = 0; i < 300; i++) for (const w of [415, 1600]) {
-    const r = ribbon(w, rnd), d = dunes(w, rnd), p = prism(w, rnd);
-    assert.ok(r.pieces.length >= 1 && d.length === 5 && p.pyramids.length === 3 && p.rays.length <= 3);
-    assert.ok(!/NaN|Infinity|undefined/.test(JSON.stringify([r, d, p])) && !JSON.stringify(p.rays).includes("null"));
-    beams.add(p.rays.length); glows.add(voidGlow(rnd) !== null);
+    const r = ribbon(w, rnd), d = dunes(w, rnd), pick: ReturnType<typeof lightPick> = lightPick(last, rnd), ray = light(w, pick);
+    assert.ok(r.pieces.length >= 1 && d.length === 5 && ray.wedges.length === 7);
+    assert.notEqual(pick.target, last, "the light moves to another pyramid every time");
+    assert.ok(!/NaN|Infinity|undefined/.test(JSON.stringify([r, d])) && !/NaN|null/.test(JSON.stringify(ray)));
+    targets.add(last = pick.target); glows.add(voidGlow(rnd) !== null);
   }
-  assert.deepEqual([...beams].sort(), [0, 1, 2, 3]);
+  assert.deepEqual([...targets].sort(), [0, 1, 2]);
+  assert.deepEqual(giza(1600), giza(1600), "the pyramids and stars never move");
   assert.equal(glows.size, 2);
 });
