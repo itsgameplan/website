@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/permissions";
+import { isAdmin, requireUser } from "@/lib/permissions";
 import { createProject, ProjectError } from "@/lib/projects";
 import { listProjects } from "@/lib/admin-data";
 import { body, privateHeaders, projectFailure, sameOrigin } from "@/lib/projects-http";
@@ -13,7 +13,9 @@ export async function POST(request: Request) {
     if (!sameOrigin(request)) throw new ProjectError("Invalid request origin.",403);
     const user=await requireUser(request.headers);
     if (!["OWNER","ADMIN","PROJECT_MANAGER"].includes(user.role)) throw new ProjectError("Project creation is not allowed.",403);
-    const id=await createProject(await body(request),user.id);
+    const input=await body(request);
+    if (Array.isArray(input.demoLinks) && input.demoLinks.length && !isAdmin(user)) throw new ProjectError("Only admins can link demos.",403);
+    const id=await createProject(input,user.id);
     return NextResponse.json({id},{status:201,headers:privateHeaders});
   } catch(error) { return projectFailure(error); }
 }

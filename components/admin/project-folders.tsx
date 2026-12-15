@@ -204,7 +204,7 @@ export function FolderCards({ folders, itemsOf, onOpen, onMove, onChanged, canMa
         return (
           <article key={f.id} role="listitem" className={`gx-fcard gx-rise ${over === f.id ? "is-over" : ""} ${editing === f.id ? "is-editing" : ""}`} style={{ ...hueStyle(hue), ["--i" as string]: Math.min(i, 14) }} {...drop}>
             <span className="gx-fcard-back" aria-hidden="true" />
-            <span className="gx-fcard-papers" aria-hidden="true">
+            <span className="gx-fcard-papers" aria-hidden="true" style={{ ["--sheets" as string]: Math.min(items.length, 3) }}>
               {items.slice(0, 3).map((it, n) => <span key={it.id} className="gx-fcard-paper" style={{ ["--n" as string]: n }}>{it.title}</span>)}
             </span>
             <div className="gx-fcard-front">

@@ -351,8 +351,6 @@ a.gx-fin-tr:hover { background: rgba(255, 255, 255, .06); transform: translateX(
 .ga-demo { border-radius: 20px; transition: transform .35s var(--gx-ease), box-shadow .35s, border-color .3s; }
 .ga-demo:hover { transform: translateY(-5px); border-color: rgba(216, 164, 93, .4) !important; box-shadow: 0 30px 70px rgba(2, 8, 18, .55); }
 .ga-demo-cover { overflow: hidden; background: linear-gradient(135deg, rgba(216, 164, 93, .14), rgba(127, 178, 255, .1)); border-bottom-color: var(--gx-glass-line); }
-.ga-demo-cover img { transition: transform .8s var(--gx-ease); }
-.ga-demo:hover .ga-demo-cover img { transform: scale(1.06); }
 .ga-guest { background: rgba(255, 255, 255, .035); border-color: var(--gx-glass-line); border-radius: 12px; }
 .ga-status { border-radius: 99px; }
 .ga-status-active { box-shadow: 0 0 12px rgba(111, 220, 174, .25); }
@@ -905,14 +903,14 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
   box-shadow: 0 16px 40px rgba(2, 8, 18, .45); transition: box-shadow .35s; }
 .gx-fcard-back::before { content: ""; position: absolute; left: -1px; top: -13px; width: 42%; height: 15px; border-radius: 10px 14px 0 0;
   background: hsl(var(--fh, 36) 48% 30%); border: 1px solid hsl(var(--fh, 36) 60% 55% / .35); border-bottom: 0; clip-path: polygon(0 0, 86% 0, 100% 100%, 0 100%); }
-/* sheets of paper peeking out: each names something inside */
-.gx-fcard-papers { position: absolute; z-index: 1; left: 14px; right: 14px; top: 8px; height: 70px; pointer-events: none; }
-.gx-fcard-paper { position: absolute; left: calc(var(--n) * 9px); right: calc((2 - var(--n)) * 9px); top: calc(var(--n) * 7px); height: 64px; padding: 6px 10px; border-radius: 8px 8px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+/* sheets of paper peeking out: each names something inside. They run down behind the flap, so no edge shows when it opens */
+.gx-fcard-papers { position: absolute; z-index: 1; left: 14px; right: 14px; top: 8px; bottom: 34px; pointer-events: none; }
+.gx-fcard-paper { position: absolute; left: calc(var(--n) * 9px); right: calc((var(--sheets, 3) - 1 - var(--n)) * 9px); top: calc(var(--n) * 7px); bottom: 0; padding: 6px 10px; border-radius: 8px 8px 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: 11px; font-weight: 600; color: hsl(var(--fh, 36) 40% 22%); background: linear-gradient(180deg, hsl(var(--fh, 36) 55% 93%), hsl(var(--fh, 36) 40% 80%)); box-shadow: 0 -2px 8px rgba(0, 0, 0, .18);
   transform: translateY(18px); transition: transform .45s var(--gx-ease); transition-delay: calc(var(--n) * 40ms); }
 /* the front flap */
 .gx-fcard-front { position: relative; z-index: 2; align-self: end; margin-top: 46px; padding: 16px 16px 14px; display: grid; gap: 10px; border-radius: 12px 12px 18px 18px;
-  background: linear-gradient(165deg, hsl(var(--fh, 36) 58% 44% / .96), hsl(var(--fh, 36) 55% 26% / .97)); border: 1px solid hsl(var(--fh, 36) 75% 70% / .4);
+  background: linear-gradient(165deg, hsl(var(--fh, 36) 58% 43%), hsl(var(--fh, 36) 55% 25%)); border: 1px solid hsl(var(--fh, 36) 75% 70% / .4);
   box-shadow: inset 0 1px 0 hsl(var(--fh, 36) 90% 85% / .35), 0 -6px 18px rgba(0, 0, 0, .22); transform-origin: 50% 100%; transition: transform .45s var(--gx-ease), box-shadow .35s; overflow: hidden; }
 /* a sheen that sweeps across the flap on hover */
 .gx-fcard-front::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 32%, hsl(var(--fh, 36) 100% 92% / .22) 48%, transparent 62%); transform: translateX(-120%); transition: transform .9s var(--gx-ease); }
@@ -957,3 +955,19 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
   .gx-fcard:is(:hover, :focus-within, .is-over) .gx-fcard-front { transform: none; }
   .gx-fcard-front::after { display: none; }
 }
+
+/* demos linked to a project (new project form, project Overview and Demos tab) */
+.gx-demo-picker { display: grid; gap: 10px; }
+.gp-section .gx-demo-picker { max-width: 560px; }
+.gx-demo-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gx-demo-links li { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 6px 6px 6px 11px; border-radius: 99px; font-size: 13px; border: 1px solid var(--gx-glass-line); background: rgba(255, 255, 255, .05); }
+.gx-demo-links li.is-folder { border-color: hsl(var(--fh, 36) 70% 62% / .5); background: hsl(var(--fh, 36) 60% 45% / .2); }
+.gx-demo-links li.is-folder > svg { color: hsl(var(--fh, 36) 85% 74%); }
+.gx-demo-links li > svg { flex: none; }
+.gx-demo-links span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gx-demo-links b { font-size: 11.5px; color: var(--ga-muted); }
+.gx-demo-links button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: var(--ga-muted); background: transparent; cursor: pointer; }
+.gx-demo-links button:hover { color: #fff; background: rgba(255, 255, 255, .12); }
+.gx-project-demos { margin-top: 18px; }
+.gx-demo-folder { display: inline-flex; align-items: center; gap: 6px; }
+.ga-body .gx-demo-picker select { width: 100%; min-height: 42px; padding: 9px 12px; border-radius: 10px; font-size: 14px; }

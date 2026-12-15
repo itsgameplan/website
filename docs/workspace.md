@@ -110,3 +110,9 @@ The decision lives in `lib/admin-quality.ts` (also as a small script that runs b
 On **All projects** and **All demos**, every folder that holds something shows as a folder card in its own colour, naming the first few things inside; the list underneath ("Not in a folder") holds only what is unfiled. Clicking a card opens that folder, and a project or demo can be dragged onto it. On Projects, searching or filtering switches back to one flat list, so nothing inside a folder is hidden from a search.
 
 A folder's colour is a hue (0–359, column `hue` on `project_folder` / `demo_folder`). Until someone picks one, the folder uses an automatic colour derived from its id, spread around the colour wheel so folders made one after another look different (`lib/folder-color.ts`). To change it, use the pencil on the card or on the selected folder in the bar: the palette button opens a hue slider, the folder recolours live while it moves, and **Auto** goes back to the automatic colour. `PATCH /api/admin/folders/[id]` and `/api/admin/demo-folders/[id]` take `{name?, hue?}`.
+
+## Demos linked to a project
+
+An admin can link single demos and whole demo folders to a project: in the **Demos** section of the New project form, or later under **Linked demos** on the project's Overview tab. Once something is linked, the project has a **Demos** tab where everyone with access to the project can open those demos. Guests and their passwords are never shown there. A linked folder is live: demos filed in it later appear on the project too. Unlinking never deletes a demo.
+
+Links are stored in `project_demo_link` (one row per demo or folder, `lib/project-demos.ts`). `GET /api/admin/projects/[id]/demos` lists them; `POST {targets: [{kind: "demo" | "folder", id}]}` and `DELETE {kind, id}` are for admins only, because choosing from the list means seeing every demo.

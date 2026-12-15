@@ -59,6 +59,7 @@ model demo {
   folder_id   BigInt?
   demo_folder demo_folder? @relation(fields: [folder_id], references: [id], onUpdate: NoAction)
   demo_guest  demo_guest[]
+  project_demo_link project_demo_link[]
 
   @@index([folder_id], map: "demo_folder_id_idx")
 }
@@ -71,6 +72,7 @@ model demo_folder {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   hue        Int?     @db.SmallInt
   demo       demo[]
+  project_demo_link project_demo_link[]
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -162,6 +164,7 @@ model project {
   project_charge            project_charge[]
   project_collection_event  project_collection_event[]
   project_comment           project_comment[]
+  project_demo_link         project_demo_link[]
   project_contract          project_contract?
   project_document          project_document[]
   project_fee               project_fee[]
@@ -465,4 +468,22 @@ model verification {
   updatedAt  DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([identifier])
+}
+
+/// added by db:migrate (lib/demos-schema.ts): a demo or a whole demo folder linked to a project (a check keeps exactly one set)
+model project_demo_link {
+  id          BigInt       @id @default(autoincrement())
+  project_id  BigInt
+  demo_id     BigInt?
+  folder_id   BigInt?
+  created_by  String?
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  project     project      @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  demo        demo?        @relation(fields: [demo_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  demo_folder demo_folder? @relation(fields: [folder_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([project_id, demo_id])
+  @@unique([project_id, folder_id])
+  @@index([demo_id], map: "project_demo_link_demo_idx")
+  @@index([folder_id], map: "project_demo_link_folder_idx")
 }

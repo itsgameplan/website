@@ -34,3 +34,21 @@ export const DEMOS_SCHEMA = `
   CREATE INDEX IF NOT EXISTS demo_folder_id_idx ON demo (folder_id);
 `;
 
+/** Demos linked to projects (lib/project-demos.ts). Needs both the project and the demo tables, so only db:migrate runs it. */
+export const PROJECT_DEMO_SCHEMA = `
+  -- one row per link: a single demo, or a whole demo folder
+  CREATE TABLE IF NOT EXISTS project_demo_link (
+    id          BIGSERIAL PRIMARY KEY,
+    project_id  BIGINT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+    demo_id     BIGINT REFERENCES demo(id) ON DELETE CASCADE,
+    folder_id   BIGINT REFERENCES demo_folder(id) ON DELETE CASCADE,
+    created_by  TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(demo_id, folder_id) = 1),
+    UNIQUE (project_id, demo_id),
+    UNIQUE (project_id, folder_id)
+  );
+  CREATE INDEX IF NOT EXISTS project_demo_link_demo_idx ON project_demo_link (demo_id);
+  CREATE INDEX IF NOT EXISTS project_demo_link_folder_idx ON project_demo_link (folder_id);
+`;
+

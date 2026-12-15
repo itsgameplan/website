@@ -25,7 +25,8 @@ const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_LINK_SECONDS = 60 * 60;
 
-const imageUrl = async (key: string | null) => {
+/** A short-lived link to a stored cover image (null without one, or without storage). */
+export const demoImageUrl = async (key: string | null) => {
   if (!key || !storageConfigured()) return null;
   try { return await assets().url(key, { expiresIn: IMAGE_LINK_SECONDS }); } catch { return null; }
 };
@@ -55,7 +56,7 @@ export async function listDemos(): Promise<Demo[]> {
   });
   return Promise.all(demos.map(async (d) => ({
     id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(), folderId: d.folder_id == null ? null : Number(d.folder_id),
-    imageUrl: await imageUrl(d.image_key),
+    imageUrl: await demoImageUrl(d.image_key),
     guests: d.demo_guest.map(toGuest),
   })));
 }
@@ -206,7 +207,7 @@ export async function guestAccess(email: string, password: string): Promise<Acce
   return {
     ok: true,
     demos: await Promise.all(open.map(async (r) => ({
-      title: r.demo.title, url: r.demo.url, description: r.demo.description, imageUrl: await imageUrl(r.demo.image_key), endsAt: r.ends_at.toISOString(),
+      title: r.demo.title, url: r.demo.url, description: r.demo.description, imageUrl: await demoImageUrl(r.demo.image_key), endsAt: r.ends_at.toISOString(),
     }))),
   };
 }

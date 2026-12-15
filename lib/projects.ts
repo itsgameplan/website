@@ -3,6 +3,7 @@ import { pool } from "@/lib/db";
 import type { PoolClient } from "pg";
 import { PROJECT_ICON_IDS } from "@/lib/project-icons";
 import { parseHue } from "@/lib/folder-color";
+import { addDemoLinks, parseTargets } from "@/lib/project-demos";
 
 export class ProjectError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -121,6 +122,7 @@ export async function createProject(input: Record<string,unknown>, actor: string
   if (start && due && due < start) throw new ProjectError("Due date must follow start date.");
   const team = userIds(input.memberIds ?? input.member_ids);
   const folder = await folderId(input.folderId ?? input.folder_id);
+  const demos = parseTargets(input.demoLinks);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -132,6 +134,7 @@ export async function createProject(input: Record<string,unknown>, actor: string
     await client.query(`UPDATE project_member SET can_edit=true WHERE project_id=$1 AND user_id=$2`,[id,actor]);
     await client.query(`INSERT INTO project_financial_summary(project_id,currency) VALUES($1,'EGP') ON CONFLICT DO NOTHING`,[id]);
     await log(client,id,actor,"project.created");
+    await addDemoLinks(client,id,demos,actor);
     await client.query("COMMIT");
     return Number(id);
   } catch(error) { await client.query("ROLLBACK"); if ((error as {code?:string}).code==="23505") throw new ProjectError("Project code already exists.",409); throw error; }

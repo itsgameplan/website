@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { isAdmin, type AppRole, type AppUser } from "@/lib/permissions";
 import { ProjectError } from "@/lib/projects";
 import { folderHue } from "@/lib/folder-color";
+import { countDemoLinks } from "@/lib/project-demos";
 import type { FormMessage, MessageKind } from "@/lib/messages";
 import { listInbox, type Box } from "@/lib/message-inbox";
 
@@ -162,7 +163,7 @@ export type FoldersData = Awaited<ReturnType<typeof listFolders>>;
 export async function getProject(id: string) {
   if (!/^[1-9]\d*$/.test(id)) throw new QueryError("Invalid project ID.", 404);
   const pid = BigInt(id);
-  const [row, members, tasks, milestones, activity] = await Promise.all([
+  const [row, members, tasks, milestones, activity, demoLinks] = await Promise.all([
     prisma.project.findFirst({ where: { id: pid, archived: false }, include: projectInclude }),
     prisma.project_member.findMany({
       where: { project_id: pid }, orderBy: { user: { name: "asc" } },
@@ -174,6 +175,7 @@ export async function getProject(id: string) {
       include: { project_task: { select: { status: true } } },
     }),
     prisma.project_activity.findMany({ where: { project_id: pid }, orderBy: { created_at: "desc" }, take: 50, include: { user: { select: { name: true } } } }),
+    countDemoLinks(id),
   ]);
   if (!row) throw new QueryError("Project not found.", 404);
   const [project] = await toCards([row]);
@@ -189,6 +191,7 @@ export async function getProject(id: string) {
       ...m, id: Number(m.id), project_id: Number(m.project_id), due_date: iso(m.due_date), created_at: m.created_at.toISOString(), updated_at: m.updated_at.toISOString(),
       task_count: project_task.length, done_count: project_task.filter((t) => t.status === "DONE").length,
     })),
+    demo_links: demoLinks,
     activity: activity.map(({ user, ...a }) => ({ ...a, id: Number(a.id), project_id: Number(a.project_id), created_at: a.created_at.toISOString(), actor_name: user?.name ?? null })),
   };
 }

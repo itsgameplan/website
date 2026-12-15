@@ -72,7 +72,7 @@ Your corrections always win over automatic matching.
 
 ## 5. Reading suggestions
 
-Suggestions appear on the project's **Intelligence** tab and in your notifications. Each one shows:
+Suggestions appear on the **Intelligence** page (filter it by project) and in your notifications. Each one shows:
 
 - **What it proposes**, with the current value next to the proposed one where relevant.
 - **Evidence**: exact quotes from the email. GamePlan checks that every quote really appears in the message; a suggestion without verifiable evidence is never shown.

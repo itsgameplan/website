@@ -56,8 +56,10 @@ export function IntelligencePanel({ user }: { user: AppUser }) {
   const { data: summaryData, error: summaryError, off } = useApi<{ summary: Summary | null }>("/api/admin/intelligence/summary");
 
   useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
+    const q = new URLSearchParams(window.location.search);
+    const t = q.get("tab"), p = q.get("project");
     if (t && TABS.some((x) => x.id === t)) queueMicrotask(() => setTab(t as Tab));
+    if (p && /^[1-9]\d*$/.test(p)) queueMicrotask(() => setProjectId(p));
   }, []);
   const choose = (t: Tab) => {
     setTab(t);

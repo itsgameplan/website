@@ -75,7 +75,8 @@
 .ga-drop { position: relative; display: grid !important; place-items: center; aspect-ratio: 16 / 10; border: 1px dashed rgba(245, 242, 233, .25); border-radius: 10px;
   overflow: hidden; cursor: pointer; background: var(--ga-bg); }
 .ga-drop:hover, .ga-drop:focus-within { border-color: var(--ga-amber); }
-.ga-drop img { width: 100%; height: 100%; object-fit: cover; }
+/* covers show the whole picture, whatever its shape */
+.ga-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .ga-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .ga-drop-wrap { display: grid; gap: 8px; align-content: start; }
 .ga-drop-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
@@ -86,7 +87,8 @@
 .ga-demo { background: var(--ga-panel); border: 1px solid var(--ga-line); border-radius: 12px; overflow: hidden; }
 .ga-demo-cover { aspect-ratio: 16 / 9; display: grid; place-items: center; color: var(--ga-muted);
   background: linear-gradient(135deg, #16263a, #0e1a28); border-bottom: 1px solid var(--ga-line); }
-.ga-demo-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ga-demo-cover { position: relative; }
+.ga-demo-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .ga-demo-body { padding: 16px 18px 18px; display: grid; gap: 8px; }
 .ga-demo-title { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
 .ga-demo-title h2 { margin: 0; font-size: 17px; line-height: 1.3; }
