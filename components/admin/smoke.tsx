@@ -9,15 +9,15 @@ import { useId, type ReactNode } from "react";
  */
 export function Smoke({ className = "", d = "M-20 330 C 180 330, 300 250, 430 170 S 700 30, 860 -10", hue = "amber" }: { className?: string; d?: string; hue?: "amber" | "violet" }) {
   const id = useId().replace(/:/g, "");
-  const [a, b] = hue === "violet" ? ["#8f7bff", "#d9cfff"] : ["#d8a45d", "#ffe2b8"];
+  const [a, b] = hue === "violet" ? ["rgb(var(--c-violet-lo))", "rgb(var(--c-violet-pale))"] : ["rgb(var(--c-accent))", "rgb(var(--c-accent-pale))"];
   const layer = (key: string, cls: string, children: ReactNode) => (
     <svg className={`gx-smoke-layer ${cls}`} viewBox="0 0 840 360" preserveAspectRatio="none" focusable="false">
       <defs>
         <linearGradient id={`${id}-${key}`} x1="0" x2="1" y1="1" y2="0">
-          <stop offset="0" stopColor={a} stopOpacity="0" />
-          <stop offset=".45" stopColor={a} stopOpacity=".55" />
-          <stop offset=".72" stopColor={b} stopOpacity="1" />
-          <stop offset="1" stopColor={a} stopOpacity="0" />
+          <stop offset="0" style={{ stopColor: a }} stopOpacity="0" />
+          <stop offset=".45" style={{ stopColor: a }} stopOpacity=".55" />
+          <stop offset=".72" style={{ stopColor: b }} stopOpacity="1" />
+          <stop offset="1" style={{ stopColor: a }} stopOpacity="0" />
         </linearGradient>
         <filter id={`${id}-haze`} x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="26" /></filter>
         <filter id={`${id}-glow`} x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="7" /></filter>

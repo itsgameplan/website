@@ -1,0 +1,55 @@
+/* Gameplan admin — colour themes. Every admin colour is one of these variables ("red green blue", so a rule can add its own
+   transparency: rgb(var(--c-accent) / .2)). A theme only replaces the values; add one here and in lib/admin-theme.ts.
+   accent = brand colour · blue, violet = second and third colours · green, red, warn, alert = meaning, so they stay recognisable
+   -pale / -hi = lighter, -lo / -dk = darker · bg → raised → panel → edge = surfaces, darkest first · ink = text on accent 
+   line, line-hi = the moving background light (unset: a random colour per page) */
+:root, [data-gx-theme="default"] {
+  --c-accent: 216 164 93; --c-accent-pale: 246 211 162; --c-accent-hi: 240 195 135; --c-accent-lo: 196 138 62; --c-accent-dk: 135 94 44; --c-ink: 23 35 50;
+  --c-blue: 127 178 255; --c-blue-pale: 156 195 255; --c-blue-lo: 79 140 232; --c-blue-dk: 30 64 120;
+  --c-violet: 182 156 255; --c-violet-pale: 201 188 255; --c-violet-lo: 124 108 240; --c-violet-dk: 58 48 140;
+  --c-green: 111 220 174; --c-green-pale: 167 220 196; --c-green-lo: 54 184 132; --c-green-dk: 20 84 62;
+  --c-red: 255 143 122; --c-red-pale: 255 183 166; --c-red-lo: 224 100 79; --c-red-dk: 100 34 34; --c-warn: 240 195 135; --c-alert: 242 183 73;
+  --c-bg: 7 17 28; --c-raised: 14 26 41; --c-panel: 20 36 56; --c-edge: 31 45 64; --c-text: 245 242 233; --c-soft: 211 220 231;
+}
+[data-gx-theme="ocean"] {
+  --c-accent: 64 196 232; --c-accent-pale: 186 236 250; --c-accent-hi: 132 220 246; --c-accent-lo: 24 124 184; --c-accent-dk: 14 78 128; --c-ink: 4 24 40;
+  --c-blue: 122 162 255; --c-blue-pale: 172 198 255; --c-blue-lo: 64 112 235; --c-blue-dk: 24 48 130;
+  --c-bg: 3 16 34; --c-raised: 7 28 54; --c-panel: 12 42 78; --c-edge: 22 60 102; --c-text: 234 244 251; --c-soft: 200 220 238;
+  --c-line: rgb(64 196 232); --c-line-hi: rgb(200 244 255);
+}
+/* gold, silver and bronze on black */
+[data-gx-theme="gold"] {
+  --c-accent: 232 184 48; --c-accent-pale: 255 230 150; --c-accent-hi: 250 212 96; --c-accent-lo: 176 124 16; --c-accent-dk: 110 78 10; --c-ink: 30 22 4;
+  --c-blue: 200 208 218; --c-blue-pale: 226 231 238; --c-blue-lo: 140 150 165; --c-blue-dk: 62 68 78;
+  --c-violet: 222 154 108; --c-violet-pale: 244 204 174; --c-violet-lo: 176 104 56; --c-violet-dk: 84 48 26; --c-warn: 255 160 70;
+  --c-bg: 12 10 6; --c-raised: 24 20 12; --c-panel: 40 33 18; --c-edge: 62 52 30; --c-text: 250 244 228; --c-soft: 228 218 196;
+  --c-line: rgb(232 184 48); --c-line-hi: rgb(255 240 190);
+}
+/* greys; only green, red and warnings keep a trace of colour */
+[data-gx-theme="mono"] {
+  --c-accent: 222 222 222; --c-accent-pale: 250 250 250; --c-accent-hi: 240 240 240; --c-accent-lo: 120 120 120; --c-accent-dk: 66 66 66; --c-ink: 18 18 18;
+  --c-blue: 190 190 190; --c-blue-pale: 214 214 214; --c-blue-lo: 138 138 138; --c-blue-dk: 62 62 62;
+  --c-violet: 160 160 160; --c-violet-pale: 196 196 196; --c-violet-lo: 108 108 108; --c-violet-dk: 50 50 50;
+  --c-green: 172 206 188; --c-green-pale: 203 223 212; --c-green-lo: 120 156 136; --c-green-dk: 46 64 54;
+  --c-red: 238 152 140; --c-red-pale: 243 196 188; --c-red-lo: 196 98 86; --c-red-dk: 84 38 34; --c-warn: 220 202 160; --c-alert: 220 202 160;
+  --c-bg: 12 12 12; --c-raised: 24 24 24; --c-panel: 36 36 36; --c-edge: 54 54 54; --c-text: 242 242 242; --c-soft: 214 214 214;
+  --c-line: rgb(170 170 170); --c-line-hi: rgb(255 255 255);
+}
+/* folder colours are chosen by people and stay in every theme; here they are toned down, except while being picked */
+:root[data-gx-theme="mono"] :is(.gx-fcard:not(:has(.gx-hue-range)), .gx-folder-hued, .gx-demo-links .is-folder) { filter: grayscale(.85); }
+
+/* the selector in the top bar */
+.gx-theme { position: relative; }
+.gx-theme-pop { position: absolute; top: calc(100% + 10px); right: 0; z-index: 60; width: 226px; max-height: calc(100dvh - 90px); overflow-y: auto; padding: 8px; border-radius: 16px;
+  background: rgb(var(--c-raised) / .96); border: 1px solid var(--gx-glass-line); box-shadow: 0 20px 50px rgba(0, 0, 0, .5); }
+.gx-theme-pop section { display: grid; gap: 2px; }
+.gx-theme-pop section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--gx-glass-line); }
+.gx-theme-pop h2 { margin: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--ga-muted); }
+.gx-theme-pop button > span { display: grid; place-items: center; width: 22px; color: var(--ga-muted); }
+.gx-theme-pop button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--ga-text); font: 500 14px/1 inherit; font-family: inherit; text-align: start; cursor: pointer; }
+.gx-theme-pop button:hover, .gx-theme-pop button.is-on { background: rgba(255, 255, 255, .08); }
+.gx-theme-pop button:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: -2px; }
+.gx-theme-pop button > svg { margin-inline-start: auto; color: var(--ga-amber); }
+.gx-theme-pop i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3); background: linear-gradient(135deg, rgb(var(--c-accent)) 50%, rgb(var(--c-panel)) 50%); }
+/* phones: hang from the bar itself, so it can't run off the left edge */
+@media (max-width: 640px) { .gx-theme { position: static; } .gx-theme-pop { right: 12px; } }

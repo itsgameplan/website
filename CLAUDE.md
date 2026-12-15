@@ -11,5 +11,6 @@ Public site, staff workspace (`/admin`), client portal (`/[lang]/client`) and an
 - Money is integer minor units and is never added across currencies. Progress comes only from `lib/progress.ts`. `DATE` values are `"YYYY-MM-DD"` strings.
 - Every AI call goes through `meteredCall` in `lib/intelligence/ai/provider.ts`.
 - Filters and tabs live in the address (`components/admin/url-state.ts`).
+- Admin colours come only from the theme variables in `app/admin/themes.css`, as `rgb(var(--c-accent) / .2)`; never write a fixed colour in an admin stylesheet or component.
 - Checks: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`; `tests/e2e` needs a running local server.
 - Leave SEO, metadata and public marketing pages alone unless asked.

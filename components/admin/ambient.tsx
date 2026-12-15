@@ -2,15 +2,20 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useBackground } from "@/components/admin/appearance";
 import { useQuality } from "@/components/admin/quality";
+import { makeScene, SceneView, type Scene } from "@/components/admin/scenes";
+import type { Background } from "@/lib/admin-theme";
 
-type Line = { id: number; d: string; a: string; b: string; leaving: boolean; from?: number };
+type Shown = { id: number; leaving: boolean; from?: number };
+type Line = Shown & { d: string; a: string; b: string };
+type Item = Line | (Shown & { scene: Scene });
 
 const W = 1600;
 const H = 900;
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 
-/** One smooth wave across the whole screen, in a random shape and a random vivid hue. */
+/** One smooth wave across the whole screen, in a random shape and a random vivid hue (or the theme's own colour). */
 function makeLine(id: number): Line {
   const segments = Math.random() < 0.5 ? 3 : 4;
   const x0 = -120;
@@ -29,7 +34,7 @@ function makeLine(id: number): Line {
     prevY = ny;
   }
   const hue = Math.floor(Math.random() * 360);
-  return { id, d, a: `hsl(${hue} 90% 60%)`, b: `hsl(${(hue + 24) % 360} 100% 86%)`, leaving: false };
+  return { id, d, a: `var(--c-line, hsl(${hue} 90% 60%))`, b: `var(--c-line-hi, hsl(${(hue + 24) % 360} 100% 86%))`, leaving: false };
 }
 
 /** Is this click a same-site navigation to another page (so the current line should start dimming now)? */
@@ -42,32 +47,36 @@ function navigatesAway(event: MouseEvent, path: string) {
 }
 
 /**
- * The background light: a single continuous line. Every page (a navigation or a reload) gets a new
- * line with a random shape and colour that fades up from nothing; the previous one dims away.
+ * The background: the neon line, or one of the scenes. Every page (a navigation or a reload) gets a new one with a
+ * random shape that makes its entrance while the previous one leaves; choosing another background does the same.
  */
-export function AmbientLine() {
+export function Ambient() {
   const path = usePathname();
+  const background = useBackground();
   const quality = useQuality();
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Item[]>([]);
   const nextId = useRef(0);
   const root = useRef<HTMLDivElement>(null);
   const pathRef = useRef(path);
+  const make = (kind: Background): Item => { const id = nextId.current++; return kind === "neon" ? makeLine(id) : { id, leaving: false, scene: makeScene(kind) }; };
+  const makeRef = useRef(() => make(background));
+  useEffect(() => { makeRef.current = () => make(background); });
 
   // mark every showing line as leaving, fading out from however bright it is right now (no flash)
-  const dimAll = (add?: Line) => {
+  const dimAll = (add?: Item) => {
     const now = new Map<number, number>();
     root.current?.querySelectorAll<HTMLElement>(".gx-line[data-id]").forEach((el) => now.set(Number(el.dataset.id), Number(getComputedStyle(el).opacity)));
     setLines((prev) => [...prev.map((line) => (line.leaving ? line : { ...line, leaving: true, from: now.get(line.id) ?? 1 })), ...(add ? [add] : [])]);
   };
 
-  // new page: dim whatever is showing and start a fresh line (random, so only ever on the client)
+  // new page or background: send off whatever is showing and start a fresh one (random, so only ever on the client)
   useEffect(() => {
     pathRef.current = path;
     const frame = requestAnimationFrame(() => {
-      dimAll(makeLine(nextId.current++));
+      dimAll(make(background));
     });
     return () => cancelAnimationFrame(frame);
-  }, [path]);
+  }, [path, background]);
 
   // drop lines once they have faded out
   useEffect(() => {
@@ -86,7 +95,7 @@ export function AmbientLine() {
       // if the navigation never happens, bring a line back
       clearTimeout(fallback);
       fallback = setTimeout(() => {
-        if (pathRef.current === from) setLines((prev) => [...prev, makeLine(nextId.current++)]);
+        if (pathRef.current === from) setLines((prev) => [...prev, makeRef.current()]);
       }, 4000);
     };
     const onUnload = () => root.current?.classList.add("is-unloading");
@@ -107,11 +116,11 @@ export function AmbientLine() {
     <svg className={`gx-line-layer ${cls}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" focusable="false">
       <defs>
         <linearGradient id={`gx-line-${line.id}-${key}`} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor={line.a} stopOpacity="0" />
-          <stop offset=".22" stopColor={line.a} stopOpacity=".7" />
-          <stop offset=".55" stopColor={line.b} stopOpacity="1" />
-          <stop offset=".82" stopColor={line.a} stopOpacity=".7" />
-          <stop offset="1" stopColor={line.a} stopOpacity="0" />
+          <stop offset="0" style={{ stopColor: line.a }} stopOpacity="0" />
+          <stop offset=".22" style={{ stopColor: line.a }} stopOpacity=".7" />
+          <stop offset=".55" style={{ stopColor: line.b }} stopOpacity="1" />
+          <stop offset=".82" style={{ stopColor: line.a }} stopOpacity=".7" />
+          <stop offset="1" style={{ stopColor: line.a }} stopOpacity="0" />
         </linearGradient>
         <filter id={`gx-line-${line.id}-haze`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="34" /></filter>
         <filter id={`gx-line-${line.id}-glow`} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="8" /></filter>
@@ -127,7 +136,9 @@ export function AmbientLine() {
 
   return (
     <div ref={root} className="gx-ambient" aria-hidden="true">
-      {quality !== "low" && lines.map((line) => (
+      {lines.map((line) => ("scene" in line ? (
+        <div key={line.id} className={`gx-scene gx-scene-${line.scene.kind} ${line.leaving ? "is-leaving" : ""}`}><SceneView id={line.id} scene={line.scene} /></div>
+      ) : quality === "low" ? null : (
         <div key={line.id} data-id={line.id} className={`gx-line ${line.leaving ? "is-leaving" : ""}`} style={line.leaving ? ({ ["--gx-line-from" as string]: line.from ?? 1 }) : undefined}>
           <div className="gx-line-drift">
             <div className="gx-line-glow">
@@ -141,7 +152,7 @@ export function AmbientLine() {
             {layer(line, "g2", "", <path className="gx-line-core" d={line.d} pathLength={1} stroke={`url(#gx-line-${line.id}-g2)`} strokeWidth="2" fill="none" strokeLinecap="round" />)}
           </div>
         </div>
-      ))}
+      )))}
     </div>
   );
 }

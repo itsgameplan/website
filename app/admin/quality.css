@@ -20,23 +20,23 @@
 .gx-quality-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); }
 .gx-quality-options button { padding: 7px 2px; border: 0; border-radius: 7px; background: transparent; color: var(--ga-muted); font: 600 11.5px/1 inherit; font-family: inherit; cursor: pointer; }
 .gx-quality-options button:hover { color: var(--ga-text); }
-.gx-quality-options button.is-on { background: var(--ga-amber); color: #172332; }
+.gx-quality-options button.is-on { background: var(--ga-amber); color: rgb(var(--c-ink)); }
 .gx-quality-options button:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 1px; }
 .gx-quality p { margin: 0; }
 
 /* ── medium and low: no backdrop blur, nothing that redraws every frame ── */
 html:is([data-gx-quality="medium"], [data-gx-quality="low"]) {
   /* panels become nearly solid instead of frosted */
-  --gx-glass: rgba(17, 29, 44, .9);
-  --gx-glass-strong: rgba(31, 45, 64, .9);
+  --gx-glass: rgb(var(--c-raised) / .9);
+  --gx-glass-strong: rgb(var(--c-edge) / .9);
   --gx-blur: 0px;
 
   *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  .ga-top { background: rgba(7, 15, 25, .95); }
-  .ga-side { background: rgba(7, 15, 25, .6); }
-  .gx-me-pop, .gx-bell-pop, .gp-task-dialog { background-color: #101d2e !important; }
-  .ga-login-card { background: linear-gradient(145deg, #1c2b3f, #111e2e); }
-  .gi-drawer::backdrop, .gi-dialog::backdrop { background: rgba(3, 8, 14, .75); }
+  .ga-top { background: rgb(var(--c-bg) / .95); }
+  .ga-side { background: rgb(var(--c-bg) / .6); }
+  .gx-me-pop, .gx-bell-pop, .gp-task-dialog { background-color: rgb(var(--c-raised)) !important; }
+  .ga-login-card { background: linear-gradient(145deg, rgb(var(--c-edge)), rgb(var(--c-raised))); }
+  .gi-drawer::backdrop, .gi-dialog::backdrop { background: rgb(var(--c-bg) / .75); }
 
   /* the background holds still: the colour fields stop drifting and the line is drawn once (its wisp layer is not rendered) */
   .ga-body::before, .ga-body::after, .gx-line-drift { animation: none !important; will-change: auto; }
@@ -51,9 +51,9 @@ html:is([data-gx-quality="medium"], [data-gx-quality="low"]) {
 
 /* ── low: no decoration, no motion ── */
 html[data-gx-quality="low"] {
-  --gx-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 8px rgba(2, 8, 18, .3);
+  --gx-shadow: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 2px 8px rgb(var(--c-bg) / .3);
 
-  .gx-ambient, .gx-smoke, .ga-body::before, .ga-body::after { display: none !important; }
+  .gx-smoke, .ga-body::before, .ga-body::after { display: none !important; }
 
   /* animations jump to their end state and transitions are instant; spinners and progress bars are restored below */
   *, *::before, *::after {

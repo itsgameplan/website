@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Search, Settings, Sparkles } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Settings, Sparkles } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { NotificationBell } from "@/components/admin/notification-bell";
 import { QualityPicker } from "@/components/admin/quality";
+import { ThemePicker } from "@/components/admin/theme-picker";
 
 const SECTIONS = [
   { href: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard, admin: false, finance: false },
@@ -55,8 +56,8 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
             </span>
           )}
           <div className="ga-top-user">
-            <Link href="/admin/projects" className="gx-icon-round" aria-label="Search projects"><Search size={18} /></Link>
-                        <NotificationBell unread={unread} onUnread={setUnread} />
+            <ThemePicker />
+            <NotificationBell unread={unread} onUnread={setUnread} />
             <details className="gx-me-menu">
               <summary className="gx-me">
                 <span className="gx-me-avatar" aria-hidden="true">{initials(user.name || user.email)}</span>

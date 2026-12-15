@@ -1,0 +1,51 @@
+/* Gameplan admin — backgrounds other than the neon line (which is in glass.css). Each scene is drawn once; everything that moves
+   is a transform, an opacity or a clip, and as transitions, so leaving half-way through an entrance carries on from there.
+   The element is in its "away" state at first (@starting-style) and again with .is-leaving, removed after 1.1s. */
+html:is([data-gx-bg="ribbon"], [data-gx-bg="dunes"], [data-gx-bg="prism"], [data-gx-bg="void"]) .ga-body {
+  &::before, &::after { display: none; }
+}
+html[data-gx-bg="void"] :is(.ga-body, .gx-backdrop) { background: #000; }
+.gx-scene, .gx-bg-float, .gx-bg-layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-gx-theme="mono"] { --ray-s: 0%; }
+
+/* ribbon: unrolls from the left, and is pulled out to the right */
+.gx-scene-ribbon { clip-path: inset(0 0 0 0); transition: clip-path 1.9s cubic-bezier(.4, 0, .15, 1); }
+@starting-style { .gx-scene-ribbon { clip-path: inset(0 100% 0 0); } }
+.gx-scene-ribbon.is-leaving { clip-path: inset(0 0 0 100%); transition: clip-path .9s cubic-bezier(.6, 0, .8, .4); }
+
+/* dunes: sheets stand up one after another like a pop-up book, front first, and drop back, rear first */
+.gx-scene-dunes .gx-bg-layer { transition: transform 1.2s var(--gx-ease) calc((4 - var(--i)) * 90ms); }
+@starting-style { .gx-scene-dunes .gx-bg-layer { transform: translateY(75%); } }
+.gx-scene-dunes.is-leaving .gx-bg-layer { transform: translateY(75%); transition: transform .7s cubic-bezier(.6, 0, .9, .5) calc(var(--i) * 70ms); }
+.gx-dune { fill: color-mix(in srgb, rgb(var(--c-accent)) calc(9% + var(--i) * 6%), rgb(var(--c-bg))); stroke: rgb(var(--c-accent-pale) / .16); stroke-width: 1.5; }
+.gx-dune-shadow { fill: none; stroke: rgba(0, 0, 0, .1); }
+
+/* prism: the pyramids rise, then the light arrives and travels on; leaving, the light goes out first and they fold flat */
+.gx-pyramid { transform-origin: 50% 100%; transition: transform 1s var(--gx-ease) calc(var(--i) * 120ms), opacity .8s calc(var(--i) * 120ms); }
+@starting-style { .gx-pyramid { transform: translateY(8%) scaleY(.6); opacity: 0; } }
+.gx-scene-prism.is-leaving .gx-pyramid { transform: scaleY(.1); opacity: 0; transition: transform .6s ease-in .25s, opacity .5s .35s; }
+.gx-ray { stroke: #fff; stroke-width: 3; stroke-opacity: .75; transition: transform .7s ease-out calc(.8s + var(--i) * .45s), opacity .3s calc(.8s + var(--i) * .45s); }
+g.gx-ray { stroke: none; }
+@starting-style { .gx-ray { transform: scale(0); opacity: 0; } }
+.gx-scene-prism.is-leaving .gx-ray { opacity: 0; transition: opacity .3s; }
+.gx-pyramid-left { fill: rgb(var(--c-soft) / .17); }
+.gx-pyramid-right { fill: rgb(var(--c-blue) / .09); }
+.gx-pyramid-left, .gx-pyramid-right { stroke: rgba(255, 255, 255, .42); stroke-width: 1.3; stroke-linejoin: round; }
+.gx-pyramid-back { fill: none; stroke: rgba(255, 255, 255, .14); }
+
+/* void: the glow swells out of a point and collapses back into it */
+.gx-void-glow { position: absolute; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--glow) / .3), rgb(var(--glow) / .1) 45%, transparent); transition: transform 2.4s var(--gx-ease), opacity 1.6s; }
+@starting-style { .gx-void-glow { transform: scale(.05); opacity: 0; } }
+.gx-scene-void.is-leaving .gx-void-glow { transform: scale(0); opacity: 0; transition: transform .8s cubic-bezier(.6, 0, .9, .4), opacity .8s ease-in; }
+
+/* slow idle movement, on devices that run everything */
+html[data-gx-quality="high"] {
+  .gx-bg-float { animation: gx-bg-float 22s ease-in-out infinite alternate; }
+  .gx-rays { animation: gx-bg-breathe 7s ease-in-out 3s infinite alternate; }
+}
+@keyframes gx-bg-float { to { transform: translate(1.5%, -2%) rotate(1.2deg); } }
+@keyframes gx-bg-breathe { to { opacity: .55; } }
+
+/* a reload or leaving the site, and people who asked for less motion: a plain fade, or none */
+.gx-ambient.is-unloading .gx-scene { opacity: 0; transition: opacity .5s; }
+@media (prefers-reduced-motion: reduce) { .gx-scene, .gx-scene * { animation: none !important; transition: none !important; } .gx-scene.is-leaving { display: none; } }
