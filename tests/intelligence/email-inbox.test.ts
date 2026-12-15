@@ -78,27 +78,38 @@ describe("inbox", () => {
 });
 
 describe("AI brief", () => {
-  test("summary, reply draft and suggested actions; stored and reused while the thread is unchanged", async () => {
+  test("one-sentence summary and one recommended action; stored and reused while the thread is unchanged", async () => {
     const { ensureBrief } = await inbox();
     const brief = await ensureBrief(owner, ask);
     assert.equal(brief.needsReply, true);
     assert.match(brief.summary, /Pat Client wrote/);
-    assert.match(brief.replyDraft, /^Hi Pat,/);
-    assert.equal(brief.actions[0].type, "REPLY");
-    const assign = brief.actions.find((a) => a.type === "ASSIGN_PROJECT");
-    assert.equal(assign?.projectId, acme, "the project ref is mapped back to the real project");
+    assert.deepEqual(brief.actions.map((a) => a.type), ["REPLY"]);
+    assert.equal(brief.fresh, true);
     const calls = await count(db.pool, `SELECT count(*) FROM ai_usage_record WHERE purpose='email:brief'`);
     await ensureBrief(owner, ask);
     assert.equal(await count(db.pool, `SELECT count(*) FROM ai_usage_record WHERE purpose='email:brief'`), calls, "no second model call");
+    await db.pool.query(`UPDATE email_thread_brief SET content_hash=(SELECT content_hash FROM email_thread WHERE id=$1) WHERE thread_id=$1`, [ask]);
+    assert.equal((await (await inbox()).emailThread(owner, ask)).brief?.fresh, false, "a brief in the older, longer format is rewritten when opened");
     await ensureBrief(owner, ask, true);
     assert.equal(await count(db.pool, `SELECT count(*) FROM ai_usage_record WHERE purpose='email:brief'`), calls + 1);
   });
 
-  test("a newsletter gets no reply draft, and Ignore is offered", async () => {
+  test("a newsletter needs no reply, and Ignore is recommended", async () => {
     const brief = await (await inbox()).ensureBrief(owner, news);
     assert.equal(brief.needsReply, false);
-    assert.equal(brief.replyDraft, "");
-    assert.ok(brief.actions.some((a) => a.type === "IGNORE_SENDER"));
+    assert.deepEqual(brief.actions.map((a) => a.type), ["IGNORE_SENDER"]);
+  });
+
+  test("a reply is drafted on request only, for the owner only, and nothing is stored or sent", async () => {
+    const { draftReply } = await inbox();
+    const sent = await count(db.pool, `SELECT count(*) FROM email_thread_reply`);
+    const { draft } = await draftReply(owner, ask);
+    assert.match(draft, /^Hi Pat,/);
+    assert.equal(await count(db.pool, `SELECT count(*) FROM ai_usage_record WHERE purpose='email:draft'`), 1);
+    assert.equal(await count(db.pool, `SELECT count(*) FROM email_thread_reply`), sent);
+    await assert.rejects(draftReply(other, ask), (e) => status(e) === 404 || status(e) === 403);
+    await db.pool.query(`UPDATE email_sync_preference SET allow_ai_processing=false WHERE connection_id=$1`, [conn]);
+    try { await assert.rejects(draftReply(owner, ask), /Allow AI processing/); } finally { await db.pool.query(`UPDATE email_sync_preference SET allow_ai_processing=true WHERE connection_id=$1`, [conn]); }
   });
 
   test("needs the member's permission and the workspace flag", async () => {
@@ -111,15 +122,15 @@ describe("AI brief", () => {
     await assert.rejects(ensureBrief(other, ask), (e) => status(e) === 404 || status(e) === 403);
   });
 
-  test("normaliseBrief drops unknown projects and already filed ones", async () => {
+  test("normaliseBrief keeps one possible action, skipping unknown and already filed projects", async () => {
     const { normaliseBrief } = await inbox();
     const refs = new Map([["P1", { id: "11", title: "One" }], ["P2", { id: "12", title: "Two" }]]);
     const act = (type: string, projectRef: string | null, taskTitle: string | null = null) => ({ type, label: type, detail: "", projectRef, taskTitle });
-    const out = normaliseBrief({ summary: "s", needsReply: true, urgency: "NORMAL", replyDraft: "Hello", actions: [act("ASSIGN_PROJECT", "P9"), act("ASSIGN_PROJECT", "P1"), act("ASSIGN_PROJECT", "P2"), act("CREATE_TASK", null, "Do it")] } as never, refs, ["11"]);
-    assert.deepEqual(out.actions.map((a) => [a.type, a.projectId]), [["REPLY", null], ["ASSIGN_PROJECT", "12"], ["CREATE_TASK", "11"]]);
-    const quiet = normaliseBrief({ summary: "s", needsReply: true, urgency: "LOW", replyDraft: "  ", actions: [act("REPLY", null)] } as never, refs, []);
-    assert.equal(quiet.needsReply, false, "no draft, no reply action");
-    assert.deepEqual(quiet.actions, []);
+    const best = (needsReply: boolean, actions: unknown[], linked: string[] = ["11"]) => normaliseBrief({ summary: "s", needsReply, urgency: "NORMAL", actions } as never, refs, linked).actions.map((a) => [a.type, a.projectId]);
+    assert.deepEqual(best(false, [act("ASSIGN_PROJECT", "P9"), act("ASSIGN_PROJECT", "P1"), act("ASSIGN_PROJECT", "P2")]), [["ASSIGN_PROJECT", "12"]]);
+    assert.deepEqual(best(false, [act("CREATE_TASK", null, "Do it")]), [["CREATE_TASK", "11"]]);
+    assert.deepEqual(best(true, [act("ASSIGN_PROJECT", "P2")]), [["REPLY", null]], "an expected answer comes first");
+    assert.deepEqual(best(false, [act("REPLY", null)]), [["MARK_DONE", null]], "there is always a recommendation");
   });
 });
 

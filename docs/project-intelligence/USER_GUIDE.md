@@ -149,8 +149,9 @@ The **Messages** page has a switch at the top: **Website messages** (the forms) 
 
 - **Needs reply / All email / Handled**: a thread needs a reply while the other side wrote last. It moves to Handled when you reply from GamePlan or press **Mark as handled**.
 - **Filters**: by sender domain, by project, a search box, and **Approved domains only** (the domains in your sync rules, plus the client contacts and tracked email of your projects).
-- **AI summary**: open a thread to get a short summary, a suggested reply and suggested actions. This needs AI on email to be enabled for the workspace and your own **Allow AI summaries** choice (the banner on the page, or Email settings).
-- **One click**: **Send reply** sends the reply (edit it first if you like) from your Gmail, in the same conversation, to the person who wrote last. **File under a project** shares the thread with that project. **Create a task** adds a task there. **Ignore sender** hides their mail. Nothing is sent or changed until you press a button.
+- **AI summary**: open a thread to get a one-sentence summary with the recommended action underneath. This needs AI on email to be enabled for the workspace and your own **Allow AI summaries** choice (the banner on the page, or Email settings).
+- **Reply**: write your answer, or press **Draft email with AI** to have one written into the reply box. Send it as it is, or edit it first. **Draft again** writes a new one.
+- **One click**: **Send reply** sends what is in the reply box from your Gmail, in the same conversation, to the person who wrote last. **File under a project** shares the thread with that project. **Create a task** adds a task there. **Ignore sender** hides their mail. Nothing is sent or changed until you press a button.
 - **Notifications**: new mail shows in the bell, and "Reply needed" when the AI thinks an answer is expected. The notification opens the thread.
 
 ## Tracked email on a project

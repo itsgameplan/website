@@ -312,7 +312,11 @@
 .ge-mail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 13px; }
 .ge-mail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-geist-sans), system-ui, sans-serif; font-size: 14px; line-height: 1.6; }
 .ge-side { display: grid; gap: 14px; align-content: start; padding-top: 14px; }
-.ge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ge-next { display: grid; gap: 6px; justify-items: start; padding-top: 10px; border-top: 1px solid rgba(165, 155, 255, .2); }
+.ge-reply { display: grid; gap: 10px; }
+.ge-reply-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ge-reply textarea { width: 100%; padding: 12px 14px; font: inherit; font-size: 14px; line-height: 1.6; resize: vertical; }
+.ge-reply textarea[aria-busy="true"] { opacity: .55; }
 .ge-action { font-size: 13px; }
 .ge-link { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--ga-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .ge-link:hover { color: var(--ga-text); }

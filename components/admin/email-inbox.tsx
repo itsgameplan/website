@@ -25,7 +25,7 @@ type InboxData =
     projects: { id: string; title: string }[]; threads: ThreadRow[];
   };
 type Action = { type: "REPLY" | "ASSIGN_PROJECT" | "CREATE_TASK" | "IGNORE_SENDER" | "MARK_DONE"; label: string; detail: string; projectId: string | null; projectTitle: string | null; taskTitle: string | null };
-type Brief = { summary: string; needsReply: boolean; urgency: string; replyDraft: string; provider: string; at: string | null; fresh: boolean; actions: Action[] };
+type Brief = { summary: string; needsReply: boolean; urgency: string; provider: string; at: string | null; fresh: boolean; actions: Action[] };
 type ThreadData = {
   thread: { id: string; subject: string; participants: string[]; lastMessageAt: string | null; handled: boolean; ignored: boolean };
   messages: { id: string; direction: string; from: string; fromName: string; to: string[]; sentAt: string | null; text: string }[];
@@ -54,8 +54,8 @@ async function connectGmail(sendScope: boolean) {
 }
 
 /**
- * Messages → Email: the signed-in member's own synced Gmail. Filter it, read the AI brief of a thread, and act on
- * it with one click (send the suggested reply, file it under a project, add a task, mark it done).
+ * Messages → Email: the signed-in member's own synced Gmail. Filter it, read a one-sentence AI summary of a
+ * thread with the recommended next action, and reply in place (write it, or let AI draft it, then edit or send).
  */
 export function EmailInbox({ toggle }: { toggle: ReactNode }) {
   const [view, setView] = useState<View>("inbox");
@@ -105,7 +105,7 @@ export function EmailInbox({ toggle }: { toggle: ReactNode }) {
   const allowAi = () => run("ai", async () => {
     await call("/api/admin/intelligence/gmail", send("PATCH", { allowAiProcessing: true }));
     reload();
-    return "AI summaries are on for your email. Open a thread to get its summary and suggested actions.";
+    return "AI summaries are on for your email. Open a thread to get its summary and recommended action.";
   });
 
   const head = (
@@ -152,7 +152,7 @@ export function EmailInbox({ toggle }: { toggle: ReactNode }) {
       {d?.ai === "needs_permission" && (
         <div className="ge-banner gx-glass gx-rise" role="status">
           <Sparkles size={16} aria-hidden="true" />
-          <span><strong>Let AI summarise your email?</strong> It writes a short summary, suggested actions and a reply draft for each thread. Nothing is sent without your click.</span>
+          <span><strong>Let AI summarise your email?</strong> It writes a one-sentence summary and a recommended action for each thread, and drafts a reply when you ask. Nothing is sent without your click.</span>
           <button type="button" className="ga-btn ga-btn-primary" onClick={allowAi} disabled={busy === "ai"}>{busy === "ai" ? "Turning on…" : "Allow AI summaries"}</button>
         </div>
       )}
@@ -246,7 +246,10 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
   const { data, error, loading, reload } = useApi<ThreadData>(path);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [briefing, setBriefing] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [drafted, setDrafted] = useState("");
+  const [drafting, setDrafting] = useState(false);
+  const replyBox = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [block, setBlock] = useState<string | null>(null);
@@ -256,12 +259,12 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
   const asked = useRef(false);
 
   const shown = brief ?? data?.brief ?? null;
-  const text = draft ?? shown?.replyDraft ?? "";
+  const recommended = shown?.actions[0] ?? null;
   const reason = block ?? (data && !data.reply.canSend ? data.reply.reason : null);
 
   const writeBrief = async (force: boolean) => {
     setBriefing(true); setErr("");
-    try { const r = await call<{ brief: Brief }>(path, send("POST", { action: "brief", force })); setBrief(r.brief); if (force) setDraft(null); onChanged(); }
+    try { const r = await call<{ brief: Brief }>(path, send("POST", { action: "brief", force })); setBrief(r.brief); onChanged(); }
     catch (e) { setErr(message(e, "Could not summarise this thread.")); }
     finally { setBriefing(false); }
   };
@@ -272,6 +275,19 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
     queueMicrotask(() => void writeBrief(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
+
+  // fills the reply box with an AI draft; the member edits it or sends it as it is
+  const draftWithAi = async () => {
+    const own = text.trim() && text !== drafted;
+    if (own && !confirm("Replace what you wrote with an AI draft?")) return;
+    setDrafting(true); setErr("");
+    try {
+      const r = await call<{ draft: string }>(path, send("POST", { action: "draft" }));
+      setText(r.draft); setDrafted(r.draft);
+      requestAnimationFrame(() => { replyBox.current?.focus({ preventScroll: true }); replyBox.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+    } catch (e) { setErr(message(e, "Could not draft a reply.")); }
+    finally { setDrafting(false); }
+  };
 
   const act = async (key: string, body: Record<string, unknown>, ok: string, close = false) => {
     setBusy(key); setErr(""); onNote(null);
@@ -301,13 +317,13 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
     finally { setBusy(""); }
   };
   const runAction = (a: Action, key: string) => {
-    if (a.type === "REPLY") return void sendReply();
+    if (a.type === "REPLY") return void draftWithAi();
     if (a.type === "ASSIGN_PROJECT" && a.projectId) return void act(key, { action: "assign", projectId: a.projectId }, `Filed under ${a.projectTitle}. It now shows on that project's Communications tab.`);
     if (a.type === "CREATE_TASK" && a.projectId) return void act(key, { action: "task", projectId: a.projectId, title: a.taskTitle }, `Task added to ${a.projectTitle}.`);
     if (a.type === "IGNORE_SENDER") return void act(key, { action: "ignore" }, "Sender ignored. Their mail no longer shows here.", true);
     if (a.type === "MARK_DONE") return void act(key, { action: "done" }, "Marked as handled.", true);
   };
-  const ICON: Record<Action["type"], ReactNode> = { REPLY: <Send size={14} />, ASSIGN_PROJECT: <FolderInput size={14} />, CREATE_TASK: <ListPlus size={14} />, IGNORE_SENDER: <Ban size={14} />, MARK_DONE: <CheckCheck size={14} /> };
+  const ICON: Record<Action["type"], ReactNode> = { REPLY: <Sparkles size={14} />, ASSIGN_PROJECT: <FolderInput size={14} />, CREATE_TASK: <ListPlus size={14} />, IGNORE_SENDER: <Ban size={14} />, MARK_DONE: <CheckCheck size={14} /> };
 
   if (!data) return <div className="ga-msg-body ge-body"><p className="ga-muted ga-small">{error || (loading ? "Loading…" : "")}</p></div>;
   const confirmed = data.links.filter((l) => l.status === "CONFIRMED");
@@ -332,28 +348,32 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
           {shown ? <p className="gi-summary-text">{shown.summary}</p>
             : briefing ? <p className="ga-muted ga-small">Reading the thread…</p>
             : data.ai === "on" ? <p className="ga-muted ga-small">No summary yet.</p>
-            : <p className="ga-muted ga-small">{data.ai === "needs_permission" ? "Allow AI summaries (banner above) to get a summary, suggested actions and a reply draft." : "AI summaries of email are turned off for this workspace."}</p>}
-          {shown && shown.actions.length > 0 && (
-            <div className="ge-actions" aria-label="Suggested actions">
-              {shown.actions.map((a, i) => {
-                const key = `a${i}`;
-                const isDone = done.includes(key);
-                return (
-                  <button key={key} type="button" className={`ga-btn ${a.type === "REPLY" ? "ga-btn-primary" : "ga-btn-ghost"} ge-action`} title={a.detail} disabled={Boolean(busy) || isDone || (a.type === "REPLY" && Boolean(reason))}
-                    onClick={() => runAction(a, key)}>
-                    {isDone ? <CheckCheck size={14} /> : ICON[a.type]}{busy === key || (a.type === "REPLY" && busy === "reply") ? "Working…" : a.label}
-                  </button>
-                );
-              })}
+            : <p className="ga-muted ga-small">{data.ai === "needs_permission" ? "Allow AI summaries (banner above) to get a summary, a recommended action and reply drafts." : "AI summaries of email are turned off for this workspace."}</p>}
+          {recommended && (
+            <div className="ge-next">
+              <span className="ga-label">Recommended action</span>
+              <button type="button" className="ga-btn ga-btn-ghost ge-action" disabled={Boolean(busy) || drafting || briefing || done.includes("recommended") || (recommended.type === "REPLY" && data.ai !== "on")}
+                onClick={() => runAction(recommended, "recommended")}>
+                {done.includes("recommended") ? <CheckCheck size={14} /> : ICON[recommended.type]}{busy === "recommended" ? "Working…" : recommended.label}
+              </button>
+              {recommended.detail && <small className="ga-muted">{recommended.detail}</small>}
             </div>
           )}
           {data.ai === "on" && <button type="button" className="ge-link" onClick={() => writeBrief(true)} disabled={briefing}><RefreshCw size={12} className={briefing ? "ga-spin" : ""} />{briefing ? "Summarising…" : shown ? "Summarise again" : "Summarise"}</button>}
         </div>
 
-        <label className="ga-draft">
-          <span className="ga-label">{shown?.replyDraft && draft === null ? "Suggested reply · edit before sending" : "Reply"}{data.reply.to ? ` to ${data.reply.to}` : ""}</span>
-          <textarea dir="auto" rows={7} value={text} onChange={(e) => setDraft(e.target.value)} placeholder="Write a reply…" />
-        </label>
+        <section className="ge-reply" aria-label="Reply">
+        <div className="ge-reply-head">
+          <span className="ga-label">Reply{data.reply.to ? ` to ${data.reply.to}` : ""}</span>
+          {data.ai === "on" && data.reply.to && (
+            <button type="button" className="ga-btn ga-btn-ghost ge-action" onClick={draftWithAi} disabled={drafting || busy === "reply"}>
+              <Sparkles size={14} className={drafting ? "ga-spin" : ""} />{drafting ? "Drafting…" : drafted ? "Draft again" : "Draft email with AI"}
+            </button>
+          )}
+        </div>
+        <textarea ref={replyBox} dir="auto" rows={8} value={text} onChange={(e) => setText(e.target.value)} readOnly={drafting} aria-busy={drafting} aria-label="Reply text"
+          placeholder={data.ai === "on" ? "Write a reply, or let AI draft one…" : "Write a reply…"} />
+        {drafted && text === drafted && !drafting && <small className="ga-muted">AI draft. Read it, edit it if you like, then send.</small>}
         {reason ? (
           <div className="ge-block">
             <p className="ga-small">{BLOCK_TEXT[reason] ?? "Replies can't be sent from GamePlan right now."}</p>
@@ -366,12 +386,13 @@ function ThreadDetail({ id, projects, onChanged, onNote, onClose, standalone }: 
         ) : (
           <div className="ga-draft-send">
             <div className="ga-actions">
-              <button type="button" className="ga-btn ga-btn-primary" onClick={sendReply} disabled={busy === "reply" || !text.trim()}><Send size={15} />{busy === "reply" ? "Sending…" : "Send reply"}</button>
+              <button type="button" className="ga-btn ga-btn-primary" onClick={sendReply} disabled={busy === "reply" || drafting || !text.trim()}><Send size={15} />{busy === "reply" ? "Sending…" : "Send reply"}</button>
             </div>
             <small className="ga-muted">Sends from {data.reply.from ?? "your Gmail"} to {data.reply.to}, in this thread.</small>
           </div>
         )}
         <ErrorNote message={err} />
+        </section>
 
         <div className="ge-file">
           <span className="ga-label">Projects</span>

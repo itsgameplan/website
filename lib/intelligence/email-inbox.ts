@@ -3,8 +3,8 @@ import { isAdmin, type AppUser } from "@/lib/permissions";
 import { AccessError, freshUser, isId, projectAccess, requireThreadOwner, visibleProjectIds } from "@/lib/intelligence/access";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { hasSendScope } from "@/lib/intelligence/google-oauth";
-import { assertBudget, getProvider, recordUsage, withConcurrency } from "@/lib/intelligence/ai/provider";
-import { anthropicBrief, mockBrief, type Brief, type BriefActionType, type BriefInput } from "@/lib/intelligence/ai/brief";
+import { AiResponseError, assertBudget, getProvider, recordUsage, withConcurrency } from "@/lib/intelligence/ai/provider";
+import { anthropicBrief, anthropicDraft, mockBrief, mockDraft, type Brief, type BriefActionType, type BriefInput } from "@/lib/intelligence/ai/brief";
 import { assignThread, ignoreThread } from "@/lib/intelligence/mailbox";
 import { notifyUser } from "@/lib/intelligence/notify";
 
@@ -47,6 +47,8 @@ export type InboxQuery = { view?: EmailView; domain?: string; approvedOnly?: boo
 
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 const PAGE = 25;
+/** Part of a stored brief's hash: raise it when the brief's format changes, so older ones are rewritten when opened. */
+const BRIEF_VERSION = "v2:";
 
 /** threads of one connection with their latest message; `waiting` = the other side wrote last and it is not marked done */
 const BASE = `SELECT t.id, t.subject, t.participants, t.message_count, t.last_message_at, t.match_state, t.handled_at, t.content_hash,
@@ -89,7 +91,7 @@ export async function emailInbox(user: AppUser, query: InboxQuery = {}) {
 
   const [list, total, counts, domains, projects] = await Promise.all([
     pool.query(`WITH b AS (${BASE})
-      SELECT b.*, br.summary, br.needs_reply, br.urgency, br.actions, (br.content_hash = b.content_hash) AS brief_fresh,
+      SELECT b.*, br.summary, br.needs_reply, br.urgency, br.actions, (br.content_hash = '${BRIEF_VERSION}' || b.content_hash) AS brief_fresh,
         COALESCE((SELECT json_agg(json_build_object('projectId', l.project_id::text, 'projectTitle', pr.title, 'status', l.status, 'shared', l.shared) ORDER BY l.score DESC)
           FROM project_email_link l JOIN project pr ON pr.id=l.project_id AND pr.archived=false
           WHERE l.thread_id=b.id AND l.status<>'REJECTED' AND (${vis}::bigint[] IS NULL OR l.project_id = ANY(${vis}::bigint[]))), '[]'::json) AS links
@@ -124,10 +126,10 @@ export type EmailInboxData = Awaited<ReturnType<typeof emailInbox>>;
 /* ───────────── one thread ───────────── */
 
 export type StoredAction = { type: BriefActionType; label: string; detail: string; projectId: string | null; projectTitle: string | null; taskTitle: string | null };
-type BriefRow = { summary: string; needs_reply: boolean; urgency: string; actions: unknown; reply_draft: string; provider: string; model: string; created_at: Date; content_hash: string };
+type BriefRow = { summary: string; needs_reply: boolean; urgency: string; actions: unknown; provider: string; model: string; created_at: Date; content_hash: string };
 
 const toBrief = (b: BriefRow, threadHash: string) => ({
-  summary: b.summary, needsReply: b.needs_reply, urgency: b.urgency, replyDraft: b.reply_draft, provider: b.provider, at: iso(b.created_at), fresh: b.content_hash === threadHash,
+  summary: b.summary, needsReply: b.needs_reply, urgency: b.urgency, provider: b.provider, at: iso(b.created_at), fresh: b.content_hash === BRIEF_VERSION + threadHash,
   actions: (typeof b.actions === "string" ? JSON.parse(b.actions) : b.actions ?? []) as StoredAction[],
 });
 
@@ -181,7 +183,10 @@ async function briefInput(threadId: string, owner: AppUser) {
   return { input, refs, hash: t.rows[0].content_hash, linked: links.rows.map((l) => String(l.project_id)) };
 }
 
-/** Model output → what is stored: refs mapped back to real projects, unknown refs dropped, lengths capped. */
+/**
+ * Model output → what is stored: refs mapped back to real projects, unknown refs dropped, lengths capped. Keeps the
+ * one action to recommend: replying when an answer is expected, otherwise the first one that is possible.
+ */
 export function normaliseBrief(out: Brief, refs: Map<string, { id: string; title: string }>, linked: string[]) {
   const actions: StoredAction[] = [];
   for (const a of out.actions.slice(0, 6)) {
@@ -191,14 +196,16 @@ export function normaliseBrief(out: Brief, refs: Map<string, { id: string; title
       project ??= [...refs.values()].find((p) => p.id === linked[0]) ?? null;
       if (!project || !a.taskTitle?.trim()) continue;
     }
-    if (a.type === "REPLY" && !(out.needsReply && out.replyDraft.trim())) continue;
+    if (a.type === "REPLY" && !out.needsReply) continue;
     if (actions.some((x) => x.type === a.type && x.projectId === (project?.id ?? null))) continue;
     const scoped = a.type === "ASSIGN_PROJECT" || a.type === "CREATE_TASK";
     actions.push({ type: a.type, label: clip(a.label, 80) || a.type, detail: clip(a.detail, 240), projectId: scoped ? project!.id : null, projectTitle: scoped ? project!.title : null, taskTitle: a.type === "CREATE_TASK" ? clip(a.taskTitle, 160) : null });
   }
-  const needsReply = out.needsReply && Boolean(out.replyDraft.trim());
-  if (needsReply && !actions.some((a) => a.type === "REPLY")) actions.unshift({ type: "REPLY", label: "Send the suggested reply", detail: "The latest message is waiting for your answer.", projectId: null, projectTitle: null, taskTitle: null });
-  return { summary: clip(out.summary, 1500), needsReply, urgency: out.urgency, actions: actions.slice(0, 4), replyDraft: needsReply ? clip(out.replyDraft, 8000) : "" };
+  const plain = { projectId: null, projectTitle: null, taskTitle: null };
+  const best = out.needsReply
+    ? actions.find((a) => a.type === "REPLY") ?? { type: "REPLY" as const, label: "Reply", detail: "The latest message is waiting for your answer.", ...plain }
+    : actions[0] ?? { type: "MARK_DONE" as const, label: "Mark as done", detail: "Nothing is waiting on you.", ...plain };
+  return { summary: clip(out.summary.replace(/\s+/g, " ").trim(), 400), needsReply: out.needsReply, urgency: out.urgency, actions: [best] };
 }
 
 async function generateBrief(threadId: string, owner: AppUser) {
@@ -210,20 +217,39 @@ async function generateBrief(threadId: string, owner: AppUser) {
   await recordUsage({ projectId: null, userId: owner.id, analysisId: null, provider: provider.name, model: result.model, purpose: "email:brief", usage: result.usage });
   const b = normaliseBrief(result.output, refs, linked);
   await pool.query(
-    `INSERT INTO email_thread_brief(thread_id,content_hash,summary,needs_reply,urgency,actions,reply_draft,provider,model) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)
+    `INSERT INTO email_thread_brief(thread_id,content_hash,summary,needs_reply,urgency,actions,provider,model) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)
      ON CONFLICT(thread_id) DO UPDATE SET content_hash=EXCLUDED.content_hash, summary=EXCLUDED.summary, needs_reply=EXCLUDED.needs_reply, urgency=EXCLUDED.urgency,
-       actions=EXCLUDED.actions, reply_draft=EXCLUDED.reply_draft, provider=EXCLUDED.provider, model=EXCLUDED.model, created_at=now()`,
-    [threadId, hash, b.summary, b.needsReply, b.urgency, JSON.stringify(b.actions), b.replyDraft, provider.name, result.model.slice(0, 100)]);
+       actions=EXCLUDED.actions, reply_draft='', provider=EXCLUDED.provider, model=EXCLUDED.model, created_at=now()`,
+    [threadId, BRIEF_VERSION + hash, b.summary, b.needsReply, b.urgency, JSON.stringify(b.actions), provider.name, result.model.slice(0, 100)]);
   return (await storedBrief(threadId))!;
+}
+
+/** Owner of the thread, with both AI gates open. */
+async function requireAi(user: AppUser, threadId: string) {
+  await requireThreadOwner(user, threadId);
+  const conn = await connectionOf(user.id);
+  const state = conn ? aiState(conn) : "off";
+  if (state === "off") throw new AccessError("AI on email is not enabled for this workspace.", 409);
+  if (state === "needs_permission") throw new AccessError("Allow AI processing of your email first.", 409);
+}
+
+/** Writes a reply draft for the member to send or edit. Nothing is stored or sent here. */
+export async function draftReply(user: AppUser, threadId: string) {
+  await requireAi(user, threadId);
+  const { input } = await briefInput(threadId, user);
+  if (!input.emails.some((e) => e.direction === "INBOUND")) throw new AccessError("There is no one to reply to in this thread yet.", 409);
+  await assertBudget();
+  const provider = await getProvider();
+  const result = await withConcurrency(async () => (provider.name === "mock" ? mockDraft(input) : anthropicDraft(input)));
+  await recordUsage({ projectId: null, userId: user.id, analysisId: null, provider: provider.name, model: result.model, purpose: "email:draft", usage: result.usage });
+  const draft = clip(result.output.reply, 8000).trim();
+  if (!draft) throw new AiResponseError("The AI returned an empty draft. Try again.", true);
+  return { draft };
 }
 
 /** The brief for a thread the member opened: the stored one while the thread is unchanged, otherwise a new one. */
 export async function ensureBrief(user: AppUser, threadId: string, force = false) {
-  await requireThreadOwner(user, threadId);
-  const conn = await connectionOf(user.id);
-  const state = conn ? aiState(conn) : "off";
-  if (state === "off") throw new AccessError("AI summaries of email are not enabled for this workspace.", 409);
-  if (state === "needs_permission") throw new AccessError("Allow AI processing of your email first.", 409);
+  await requireAi(user, threadId);
   const existing = await storedBrief(threadId);
   if (existing?.fresh && !force) return existing;
   return generateBrief(threadId, user);
@@ -238,7 +264,7 @@ export async function setHandled(user: AppUser, threadId: string, handled: boole
 }
 
 /**
- * The buttons under a brief. Each one is something the member could do by hand and runs with their own rights:
+ * The recommended action under a summary, and the same buttons by hand. Each one is something the member could do by hand and runs with their own rights:
  * filing a thread shares it with the project (so it shows on that project's Communications tab and is analysed),
  * and creating a task needs edit rights on that project.
  */
