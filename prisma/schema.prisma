@@ -199,6 +199,8 @@ model project {
   service_status            String                     @default("NONE")
   manager_id                String?
   project_conversion        project_conversion?
+  project_plan_import       project_plan_import[]
+  project_plan_item         project_plan_item[]
 
   @@index([status, due_date], map: "project_status_due_idx", where: raw("(archived = false)"))
 }
@@ -376,16 +378,17 @@ model project_member {
 }
 
 model project_milestone {
-  id           BigInt         @id @default(autoincrement())
-  project_id   BigInt
-  title        String
-  description  String         @default("")
-  due_date     DateTime?      @db.Date
-  position     Int            @default(0)
-  created_at   DateTime       @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime       @default(now()) @db.Timestamptz(6)
-  project      project        @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  project_task project_task[]
+  id                BigInt              @id @default(autoincrement())
+  project_id        BigInt
+  title             String
+  description       String              @default("")
+  due_date          DateTime?           @db.Date
+  position          Int                 @default(0)
+  created_at        DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime            @default(now()) @db.Timestamptz(6)
+  project           project             @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_task      project_task[]
+  project_plan_item project_plan_item[]
 
   @@index([project_id, due_date], map: "project_milestone_project_due_idx")
 }
@@ -426,23 +429,27 @@ model project_payment {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model project_task {
-  id                BigInt             @id @default(autoincrement())
+  id                BigInt                    @id @default(autoincrement())
   project_id        BigInt
   milestone_id      BigInt?
   title             String
-  description       String             @default("")
+  description       String                    @default("")
   assignee_id       String?
-  status            String             @default("TODO")
-  priority          String             @default("NORMAL")
-  due_at            DateTime?          @db.Timestamptz(6)
-  weight            Int                @default(1)
-  completed_at      DateTime?          @db.Timestamptz(6)
-  created_at        DateTime           @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime           @default(now()) @db.Timestamptz(6)
-  user              user?              @relation(fields: [assignee_id], references: [id], onUpdate: NoAction)
-  project_milestone project_milestone? @relation(fields: [milestone_id], references: [id], onUpdate: NoAction)
-  project           project            @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  status            String                    @default("TODO")
+  priority          String                    @default("NORMAL")
+  due_at            DateTime?                 @db.Timestamptz(6)
+  weight            Int                       @default(1)
+  completed_at      DateTime?                 @db.Timestamptz(6)
+  created_at        DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime                  @default(now()) @db.Timestamptz(6)
+  user              user?                     @relation(fields: [assignee_id], references: [id], onUpdate: NoAction)
+  project_milestone project_milestone?        @relation(fields: [milestone_id], references: [id], onUpdate: NoAction)
+  project           project                   @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_plan_item project_plan_item[]
+  waits_for         project_task_dependency[] @relation("dependency_task")
+  waited_for_by     project_task_dependency[] @relation("dependency_on")
 
+  @@unique([id, project_id], map: "project_task_id_project_uidx")
   @@index([assignee_id, due_at], map: "project_task_assignee_due_idx")
   @@index([milestone_id], map: "project_task_milestone_idx")
   @@index([project_id, status], map: "project_task_project_status_idx")
@@ -488,6 +495,8 @@ model user {
   project_task                                              project_task[]
   demo                                                      demo[]                    @relation("demo_owner")
   session                                                   session[]
+  plan_imports_created                                      project_plan_import[]     @relation("plan_created_by")
+  plan_imports_approved                                     project_plan_import[]     @relation("plan_approved_by")
 }
 
 model verification {
@@ -517,4 +526,71 @@ model project_demo_link {
   @@unique([project_id, folder_id])
   @@index([demo_id], map: "project_demo_link_demo_idx")
   @@index([folder_id], map: "project_demo_link_folder_idx")
+}
+
+model project_plan_import {
+  id                BigInt              @id @default(autoincrement())
+  project_id        BigInt
+  plan_key          String
+  revision          Int?
+  status            String
+  stage             String?
+  source_kind       String
+  source_name       String
+  source_digest     String
+  source_text       String?
+  extracts          Json                @default("{}")
+  original          Json?
+  proposal          Json?
+  review            Json                @default("{}")
+  version           Int                 @default(1)
+  error             String?
+  processing_ms     Int?
+  result            Json?
+  created_by        String?
+  approved_by       String?
+  applied_at        DateTime?           @db.Timestamptz(6)
+  created_at        DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime            @default(now()) @db.Timestamptz(6)
+  project           project             @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  creator           user?               @relation("plan_created_by", fields: [created_by], references: [id], onUpdate: NoAction)
+  approver          user?               @relation("plan_approved_by", fields: [approved_by], references: [id], onUpdate: NoAction)
+  project_plan_item project_plan_item[]
+
+  @@index([project_id, id(sort: Desc)], map: "project_plan_import_project_idx")
+}
+
+model project_plan_item {
+  project_id          BigInt
+  plan_key            String
+  kind                String
+  item_key            String
+  milestone_id        BigInt?
+  task_id             BigInt?
+  import_id           BigInt
+  base                Json
+  details             Json                @default("{}")
+  updated_at          DateTime            @default(now()) @db.Timestamptz(6)
+  project             project             @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  project_milestone   project_milestone?  @relation(fields: [milestone_id], references: [id], onUpdate: NoAction)
+  project_task        project_task?       @relation(fields: [task_id], references: [id], onUpdate: NoAction)
+  project_plan_import project_plan_import @relation(fields: [import_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([project_id, plan_key, kind, item_key])
+  @@index([task_id], map: "project_plan_item_task_idx")
+  @@index([milestone_id], map: "project_plan_item_milestone_idx")
+  @@index([import_id], map: "project_plan_item_import_idx")
+}
+
+model project_task_dependency {
+  project_id    BigInt
+  task_id       BigInt
+  depends_on_id BigInt
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  task          project_task @relation("dependency_task", fields: [task_id, project_id], references: [id, project_id], onDelete: Cascade, onUpdate: NoAction)
+  depends_on    project_task @relation("dependency_on", fields: [depends_on_id, project_id], references: [id, project_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([task_id, depends_on_id])
+  @@index([project_id], map: "project_task_dependency_project_idx")
+  @@index([depends_on_id], map: "project_task_dependency_on_idx")
 }

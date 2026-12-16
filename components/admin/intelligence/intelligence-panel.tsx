@@ -151,6 +151,7 @@ function Overview({ admin, onOpen, summary: s, error }: { admin: boolean; onOpen
 /** What AI spend without a project was for (ai_usage_record.purpose). Analyses land here once their project is deleted. */
 const PURPOSES: Record<string, string> = {
   "email:brief": "Email summaries", "email:draft": "Email reply drafts", "website:draft": "Website reply drafts",
+  "project_plan:extract": "Reading long project plans", "project_plan:generate": "Preparing project plans", "project_plan:review": "Correcting project plans",
   "analysis:fast": "Analyses of deleted projects", "analysis:reasoning": "Deeper analyses of deleted projects",
 };
 

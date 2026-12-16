@@ -51,3 +51,12 @@ Everything that talks to GitHub or Cloudflare ran against a simulator, never a r
 | Private demos through Cloudflare Access | Requires external configuration | U | As above; a guest's end needs the worker to run |
 | Server apps on Workers | Requires external configuration | U | The least certain part; see DEPLOYMENT_ARCHITECTURE |
 | Convert a deployed demo | Working and complete | U B | – |
+
+## Added in Wave 4 (16 Dec 2026)
+
+| Area | State |
+| --- | --- |
+| Import a plan from JSON | Works, no AI needed |
+| Plan from a document or brief | Works with the stand-in; real model not yet measured |
+| Review, approve, revise | Works |
+| Task dependencies | Shown in the task window; edited in a plan |

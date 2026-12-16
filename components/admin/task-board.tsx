@@ -21,6 +21,8 @@ export type BoardTask = {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  /** tasks this one waits for (a reminder, not a lock: the status stays a person's decision) */
+  depends_on?: number[];
 };
 
 type Member = { id: string; name: string };
@@ -190,14 +192,14 @@ export function TaskBoard({ projectId, tasks, members, milestones, userId, canEd
       onClose={() => { setSelectedId(null); setCreating(null); returnFocus.current?.focus(); }}
       onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
       <div className="gp-task-dialog-head"><div><span className="ga-label">{selected ? `Task #${selected.id}` : "New task"}</span><h2 id="gp-task-dialog-title">{selected?.title || "Add task"}</h2></div><button type="button" className="gp-task-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}><X size={20} /></button></div>
-      {(selected || creating) && <TaskForm key={selected?.id ?? `new-${creating}`} task={selected ?? null} startStatus={creating ?? "TODO"} members={members} milestones={milestones} canEdit={canEdit} canMove={selected ? canMove(selected) : canEdit}
+      {(selected || creating) && <TaskForm key={selected?.id ?? `new-${creating}`} task={selected ?? null} waitsFor={tasks.filter((t) => selected?.depends_on?.includes(t.id))} startStatus={creating ?? "TODO"} members={members} milestones={milestones} canEdit={canEdit} canMove={selected ? canMove(selected) : canEdit}
         onSave={save} onDelete={remove} onCancel={() => dialog.current?.close()} />}
     </dialog>
   </section>;
 }
 
-function TaskForm({ task, startStatus, members, milestones, canEdit, canMove, onSave, onDelete, onCancel }: {
-  task: BoardTask | null; startStatus: TaskStatus; members: Member[]; milestones: Milestone[]; canEdit: boolean; canMove: boolean;
+function TaskForm({ task, waitsFor, startStatus, members, milestones, canEdit, canMove, onSave, onDelete, onCancel }: {
+  task: BoardTask | null; waitsFor: BoardTask[]; startStatus: TaskStatus; members: Member[]; milestones: Milestone[]; canEdit: boolean; canMove: boolean;
   onSave: (fields: Record<string, unknown>) => Promise<string>; onDelete: () => Promise<string>; onCancel: () => void;
 }) {
   // controlled fields: what was typed stays when a save fails
@@ -228,12 +230,14 @@ function TaskForm({ task, startStatus, members, milestones, canEdit, canMove, on
     void run(() => onSave(task ? Object.fromEntries(Object.entries(fields).filter(([key]) => key in changed)) : fields));
   }
 
+  const dependencies = waitsFor.length > 0 && <div className="gp-task-waits"><strong>Waits for</strong><ul>{waitsFor.map((t) => <li key={t.id}>{t.title} <small className="ga-muted">{STATUS_LABELS[asStatus(t.status)]}</small></li>)}</ul></div>;
   if (readOnly && task) return <>
     <dl className="gp-task-readonly">
       <dt>Status</dt><dd>{STATUS_LABELS[asStatus(task.status)]}</dd><dt>Priority</dt><dd>{task.priority.toLowerCase()}</dd><dt>Assignee</dt><dd>{task.assignee_name || "Unassigned"}</dd>
       <dt>Due</dt><dd>{dueText(task.due_at)}</dd><dt>Milestone</dt><dd>{milestones.find((m) => m.id === task.milestone_id)?.title || "None"}</dd><dt>Weight</dt><dd>{task.weight}</dd>
       <dt>Description</dt><dd>{task.description || "No description."}</dd>
     </dl>
+    {dependencies}
   </>;
 
   const removedAssignee = task?.assignee_id && !members.some((m) => m.id === task.assignee_id);
@@ -241,6 +245,7 @@ function TaskForm({ task, startStatus, members, milestones, canEdit, canMove, on
     {task && <div className="gp-task-dialog-info"><span>Created {new Date(task.created_at).toLocaleDateString()}</span><span>Updated {new Date(task.updated_at).toLocaleDateString()}</span>{task.completed_at && <span>Completed {new Date(task.completed_at).toLocaleDateString()}</span>}</div>}
     <label>Title<input value={form.title} onChange={set("title")} disabled={!canEdit} required maxLength={160} autoFocus={!task} /></label>
     <label>Description<textarea value={form.description} onChange={set("description")} disabled={!canEdit} rows={4} maxLength={3000} placeholder="Add details for this task" /></label>
+    {dependencies}
     <div className="gp-task-dialog-fields">
       <label>Status<select value={form.status} onChange={set("status")}>{TASK_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}</select></label>
       <label>Priority<select value={form.priority} onChange={set("priority")} disabled={!canEdit}><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option></select></label>

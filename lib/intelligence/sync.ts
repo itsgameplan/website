@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { projectContactEmails, projectTrackedSources } from "@/lib/contacts";
+import { projectContactEmails, projectTrackedSources } from "@/lib/contact-emails";
 import { pool } from "@/lib/db";
 import { parseGmailMessage, type ParsedMessage } from "@/lib/intelligence/email-parse";
 import { checkEligibility, defaultPreferences, gmailQuery, type SyncPreferences } from "@/lib/intelligence/eligibility";

@@ -5,7 +5,7 @@ import { AiResponseError, AiUnavailableError, requestTimeoutMs, type CallSize, t
 
 /**
  * The one Anthropic client (server side only, key from ANTHROPIC_API_KEY) behind thread analysis, email briefs and
- * drafts, and website reply drafts. Callers run it inside meteredCall, which checks and records the cost.
+ * drafts, website reply drafts, and project planning. Callers run it inside meteredCall, which checks and records the cost.
  */
 type Params = Anthropic.MessageCreateParamsNonStreaming;
 export type MessagesClient = { messages: { create(params: Params, options?: Anthropic.RequestOptions): PromiseLike<Anthropic.Message> } };
@@ -36,9 +36,9 @@ export const usageOf = (m: Anthropic.Message): Usage => ({
 export const textOf = (m: Anthropic.Message) => m.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 export const sizeOf = (params: Params): CallSize => ({ model: params.model, text: JSON.stringify(params), maxOutputTokens: params.max_tokens });
 
-/** One request. A person waiting for the answer gets a shorter timeout and one retry instead of two. */
-export async function send(params: Params, interactive = false) {
-  try { return await getClient().messages.create(params, interactive ? { timeout: Math.min(requestTimeoutMs(), 60_000), maxRetries: 1 } : undefined); }
+/** One request. A person waiting for the answer gets a shorter timeout and one retry instead of two; `timeoutMs` (long background work) is tried once. */
+export async function send(params: Params, interactive = false, timeoutMs?: number) {
+  try { return await getClient().messages.create(params, timeoutMs ? { timeout: timeoutMs, maxRetries: 0 } : interactive ? { timeout: Math.min(requestTimeoutMs(), 60_000), maxRetries: 1 } : undefined); }
   catch (error) {
     // meteredCall records the estimated cost of a call that timed out
     if (error instanceof Anthropic.APIConnectionTimeoutError) Object.assign(error, { mayBeBilled: true });
@@ -58,9 +58,9 @@ export function structuredRequest(r: { model: string; maxTokens: number; effort:
 }
 
 /** Sends a structured request. An answer we can't use still throws with its tokens (`billed`), because they were paid for. */
-export async function askStructured<T>(params: Params, schema: z.ZodType<T>, o: { refused: string; cutOff: string; retryCutOff: boolean; interactive?: boolean }) {
+export async function askStructured<T>(params: Params, schema: z.ZodType<T>, o: { refused: string; cutOff: string; retryCutOff: boolean; interactive?: boolean; timeoutMs?: number }) {
   let response: Anthropic.Message;
-  try { response = await send(params, o.interactive); } catch (error) { throw toAiError(error); }
+  try { response = await send(params, o.interactive, o.timeoutMs); } catch (error) { throw toAiError(error); }
   const billed = { model: response.model, usage: usageOf(response) };
   if (response.stop_reason === "refusal") throw new AiResponseError(o.refused, false, billed);
   if (response.stop_reason === "max_tokens") throw new AiResponseError(o.cutOff, o.retryCutOff, billed);

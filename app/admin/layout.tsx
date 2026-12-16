@@ -8,6 +8,7 @@ import "./workspace.css";
 import "./glass.css";
 import "./intelligence.css";
 import "./backgrounds.css";
+import "./plans.css";
 import "./quality.css";
 import { Ambient } from "@/components/admin/ambient";
 import { QualityMonitor } from "@/components/admin/quality";

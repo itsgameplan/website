@@ -1,0 +1,157 @@
+{
+  "schemaVersion": "1.0",
+  "planKey": "booking-site",
+  "revision": 1,
+  "project": {
+    "title": "Booking website",
+    "objective": "Let visitors of a small clinic request an appointment online."
+  },
+  "sources": [
+    {
+      "key": "S1",
+      "title": "Brief, section 1: Booking form"
+    },
+    {
+      "key": "S2",
+      "title": "Brief, section 2: Launch"
+    }
+  ],
+  "scope": {
+    "approved": [
+      "Online appointment request form",
+      "Launch on the client's domain"
+    ],
+    "excluded": [
+      "Online payment"
+    ]
+  },
+  "deliverables": [
+    {
+      "key": "D1",
+      "title": "Appointment request form",
+      "taskKeys": [
+        "T1",
+        "T2"
+      ],
+      "sourceRefs": [
+        "S1"
+      ]
+    },
+    {
+      "key": "D2",
+      "title": "Live website",
+      "taskKeys": [
+        "T3"
+      ],
+      "sourceRefs": [
+        "S2"
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "key": "M1",
+      "title": "Appointment requests",
+      "description": "Visitors can request an appointment and the clinic receives it.",
+      "objective": "Replace phone-only booking.",
+      "dueDate": null,
+      "acceptanceCriteria": [
+        "A test request reaches the clinic's inbox"
+      ],
+      "sourceRefs": [
+        "S1"
+      ]
+    },
+    {
+      "key": "M2",
+      "title": "Launch",
+      "description": "The website is live on the client's domain.",
+      "objective": null,
+      "dueDate": null,
+      "acceptanceCriteria": [
+        "The client approves the live website"
+      ],
+      "sourceRefs": [
+        "S2"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "key": "T1",
+      "milestoneKey": "M1",
+      "title": "Design the appointment request form for phone and desktop",
+      "description": "Form with name, phone number, preferred day and reason, including its error and success messages.",
+      "priority": "NORMAL",
+      "weight": 2,
+      "ownerRole": "Designer",
+      "dueAt": null,
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "The client approves the form on phone and desktop sizes"
+      ],
+      "sourceRefs": [
+        "S1"
+      ],
+      "basis": "EXPLICIT"
+    },
+    {
+      "key": "T2",
+      "milestoneKey": "M1",
+      "title": "Implement the appointment request form with server-side validation and email delivery",
+      "description": "Build the approved form, check every field on the server and email each request to the clinic.",
+      "priority": "HIGH",
+      "weight": 3,
+      "ownerRole": "Full-stack engineer",
+      "dueAt": null,
+      "dependsOn": [
+        "T1"
+      ],
+      "acceptanceCriteria": [
+        "A valid request arrives by email within one minute",
+        "An invalid phone number shows a clear message and sends nothing"
+      ],
+      "sourceRefs": [
+        "S1"
+      ],
+      "basis": "EXPLICIT"
+    },
+    {
+      "key": "T3",
+      "milestoneKey": "M2",
+      "title": "Publish the website on the client's domain and verify a live request",
+      "description": "Connect the domain with HTTPS and send one request through the live form.",
+      "priority": "HIGH",
+      "weight": 2,
+      "ownerRole": "DevOps engineer",
+      "dueAt": null,
+      "dependsOn": [
+        "T2"
+      ],
+      "acceptanceCriteria": [
+        "The domain opens over HTTPS",
+        "A request sent from the live website reaches the clinic"
+      ],
+      "sourceRefs": [
+        "S2"
+      ],
+      "basis": "EXPLICIT"
+    }
+  ],
+  "openQuestions": [
+    {
+      "question": "Which email address should receive appointment requests?",
+      "relatesTo": [
+        "T2"
+      ]
+    }
+  ],
+  "conflicts": [],
+  "ai": {
+    "enabled": false,
+    "complexity": null,
+    "reason": null,
+    "budgets": null,
+    "intents": []
+  }
+}

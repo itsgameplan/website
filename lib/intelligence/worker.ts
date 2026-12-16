@@ -28,6 +28,7 @@ async function handle(job: Job) {
     case "FOLLOW_UP_SCAN": return (await import("@/lib/intelligence/followups")).scanFollowUps();
     case "DIGEST": return (await import("@/lib/intelligence/digest")).sendDigests((p.kind as "DAILY" | "WEEKLY" | "MANAGEMENT") ?? "DAILY");
     case "EMAIL_BRIEF": return (await import("@/lib/intelligence/email-inbox")).briefAndNotify(p.threadId);
+    case "PROJECT_PLAN": return (await import("@/lib/planning/process")).processPlanImport(p.importId, job);
     case "RETENTION_SWEEP": return (await import("@/lib/intelligence/retention")).retentionSweep();
   }
 }

@@ -7,7 +7,7 @@ import { pool } from "@/lib/db";
  */
 export const JOB_KINDS = [
   "GMAIL_BACKFILL", "GMAIL_INCREMENTAL", "GMAIL_WATCH_RENEW", "GMAIL_RECONCILE_ALL",
-  "MATCH_THREAD", "ANALYZE_THREAD", "EXPIRE_SUGGESTIONS", "FOLLOW_UP_SCAN", "DIGEST", "RETENTION_SWEEP", "EMAIL_BRIEF",
+  "MATCH_THREAD", "ANALYZE_THREAD", "EXPIRE_SUGGESTIONS", "FOLLOW_UP_SCAN", "DIGEST", "RETENTION_SWEEP", "EMAIL_BRIEF", "PROJECT_PLAN",
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type Job = { id: string; kind: JobKind; connection_id: string | null; payload: Record<string, unknown>; attempts: number; max_attempts: number };
@@ -31,6 +31,16 @@ export async function claim(workerId: string, limit = 5): Promise<Job[]> {
      RETURNING id, kind, connection_id, payload, attempts, max_attempts`, [workerId, limit]);
   return rows.map((r) => ({ ...r, payload: typeof r.payload === "string" ? JSON.parse(r.payload) : r.payload }));
 }
+
+/** Claims one queued job by its idempotency key, so a request that just queued it can start it without waiting for the worker. */
+export async function claimByKey(key: string, workerId: string): Promise<Job | null> {
+  const { rows } = await pool.query<Job>(`UPDATE intelligence_job SET status='RUNNING', locked_at=now(), locked_by=$2, attempts=attempts+1, updated_at=now()
+    WHERE id=(SELECT id FROM intelligence_job WHERE idempotency_key=$1 AND status='QUEUED' AND run_after <= now() LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id, kind, connection_id, payload, attempts, max_attempts`, [key, workerId]);
+  return rows[0] ? { ...rows[0], payload: typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload } : null;
+}
+
+/** A long job says it is still alive, so it isn't handed to another worker. */
+export async function touch(id: string) { await pool.query(`UPDATE intelligence_job SET locked_at=now() WHERE id=$1 AND status='RUNNING'`, [id]); }
 
 export async function succeed(id: string) {
   await pool.query(`UPDATE intelligence_job SET status='SUCCEEDED', finished_at=now(), locked_at=NULL, last_error=NULL, updated_at=now() WHERE id=$1 AND status='RUNNING'`, [id]);

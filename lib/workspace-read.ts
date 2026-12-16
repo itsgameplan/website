@@ -147,7 +147,7 @@ export async function getProject(id: string) {
   const [project, members, tasks, milestones, activity, demoLinks, lifecycle] = await Promise.all([
     pool.query(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id = $1 AND p.archived = false`, [id]),
     pool.query(`SELECT u.id, u.name, u.email, m.can_edit, m.can_view_finance, m.joined_at FROM project_member m JOIN "user" u ON u.id = m.user_id WHERE m.project_id = $1 ORDER BY u.name, u.id`, [id]),
-    pool.query(`SELECT t.*, u.name AS assignee_name FROM project_task t LEFT JOIN "user" u ON u.id = t.assignee_id WHERE t.project_id = $1 ORDER BY t.created_at DESC, t.id DESC`, [id]),
+    pool.query(`SELECT t.*, u.name AS assignee_name, COALESCE(w.ids, '[]'::json) AS depends_on FROM project_task t LEFT JOIN "user" u ON u.id = t.assignee_id LEFT JOIN (SELECT task_id, json_agg(depends_on_id ORDER BY depends_on_id) AS ids FROM project_task_dependency WHERE project_id = $1 GROUP BY task_id) w ON w.task_id = t.id WHERE t.project_id = $1 ORDER BY t.created_at DESC, t.id DESC`, [id]),
     pool.query(`SELECT m.id, m.project_id, m.title, m.description, to_char(m.due_date, 'YYYY-MM-DD') AS due_date, m.position, m.created_at, m.updated_at FROM project_milestone m WHERE m.project_id = $1 ORDER BY m.position ASC, m.id ASC`, [id]),
     pool.query(`SELECT a.id, a.project_id, a.actor_id, a.action, a.metadata, a.created_at, u.name AS actor_name FROM project_activity a LEFT JOIN "user" u ON u.id = a.actor_id WHERE a.project_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT 50`, [id]),
     countDemoLinks(id),
@@ -168,7 +168,7 @@ export async function getProject(id: string) {
     tasks: tasks.rows.map(({ assignee_name, ...t }) => ({
       ...t, id: n(t.id), project_id: n(t.project_id), milestone_id: t.milestone_id == null ? null : n(t.milestone_id),
       due_at: iso(t.due_at as Date | null), completed_at: iso(t.completed_at as Date | null), created_at: iso(t.created_at as Date)!, updated_at: iso(t.updated_at as Date)!,
-      assignee_name: (assignee_name as string | null) ?? null,
+      assignee_name: (assignee_name as string | null) ?? null, depends_on: ((t.depends_on ?? []) as (string | number)[]).map(Number),
     })),
     milestones: milestones.rows.map((m) => {
       const own = byMilestone.get(String(m.id)) ?? [];

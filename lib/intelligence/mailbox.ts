@@ -5,7 +5,7 @@ import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { hasSendScope } from "@/lib/intelligence/google-oauth";
 import { defaultPreferences, hasAnySource, validatePreferences } from "@/lib/intelligence/eligibility";
 import { cancelBackfill, effectivePreferences, loadPreferences, savePreferences, startBackfill } from "@/lib/intelligence/sync";
-import { projectContactEmails } from "@/lib/contacts";
+import { projectContactEmails } from "@/lib/contact-emails";
 import { enqueue } from "@/lib/intelligence/jobs";
 import { removeSharedTraces, withdrawThread } from "@/lib/intelligence/retention";
 import { internalDomains } from "@/lib/intelligence/matching-store";
