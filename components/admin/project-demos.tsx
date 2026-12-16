@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Folder, MonitorPlay, X } from "lucide-react";
+import { Folder, MonitorPlay, X } from "lucide-react";
 import type { DemoLink, DemoTarget, ProjectDemo } from "@/lib/project-demos";
 import type { Demo } from "@/lib/demos";
 import { api, jsonInit } from "@/components/admin/credentials-box";
+import { DemoAddress } from "@/components/admin/hosting/parts";
 import { hueStyle, type Folders } from "@/components/admin/project-folders";
 import { rise } from "@/components/admin/motion";
 
@@ -20,7 +21,7 @@ export function DemoPicker({ value, onAdd, onRemove, busy = false }: { value: De
   useEffect(() => {
     let live = true;
     Promise.all([api<Folders>("/api/admin/demo-folders"), api<{ demos: Demo[] }>("/api/admin/demos")])
-      .then(([f, d]) => { if (live) setOptions([...f.folders.map((x) => ({ kind: "folder" as const, id: x.id, name: x.name, count: x.count, hue: x.hue })), ...d.demos.map((x) => ({ kind: "demo" as const, id: x.id, name: x.title }))]); })
+      .then(([f, d]) => { if (live) setOptions([...f.folders.map((x) => ({ kind: "folder" as const, id: x.id, name: x.name, count: x.count, hue: x.hue })), ...d.demos.filter((x) => !x.archivedAt).map((x) => ({ kind: "demo" as const, id: x.id, name: x.title }))]); })
       .catch((e) => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, []);
@@ -90,22 +91,21 @@ export function ProjectDemos({ id, canLink, cards = false, onChanged }: { id: st
       {cards && data && data.demos.length === 0 && <p className="gx-empty-line">{data.links.length ? "The linked folder has no demos yet." : "No demos linked to this project."}</p>}
       {cards && data && data.demos.length > 0 && (
         <div className="ga-demo-grid gx-project-demos">
-          {data.demos.map((d, i) => (
-            <article key={d.id} className="ga-demo gx-rise" style={rise(i)}>
-              <a className="ga-demo-cover" href={d.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${d.title}`}>
-                {d.imageUrl
-                  // eslint-disable-next-line @next/next/no-img-element
-                  ? <img src={d.imageUrl} alt="" />
-                  : <MonitorPlay size={30} aria-hidden="true" />}
-              </a>
+          {data.demos.map((d, i) => {
+            const cover = d.imageUrl
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={d.imageUrl} alt="" />
+              : <MonitorPlay size={30} aria-hidden="true" />;
+            return <article key={d.id} className="ga-demo gx-rise" style={rise(i)}>
+              {d.url ? <a className="ga-demo-cover" href={d.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${d.title}`}>{cover}</a> : <div className="ga-demo-cover">{cover}</div>}
               <div className="ga-demo-body">
                 <div className="ga-demo-title"><h2>{d.title}</h2></div>
-                <a className="ga-demo-link" href={d.url} target="_blank" rel="noopener noreferrer">{d.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
+                <DemoAddress url={d.url} />
                 {d.description && <p className="ga-muted ga-small">{d.description}</p>}
                 {d.folder && <p className="ga-muted ga-small gx-demo-folder"><Folder size={12} aria-hidden="true" />{d.folder}</p>}
               </div>
-            </article>
-          ))}
+            </article>;
+          })}
         </div>
       )}
     </div>

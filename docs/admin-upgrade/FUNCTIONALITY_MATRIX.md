@@ -38,3 +38,16 @@ Classes: Working and complete · Working with limitations · Partially implement
 | Sales role | Working and complete | U E B | – |
 | Delivery status, manager, ongoing service | Working and complete | U E B | – |
 | Signed contract | Requires further verification | U E | Real upload and download need storage credentials |
+
+## Added in Wave 3 (16 Dec 2026)
+
+Everything that talks to GitHub or Cloudflare ran against a simulator, never a real account.
+
+| Area | State | Evidence | What is limited |
+| --- | --- | --- | --- |
+| Demos with their own link | Working and complete | U B | – |
+| Archive and restore a demo | Working and complete | U B | – |
+| Deploy from GitHub, automatic updates, history, retry | Requires external configuration | U B, race on Postgres | Not yet run on real accounts |
+| Private demos through Cloudflare Access | Requires external configuration | U | As above; a guest's end needs the worker to run |
+| Server apps on Workers | Requires external configuration | U | The least certain part; see DEPLOYMENT_ARCHITECTURE |
+| Convert a deployed demo | Working and complete | U B | – |

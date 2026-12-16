@@ -70,3 +70,22 @@ Design: [DATABASE_PLAN.md](DATABASE_PLAN.md). Report: [WAVE_2_REPORT.md](WAVE_2_
 | GP-W2-012 | Documents and WAVE_2_REPORT | Lead | Done | – |
 
 The four bugs the QA tests found and the review findings are listed, with their fixes, in [TEST_RESULTS.md](TEST_RESULTS.md).
+
+## Wave 3
+
+Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_3_REPORT.md](WAVE_3_REPORT.md).
+
+| ID | Task and acceptance | Agent | Status | Main files |
+| --- | --- | --- | --- | --- |
+| GP-W3-001 | Verify Wave 2 on `main` | Lead | Done | – |
+| GP-W3-002 | Official documentation and architecture | Architect, GitHub, Cloudflare | Done | DEPLOYMENT_ARCHITECTURE |
+| GP-W3-003 | Additive schema, migration rehearsed twice on Wave 2 data | Database | Done | `lib/hosting-schema.ts` |
+| GP-W3-004 | GitHub App, repositories, detection, webhook | Backend | Done, simulated | `lib/hosting/github.ts`, `repositories.ts`, `detect.ts` |
+| GP-W3-005 | Cloudflare Pages, Workers Builds and Access | Backend | Done, simulated | `lib/hosting/cloudflare.ts` |
+| GP-W3-006 | Jobs, history, recovery | Backend | Done; raced on PostgreSQL | `lib/hosting/reconcile.ts` |
+| GP-W3-007 | Demos page, details, Settings | Frontend | Done; checked in the browser | `components/admin/hosting/` |
+| GP-W3-008 | Conversion keeps the accepted version | Backend | Done | `lib/demo-conversion.ts` |
+| GP-W3-009 | 28 acceptance tests | QA | Done: 13 bugs found, all fixed | `tests/wave3-*.test.ts` |
+| GP-W3-010 | Independent security and quality review | Review | Done | TEST_RESULTS |
+| GP-W3-011 | Documents and setup guides | Lead | Done | this folder |
+| GP-W3-012 | First live test with real accounts | Owner | **Open**: needs the accounts in GITHUB_SETUP and CLOUDFLARE_SETUP | – |

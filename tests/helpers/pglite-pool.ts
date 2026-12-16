@@ -64,3 +64,10 @@ export async function installTestDatabase() {
   for (const sql of [BASE_AUTH_SCHEMA, ROLE_SCHEMA, PROJECT_SCHEMA, COLLABORATION_SCHEMA, FINANCE_SCHEMA, INTELLIGENCE_SCHEMA, CLIENT_PORTAL_SCHEMA]) await db.exec(sql);
   return { pool, db };
 }
+
+/** The demo tables with everything added to them since (folders, project links, hosting). Repeatable, like the migration. */
+export async function addDemoTables(db: { exec: (sql: string) => Promise<unknown> }) {
+  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
+  const { HOSTING_SCHEMA } = await import("@/lib/hosting-schema");
+  for (const sql of [DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA, HOSTING_SCHEMA]) await db.exec(sql);
+}

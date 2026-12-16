@@ -29,9 +29,9 @@ export async function demoFolderId(value: unknown) {
 /** All folders; with `ownerId`, only the folders that hold that person's demos, counting only those. */
 export async function listDemoFolders(ownerId: string | null = null): Promise<DemoFolders> {
   const [folders, totals] = await Promise.all([
-    pool.query<{ id: string; name: string; hue: number | null; n: number; projects: number }>(`SELECT f.id, f.name, f.hue, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id AND ($1::text IS NULL OR d.owner_id=$1))::int AS n,
+    pool.query<{ id: string; name: string; hue: number | null; n: number; projects: number }>(`SELECT f.id, f.name, f.hue, (SELECT count(*) FROM demo d WHERE d.folder_id=f.id AND d.archived_at IS NULL AND ($1::text IS NULL OR d.owner_id=$1))::int AS n,
       (SELECT count(*) FROM project_demo_link l JOIN project p ON p.id=l.project_id AND p.archived=false WHERE l.folder_id=f.id)::int AS projects FROM demo_folder f WHERE $1::text IS NULL OR EXISTS (SELECT 1 FROM demo o WHERE o.folder_id=f.id AND o.owner_id=$1) ORDER BY lower(f.name), f.id`, [ownerId]),
-    pool.query<{ total: number; unfiled: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE folder_id IS NULL)::int AS unfiled FROM demo WHERE $1::text IS NULL OR owner_id=$1`, [ownerId]),
+    pool.query<{ total: number; unfiled: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE folder_id IS NULL)::int AS unfiled FROM demo WHERE archived_at IS NULL AND ($1::text IS NULL OR owner_id=$1)`, [ownerId]),
   ]);
   return { folders: folders.rows.map((f) => ({ id: Number(f.id), name: f.name, count: f.n, hue: folderHue(Number(f.id), f.hue), projects: f.projects })), unfiled: totals.rows[0]?.unfiled ?? 0, total: totals.rows[0]?.total ?? 0 };
 }

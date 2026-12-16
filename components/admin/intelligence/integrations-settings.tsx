@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CircleCheck, CircleDashed, Mail, Sparkles, TriangleAlert } from "lucide-react";
 import { call } from "@/components/admin/intelligence/shared";
+import { HostingIntegrations } from "@/components/admin/hosting/hosting-integrations";
 
 export type IntelligenceStatus = {
   enabled: boolean; gmail: boolean; ai: boolean; aiMode: "live" | "mock" | "off"; emailProcessing: boolean;
@@ -40,8 +41,8 @@ function State({ on, children }: { on: boolean; children: string }) {
   );
 }
 
-/** Settings → Integrations: where to find the Gmail connection and Project Intelligence, and what is switched on. */
-export function IntegrationsSettings() {
+/** Settings → Integrations: where to find the Gmail connection and Project Intelligence, and what is switched on. Admins also see demo hosting. */
+export function IntegrationsSettings({ admin }: { admin: boolean }) {
   const s = useIntelligenceStatus();
   return (
     <div className="gi-int">
@@ -97,6 +98,7 @@ export function IntegrationsSettings() {
           </div>
         )}
       </article>
+      {admin && <HostingIntegrations />}
     </div>
   );
 }

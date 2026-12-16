@@ -22,6 +22,11 @@ Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.
 | Project finance | Read, edit | Read with `can_view_finance` | Read, edit (assigned) | – | – | – | – |
 | Finance page and CSV | All | – | Assigned | – | – | – | – |
 | Demos page and guests | Yes | – | – | Own demos only | – | – | – |
+| Deploy a demo from an approved repository, redeploy, retry, disconnect, unpublish, archive | Yes | – | – | Own demos only | – | – | – |
+| Delete a demo's hosting (title typed) | Yes | – | – | Own demos, until it is a project | – | – | – |
+| Make a demo public; change branch or build settings | Yes | – | – | – | – | – | – |
+| Connect GitHub, approve repositories, check Cloudflare | Yes | – | – | – | – | – | – |
+| Open a private hosted demo's address | Yes | Only as a guest | Only as a guest | Own demos only | Only as a guest | Only as a guest | In their window |
 | Set a demo's owner, manage demo folders, link demos to a project | Yes | – | – | – | – | – | – |
 | Convert a demo into a project | Yes | – | – | Own demos only | – | – | – |
 | See a project's linked demos | Yes | Assigned | Assigned | Assigned | Assigned | Only demos opened for their email | Own demos, in their window |

@@ -13,6 +13,7 @@
 | email, suggestions, AI usage, jobs | `lib/intelligence/schema.ts` | `db:migrate` |
 | portal accounts, sessions, access | `lib/client-portal-schema.ts` | `db:migrate` |
 | `demo`, `demo_guest`, `demo_folder`, `project_demo_link`, `project_conversion` | `lib/demos-schema.ts` | `db:setup` + `db:migrate` |
+| `github_installation`, `github_repository`, `github_delivery`, `hosting_check`, `demo_hosting`, `demo_deployment`, `demo.archived_at` | `lib/hosting-schema.ts` | `db:migrate` |
 
 - The SQL strings are the source of truth. `prisma/schema.prisma` is a hand-kept, **partial mirror** (only what Prisma reads); it creates nothing. `db:pull` rewrites the whole file, so for one new column edit the mirror by hand.
 - `db:migrate` runs every string in one transaction, is safe to repeat, and never resets passwords. `db:setup` can reset the seeded admin's password, so it is not a deployment step.
@@ -66,6 +67,36 @@ COMMIT;
 ```
 
 For the same reason, attach no signed contract while the old and the new build run side by side. In the old build, deleting a converted demo fails with a general error; that is intended.
+
+## Wave 3 changes
+
+All in `lib/hosting-schema.ts`. Only additions: no existing row changes.
+
+| Change | Why |
+| --- | --- |
+| `github_installation`, `github_repository` | The connected account and its repositories by GitHub's own ids, so a rename or move changes nothing. At most one connected installation. `demo_allowed` starts as false |
+| `github_delivery` | Webhook ids already handled; cleared after a while |
+| `hosting_check` | Result of the last connection check, so a page never waits for a provider |
+| `demo_hosting` (one per demo, `ON DELETE RESTRICT`) | What people want (`state`, branch, settings, privacy), what Cloudflare has (`resource_id`, `host`, `applied_*`, `configured_at`) and the job itself (`due_at`, `locked_at`, `failures`, `wake`). Unique `request_key` and `resource_name` stop duplicates |
+| `demo_deployment` | History. Unique per provider id; at most one waiting request per demo |
+| `demo.archived_at` | Archive |
+| `project_conversion.accepted_repository_id`, `accepted_repository`, `accepted_deployment_url` | The accepted version, copied next to the Wave 2 columns `accepted_commit` and `accepted_deployment_id` |
+
+No credential is stored. A demo with hosting can't be deleted before Cloudflare confirmed the clean-up, so no site is ever forgotten.
+
+**Run `npm run db:migrate` before the new app starts**, also when the feature stays off: the Demos page reads the new tables.
+
+Rollback: redeploy the previous build and leave the tables. Before that, delete or unpublish hosted demos you don't want to keep, because the old build shows them as plain links and lets an admin delete nothing about their hosting. Archived demos show up again in the old build. To remove everything, only after the hosting of every demo is deleted:
+
+```sql
+BEGIN;
+SELECT demo_id, state FROM demo_hosting WHERE state <> 'DELETED'; -- must be empty
+DELETE FROM project_notification WHERE kind LIKE 'DEMO\_%';
+DROP TABLE demo_deployment, demo_hosting, hosting_check, github_delivery, github_repository, github_installation CASCADE;
+ALTER TABLE project_conversion DROP COLUMN accepted_repository_id, DROP COLUMN accepted_repository, DROP COLUMN accepted_deployment_url;
+ALTER TABLE demo DROP COLUMN archived_at;
+COMMIT;
+```
 
 ## Reading DATE columns
 

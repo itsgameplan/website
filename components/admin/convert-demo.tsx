@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, FolderKanban, X } from "lucide-react";
+import { FolderKanban, X } from "lucide-react";
 import type { ConversionOptions } from "@/lib/demo-conversion";
 import { api, jsonInit } from "@/components/admin/credentials-box";
+import { DemoAddress } from "@/components/admin/hosting/parts";
 
 /** Turns a won demo into a project, in a side panel. A native dialog: focus moves in, Escape closes, focus goes back to the button. */
 export function ConvertDemo({ demoId, title, onClose }: { demoId: number; title: string; onClose: () => void }) {
@@ -28,7 +29,7 @@ export function ConvertDemo({ demoId, title, onClose }: { demoId: number; title:
           <div>
             <h2 id="convert-title">Convert to project</h2>
             <p className="ga-muted">{options?.demo.title ?? title}</p>
-            {options && <a className="ga-demo-link" href={options.demo.url} target="_blank" rel="noreferrer">{options.demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} aria-hidden="true" /></a>}
+            {options && <DemoAddress url={options.demo.url} />}
           </div>
           <button type="button" className="ga-icon-btn" onClick={close} disabled={busy} aria-label="Close"><X size={16} /></button>
         </header>

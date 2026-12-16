@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { prisma } from "@/lib/db";
+import { pool, prisma } from "@/lib/db";
 import { Prisma } from "@/lib/generated/prisma/client";
+import { hostingOf, HOSTING_CLOSED } from "@/lib/hosting/read";
+import type { HostingView } from "@/lib/hosting/view";
+import { wakeDemo } from "@/lib/hosting/wake";
 import { hashPassword, randomPassword, verifyPassword } from "@/lib/passwords";
 import { assets, storageConfigured } from "@/lib/storage";
 
@@ -12,6 +15,8 @@ import { assets, storageConfigured } from "@/lib/storage";
 
 export type DemoGuest = { id: number; demoId: number; name: string; email: string; startsAt: string; endsAt: string; createdAt: string };
 export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[]; projects: DemoProject[];
+  /** set when it was deployed from GitHub; its url is empty until it is online */ hosting: HostingView | null;
+  archivedAt: string | null;
   /** the salesperson who looks after it */ owner: { id: string; name: string } | null;
   /** the project made from it once the deal was won */ converted: { projectId: number; title: string; archived: boolean; at: string; canOpen: boolean } | null };
 /** a project that shows this demo: linked itself, or through its (live) folder */
@@ -46,6 +51,7 @@ export function cleanUrl(raw: unknown) {
 
 /** The link without a user name and password in it, for copies that a whole project team sees. */
 export function withoutLogin(link: string) {
+  if (!link) return link; // a deployed demo that is not online has no link
   const url = new URL(link);
   url.username = ""; url.password = "";
   return url.toString();
@@ -81,7 +87,9 @@ export async function listDemos(ownerId: string | null = null): Promise<Demo[]> 
     }
     return [...found.values()];
   };
+  const hosting = await hostingOf(demos.map((d) => d.id));
   return Promise.all(demos.map(async (d) => ({
+    hosting: hosting.get(Number(d.id)) ?? null, archivedAt: d.archived_at?.toISOString() ?? null,
     id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(), folderId: d.folder_id == null ? null : Number(d.folder_id),
     imageUrl: await demoImageUrl(d.image_key),
     guests: d.demo_guest.map(toGuest),
@@ -111,7 +119,7 @@ export function imageExtension(image: File | null | undefined) {
 }
 
 /** Stores a cover image in the private bucket and returns its key (null when no file was sent). */
-async function storeImage(image: File | null | undefined) {
+export async function storeImage(image: File | null | undefined) {
   const ext = imageExtension(image);
   if (!ext || !image) return null;
   if (!storageConfigured()) throw new DemoError("Object storage is not configured (AWS_* missing), so images can't be stored.", 503);
@@ -119,7 +127,7 @@ async function storeImage(image: File | null | undefined) {
   await assets().upload(key, new Uint8Array(await image.arrayBuffer()), { contentType: image.type, cacheControl: "private, max-age=3600" });
   return key;
 }
-const dropImage = async (key: string | null) => {
+export const dropImage = async (key: string | null) => {
   // the cover a client accepted stays with the project's record, even after the demo gets a new one
   if (key && (await prisma.project_conversion.count({ where: { accepted_image_key: key } }))) return;
   if (key && storageConfigured()) return assets().delete(key).catch((err) => console.warn("[demos] image delete failed:", err));
@@ -163,10 +171,15 @@ export async function updateDemo(id: number, input: { title?: string; url?: stri
     if (prismaCode(err) === "P2003") throw new DemoError("Folder not found.", 404);
     throw err;
   }
+  if ("owner_id" in data) await wakeDemo(id); // the owner may open a private demo
   if ("image_key" in data && current.image_key && current.image_key !== data.image_key) await dropImage(current.image_key);
 }
 
+/** Removes our record. A demo with hosting keeps it until Cloudflare confirmed the clean-up, so nothing is left behind unseen. */
 export async function deleteDemo(id: number) {
+  const hosting = (await pool.query<{ state: string }>(`SELECT h.state FROM demo_hosting h WHERE h.demo_id=$1 AND NOT EXISTS (SELECT 1 FROM project_conversion c WHERE c.demo_id=$1)`, [id])).rows[0];
+  if (hosting && hosting.state !== "DELETED") throw new DemoError(hosting.state === "DELETING" ? "The hosting is still being deleted. Try again when that is done." : "Delete the hosting of this demo first.", 409);
+  if (hosting) await pool.query(`DELETE FROM demo_hosting WHERE demo_id=$1 AND state='DELETED'`, [id]);
   const removed = await prisma.demo.delete({ where: { id: BigInt(id) }, select: { image_key: true } }).catch((err) => {
     if (prismaCode(err) === "P2025") throw new DemoError("Demo not found.", 404);
     // a won demo is part of its project's history (ON DELETE RESTRICT)
@@ -193,6 +206,7 @@ export async function addGuest(demoId: number, input: { name: string; email: str
       data: { demo_id: BigInt(demoId), name: input.name, email: input.email, password_hash: await hashPassword(password), starts_at: start, ends_at: end },
       omit: { password_hash: true },
     });
+    await wakeDemo(demoId);
     return { guest: toGuest(guest), password };
   } catch (err) {
     const code = prismaCode(err);
@@ -220,12 +234,14 @@ export async function updateGuest(id: number, input: { startsAt?: unknown; endsA
     if (prismaCode(err) === "P2025") throw new DemoError("Guest not found.", 404);
     throw err;
   });
+  if (data.starts_at) await wakeDemo(String(guest.demo_id));
   return { guest: toGuest(guest), password };
 }
 
 export async function removeGuest(id: number) {
-  const { count } = await prisma.demo_guest.deleteMany({ where: { id: BigInt(id) } });
-  if (!count) throw new DemoError("Guest not found.", 404);
+  const { rows } = await pool.query<{ demo_id: string }>(`DELETE FROM demo_guest WHERE id=$1 RETURNING demo_id`, [id]);
+  if (!rows[0]) throw new DemoError("Guest not found.", 404);
+  await wakeDemo(rows[0].demo_id);
 }
 
 export type AccessResult =
@@ -248,7 +264,9 @@ export async function guestAccess(email: string, password: string): Promise<Acce
     return { ok: false, reason: "invalid" };
   }
   const now = Date.now();
-  const open = matches.filter((r) => r.starts_at.getTime() <= now && now < r.ends_at.getTime());
+  // an archived demo, or a deployed one that is offline, opens for nobody
+  const closed = new Set((await pool.query<{ id: string }>(`SELECT d.id FROM demo d WHERE d.id IN (SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)) AND (d.archived_at IS NOT NULL OR ${HOSTING_CLOSED})`, [JSON.stringify(matches.map((r) => String(r.demo_id)))])).rows.map((r) => String(r.id)));
+  const open = matches.filter((r) => r.starts_at.getTime() <= now && now < r.ends_at.getTime() && !closed.has(String(r.demo_id)));
   if (!open.length) {
     const upcoming = matches.filter((r) => r.starts_at.getTime() > now).sort((a, b) => a.starts_at.getTime() - b.starts_at.getTime());
     return upcoming[0] ? { ok: false, reason: "not-yet", startsAt: upcoming[0].starts_at.toISOString() } : { ok: false, reason: "expired" };

@@ -1010,5 +1010,69 @@ span.gx-pf-cur { display: inline-grid; place-items: center; height: 40px; border
 .gx-signed-row > label { flex: 1 1 170px; }
 
 /* the open/closed cue on "More details" in the conversion form */
-.gi-drawer .gi-disclose > summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
-.gi-drawer .gi-disclose[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+:is(.gi-drawer, .gx-repo) .gi-disclose > summary::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+:is(.gi-drawer, .gx-repo) .gi-disclose[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+
+/* ── demos deployed from GitHub (components/admin/hosting) ── */
+.ga-status-failed { background: rgb(var(--c-red) / .16); color: rgb(var(--c-red-pale)); }
+.ga-status-warn { background: rgb(var(--c-warn) / .16); color: rgb(var(--c-warn)); }
+.gx-host-bad { color: rgb(var(--c-red-pale)); }
+.gx-flat { margin: 0; }
+.gx-hosted, .gx-host-status { display: grid; gap: 8px; min-width: 0; }
+.gx-hosted { gap: 6px; }
+.gx-hosted p, .gx-host-status p { margin: 0; overflow-wrap: anywhere; }
+.gx-hosted > .ga-btn { justify-self: start; margin-block: 2px; }
+.gx-host-status > p:first-child, .gx-demo-address, .gx-host-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.gx-host-marks .ga-pill { margin: 0; }
+.gx-commit { overflow-wrap: anywhere; }
+.gx-host-settings { margin-top: 0; scroll-margin-top: 70px; }
+.gx-toggle[aria-pressed="true"] { color: rgb(var(--c-accent-pale)); background: rgb(var(--c-accent) / .18); border-color: rgb(var(--c-accent) / .4); }
+.gx-plain-list { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; font-size: 14px; overflow-wrap: anywhere; }
+
+/* the More menu: a popover in the top layer, placed by demo-menu.tsx */
+.gx-menu { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 6px; border-radius: 14px;
+  color: var(--ga-text); background: rgb(var(--c-raised)); border: 1px solid var(--gx-glass-line); box-shadow: 0 20px 50px rgb(var(--c-bg) / .7); }
+.gx-menu:popover-open { display: grid; gap: 2px; }
+.gx-menu :is(a, button) { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 0; border-radius: 9px; background: none; color: inherit; font-family: inherit; font-size: 13.5px; font-weight: 500; line-height: 1.2; text-align: start; text-decoration: none; cursor: pointer; }
+.gx-menu :is(a, button):hover:not(:disabled) { background: rgb(var(--c-text) / .08); }
+.gx-menu :is(a, button):focus-visible { outline: 2px solid var(--ga-amber); outline-offset: -2px; }
+.gx-menu svg { flex: none; color: var(--ga-muted); }
+.gx-menu .is-danger:not(:disabled), .gx-menu .is-danger:not(:disabled) svg { color: var(--ga-red); }
+.gx-menu button:disabled { color: var(--ga-muted); cursor: default; }
+.gx-menu small { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; }
+
+/* New demo from a repository */
+.gx-method { display: grid; gap: 8px; max-width: 460px; }
+.gx-method p { margin: 0; }
+.gx-seg button:disabled { opacity: .5; cursor: default; }
+.gx-method .gx-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.gx-repo:not([hidden]) { display: grid; gap: 22px; margin: 0; padding: 18px 0 0; border: 0; border-top: 1px solid var(--ga-line); min-width: 0; }
+.gx-repo h3 { margin: 0; font-size: 15px; }
+.gx-repo p { margin: 0; }
+.ga-form .gi-check { display: flex; gap: 10px; font-size: 14px; color: var(--ga-text); }
+.gx-repo-chosen, .gx-folder-tips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.gx-repo-list { list-style: none; margin: 0; padding: 4px; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; border: 1px solid var(--ga-line); border-radius: 12px; }
+.gx-repo-list :is(button, label) { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 9px; background: none; color: var(--ga-text); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.gx-repo-list :is(button, label):hover { background: rgb(var(--c-text) / .06); }
+.gx-repo-list button:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: -2px; }
+.gx-repo-list :is(button, label) > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.gx-repo-list small { color: var(--ga-muted); font-size: 12px; }
+.gx-repo-list button small { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.gx-repo-list label small { display: block; margin-top: 3px; }
+.gx-repo-list .gi-check-inline { flex: none; }
+.gx-repo-list input { width: 18px; height: 18px; accent-color: var(--ga-amber); }
+.gx-check { display: grid; gap: 8px; }
+.gx-check p:has(> svg) { display: flex; align-items: flex-start; gap: 8px; }
+.gx-check p { overflow-wrap: anywhere; }
+.gx-check svg { flex: none; margin-top: 2px; }
+.gx-check-ok { color: rgb(var(--c-green-pale)); }
+.gx-deploy-summary { padding: 12px 14px; border-radius: 12px; border: 1px solid rgb(var(--c-accent) / .35); background: rgb(var(--c-accent) / .08); overflow-wrap: anywhere; }
+
+/* Settings, Integrations */
+.gi-int-card > p { margin: 0; overflow-wrap: anywhere; }
+.gi-int-card .ga-search { min-width: 0; }
+.gx-works { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.gx-works li { display: flex; align-items: center; gap: 10px; }
+.gx-works .ga-status { min-width: 84px; text-align: center; }
+.gx-account { max-width: 420px; justify-items: start; }
+.gx-account label { width: 100%; }

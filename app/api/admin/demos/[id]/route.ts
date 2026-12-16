@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertFolderAllowed, requireDemo } from "@/lib/demo-access";
 import { cleanUrl, deleteDemo, demoOwner, MAX_IMAGE_BYTES, updateDemo } from "@/lib/demos";
 import { demoFolderId, moveDemoToFolder } from "@/lib/demo-folders";
+import { hostingOf } from "@/lib/hosting/read";
 import { failure, idParam, noStore, str } from "../../http";
 import { isAdmin } from "@/lib/permissions";
 
@@ -23,11 +24,12 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/admin/demo
       const url = cleanUrl(form.get("url"));
       const image = form.get("image");
       if (!title) return NextResponse.json({ error: "Title is required." }, { status: 400 });
-      if (!url) return NextResponse.json({ error: "The link must be a full http(s) address, e.g. https://demo.example.com." }, { status: 400 });
+      const hosted = (await hostingOf([id])).has(id); // its link comes from Cloudflare, not from the form
+      if (!url && !hosted) return NextResponse.json({ error: "The link must be a full http(s) address, e.g. https://demo.example.com." }, { status: 400 });
       const folder = form.has("folderId") ? await demoFolderId(str(form.get("folderId"), 20)) : undefined;
       if (folder) await assertFolderAllowed(user, folder);
       await updateDemo(id, {
-        title, url, description: str(form.get("description"), 600) || null,
+        title, ...(hosted ? {} : { url: url! }), description: str(form.get("description"), 600) || null,
         ...(folder !== undefined ? { folderId: folder } : {}),
         ...(form.has("ownerId") && isAdmin(user) ? { ownerId: await demoOwner(form.get("ownerId")) } : {}),
         image: image instanceof File ? image : null, removeImage: form.get("removeImage") === "1",

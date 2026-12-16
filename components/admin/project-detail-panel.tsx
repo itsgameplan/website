@@ -180,7 +180,7 @@ function Overview({ id, data, user, canEdit, admin, finance, reload, openTab, on
             <Fact label="Priority">{titleCase(p.priority.toLowerCase())}</Fact>
             <Fact label="Ongoing service">{SERVICE_LABELS[data.service_status as ServiceStatus] ?? data.service_status}</Fact>
             <Fact label="Deployment">{DEPLOYMENT_LABELS[deploymentState(p)]}{(p.staging_url || p.production_url) && <span className="gp-fact-links">{link(p.staging_url, "Staging")}{link(p.production_url, "Production")}</span>}</Fact>
-            {demo && <Fact label="Accepted demo">{link(demo.url, demo.title)}<small>{formatDate(demo.accepted_at)}</small></Fact>}
+            {demo && <Fact label="Accepted demo">{link(demo.url, demo.title) || demo.title}<small>{formatDate(demo.accepted_at)}{demo.commit && demo.repository && <> · version <a className="gx-link" href={`https://github.com/${demo.repository}/commit/${demo.commit}`} target="_blank" rel="noreferrer">{demo.commit.slice(0, 7)}</a></>}</small></Fact>}
           </dl>
         </>}
     </section>

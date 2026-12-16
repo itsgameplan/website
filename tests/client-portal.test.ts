@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 import { addMilestone, addProject, addTaskRow, addUser, enableAll } from "./helpers/seed";
 
 /** Client portal: access per contact, sign-in sessions, and what a client can (and can't) see. */
@@ -10,8 +10,7 @@ let contacts: typeof import("@/lib/contacts");
 before(async () => {
   enableAll();
   db = await installTestDatabase();
-  const { DEMOS_SCHEMA } = await import("@/lib/demos-schema");
-  await db.db.exec(DEMOS_SCHEMA);
+  await addDemoTables(db.db);
   portal = await import("@/lib/client-portal");
   contacts = await import("@/lib/contacts");
 });

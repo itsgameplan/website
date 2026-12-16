@@ -1,3 +1,4 @@
+import { wakeAll } from "@/lib/hosting/wake";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
@@ -35,6 +36,7 @@ export async function createAdmin(name: string, email: string, role: AppRole = "
   const user = await ctx.internalAdapter.createUser({ email, name, emailVerified: true }, { method: "admin" });
   await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: hash });
   await pool.query(`INSERT INTO app_user_role (user_id, role) VALUES ($1, $2)`, [user.id, role]);
+  await staffChanged();
   return { member: { id: user.id, name: user.name, email: user.email, role, createdAt: new Date(user.createdAt).toISOString() } as AdminMember, password };
 }
 
@@ -54,12 +56,15 @@ async function reinstate(id: string, name: string, role: AppRole, hash: string, 
     await client.query(`UPDATE "user" SET name=$2, "updatedAt"=now() WHERE id=$1`, [id, name]);
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  await staffChanged();
   await ctx.internalAdapter.deleteUserSessions(id);
   await ctx.internalAdapter.deleteAccounts(id);
   await ctx.internalAdapter.linkAccount({ userId: id, providerId: "credential", accountId: id, password: hash });
   const { rows } = await pool.query<{ name: string; email: string; createdAt: Date }>(`SELECT name, email, "createdAt" FROM "user" WHERE id=$1`, [id]);
   return { id, name: rows[0].name, email: rows[0].email, role, createdAt: new Date(rows[0].createdAt).toISOString() };
 }
+
+const staffChanged = () => wakeAll(pool, "visibility='PRIVATE'"); // admins and sales can open private demos, so those lists follow
 
 /** The target's active role, after checking the actor ranks above them. */
 async function assertCanManage(actor: { id: string; role: AppRole }, id: string) {
@@ -96,6 +101,7 @@ export async function removeAdmin(id: string, actor: { id: string; role: AppRole
     await client.query(`UPDATE project SET manager_id = NULL WHERE manager_id = $1`, [id]);
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  await staffChanged();
   await ctx.internalAdapter.deleteUserSessions(id);
   await ctx.internalAdapter.deleteAccounts(id);
   // Project Intelligence: revoke their Gmail grant and wipe stored tokens (synced mail is removed per the runbook)
@@ -132,6 +138,7 @@ export async function changeRole(actor: { id: string; role: AppRole }, id: strin
     if (isAdminRole(from) && !isAdminRole(role) && admins.rows.length <= 1) throw new AdminError("You can't remove the last admin.", 400);
     if (from !== role) await client.query(`UPDATE app_user_role SET role = $2, updated_at = now() WHERE user_id = $1`, [id, role]);
     if (!MANAGER_ROLES.includes(role)) await client.query(`UPDATE project SET manager_id = NULL WHERE manager_id = $1`, [id]);
+    await wakeAll(client, "visibility='PRIVATE'");
     await client.query("COMMIT");
     return { id, role, previous: from };
   } catch (error) {

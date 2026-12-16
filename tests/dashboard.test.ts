@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, describe, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 import { addUser } from "./helpers/seed";
 
 /**
@@ -32,8 +32,7 @@ async function milestone(projectId: string, title: string, due: string | null) {
 const ids: Record<string, string> = {};
 before(async () => {
   db = await installTestDatabase();
-  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
-  await db.db.exec(DEMOS_SCHEMA); await db.db.exec(PROJECT_DEMO_SCHEMA);
+  await addDemoTables(db.db);
   read = await import("@/lib/workspace-read");
   await addUser(db.pool, "adm", "ADMIN", "Ada Admin");
   await addUser(db.pool, "mem", "MEMBER", "Max Member");
