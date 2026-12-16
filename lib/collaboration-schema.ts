@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS project_document (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS project_document_project_date ON project_document(project_id, created_at DESC);
+-- true = only people with access to the project's finance see it (signed contracts)
+ALTER TABLE project_document ADD COLUMN IF NOT EXISTS finance_only BOOLEAN NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS comment_attachment (
   comment_id BIGINT NOT NULL REFERENCES project_comment(id) ON DELETE CASCADE,
   document_id BIGINT NOT NULL REFERENCES project_document(id) ON DELETE CASCADE,

@@ -31,3 +31,15 @@ Newest last. Each entry: what was decided, and why.
 | D-25 | Only wrong passwords count toward the portal limit: 8 per email and address, 60 per email, in 15 minutes | Counting every try let a stranger lock a client out |
 | D-26 | Edit forms send only the fields changed since they opened | A save must not undo a colleague's newer change |
 | D-27 | An AI call that times out is recorded at its estimated cost | It may have been billed; recording nothing would hide it |
+| D-28 | One project per demo, enforced by a unique `demo_id` in `project_conversion` and a row lock on the demo | Double clicks, retries and two people at once must end with the same project |
+| D-29 | Sales is a role (`SALES`) plus `demo.owner_id`; a demo without an owner is for admins only | Nobody gains access to existing demos by accident |
+| D-30 | `REVIEW` is the only new delivery status; contract, deployment and payment states are derived, ongoing service has its own column | One status for everything would let a delivery change alter money |
+| D-31 | Completed work is reopened before anything else; only admins reopen a cancelled project | Keeps the history honest |
+| D-32 | The signed contract is an ordinary project document marked `finance_only` | Reuses storage and checks; a second file system would drift |
+| D-33 | A converted demo can't be deleted, and its accepted cover is kept | It is the record of what the client accepted |
+| D-34 | The manager is filled in for old projects only where exactly one project manager has edit rights | Anything else would be a guess |
+| D-35 | A user name and password inside a demo's link are left out of everything conversion shows the project team. A demo that an admin links by hand keeps its link as before | The person converting doesn't choose to publish the login |
+| D-36 | Sales staff see and choose only project folders that hold a project they are on, but may type a new folder name | A folder's name can be a client's name; the conversion form still needs a destination |
+| D-37 | A salesperson who converts a demo joins the project without edit rights | They follow the work; the delivery team runs it |
+| D-38 | Activity says that contract finance or a document changed, without names or figures, also to people without finance access | Same as the existing `finance.updated` entry. Found in review and kept |
+| D-39 | The AI prompt does not mention `REVIEW` yet; a person can choose it when editing a suggestion. Impossible moves are dropped | A prompt change makes every thread eligible for paid analysis again. Do it with the next prompt version |

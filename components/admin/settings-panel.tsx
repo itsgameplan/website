@@ -16,7 +16,7 @@ type Tab = "members" | "password" | "integrations";
 const TABS: Tab[] = ["members", "password", "integrations"];
 
 const ROLE_OPTIONS: { value: AppRole; label: string }[] = [
-  { value: "MEMBER", label: "Member" }, { value: "PROJECT_MANAGER", label: "Project manager" }, { value: "FINANCE", label: "Finance" },
+  { value: "MEMBER", label: "Member" }, { value: "PROJECT_MANAGER", label: "Project manager" }, { value: "FINANCE", label: "Finance" }, { value: "SALES", label: "Sales" },
   { value: "ADMIN", label: "Admin" }, { value: "OWNER", label: "Owner" },
 ];
 const roleLabel = (r: AppRole) => ROLE_OPTIONS.find((o) => o.value === r)?.label ?? r;

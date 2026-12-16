@@ -7,7 +7,10 @@ import type { AppRole } from "@/lib/permissions";
  *  - you can hand out only roles below your own, except that an owner can make another owner.
  * Plain module (no server imports) so the Settings screen shows exactly what the server allows.
  */
-export const ROLE_RANK: Record<AppRole, number> = { OWNER: 5, ADMIN: 4, PROJECT_MANAGER: 3, FINANCE: 2, MEMBER: 1 };
+export const ROLE_RANK: Record<AppRole, number> = { OWNER: 5, ADMIN: 4, PROJECT_MANAGER: 3, FINANCE: 2, SALES: 2, MEMBER: 1 };
+
+/** Roles that can be a project's manager. */
+export const MANAGER_ROLES: readonly string[] = ["OWNER", "ADMIN", "PROJECT_MANAGER"];
 
 export const isAdminRole = (role: AppRole) => role === "OWNER" || role === "ADMIN";
 

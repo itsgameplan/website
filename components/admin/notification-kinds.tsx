@@ -1,4 +1,4 @@
-import { AtSign, Bell, Bot, FileText, Inbox, ListTodo, Mail, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, Bot, BriefcaseBusiness, FileText, Inbox, ListTodo, Mail, type LucideIcon } from "lucide-react";
 
 export type NotificationGroup = { kind: string; count: number; href: string; latest: string | null };
 export type NotificationItem = { id: string; kind: string; title: string; href: string; created_at: string };
@@ -7,6 +7,7 @@ type KindInfo = { key: string; Icon: LucideIcon; one: string; many: string; tone
 
 const KINDS: Record<string, KindInfo> = {
   TASK_ASSIGNMENT: { key: "tasks", Icon: ListTodo, one: "new task", many: "new tasks", tone: "amber" },
+  PROJECT_ASSIGNMENT: { key: "projects", Icon: BriefcaseBusiness, one: "new project", many: "new projects", tone: "green" },
   MENTION: { key: "mentions", Icon: AtSign, one: "mention", many: "mentions", tone: "blue" },
   DOCUMENT_ASSIGNMENT: { key: "documents", Icon: FileText, one: "document to review", many: "documents to review", tone: "green" },
   NEW_MESSAGE: { key: "messages", Icon: Inbox, one: "new message", many: "new messages", tone: "violet" },

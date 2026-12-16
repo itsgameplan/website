@@ -11,7 +11,9 @@ import { assets, storageConfigured } from "@/lib/storage";
  */
 
 export type DemoGuest = { id: number; demoId: number; name: string; email: string; startsAt: string; endsAt: string; createdAt: string };
-export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[]; projects: DemoProject[] };
+export type Demo = { id: number; title: string; url: string; description: string | null; imageUrl: string | null; createdAt: string; folderId: number | null; guests: DemoGuest[]; projects: DemoProject[];
+  /** the salesperson who looks after it */ owner: { id: string; name: string } | null;
+  /** the project made from it once the deal was won */ converted: { projectId: number; title: string; archived: boolean; at: string; canOpen: boolean } | null };
 /** a project that shows this demo: linked itself, or through its (live) folder */
 export type DemoProject = { id: number; title: string; via: "demo" | "folder" };
 /** what a guest sees after signing in */
@@ -42,6 +44,13 @@ export function cleanUrl(raw: unknown) {
   } catch { return null; }
 }
 
+/** The link without a user name and password in it, for copies that a whole project team sees. */
+export function withoutLogin(link: string) {
+  const url = new URL(link);
+  url.username = ""; url.password = "";
+  return url.toString();
+}
+
 type GuestRow = { id: bigint; demo_id: bigint; name: string; email: string; starts_at: Date; ends_at: Date; created_at: Date };
 const toGuest = (g: GuestRow): DemoGuest => ({
   id: Number(g.id), demoId: Number(g.demo_id), name: g.name, email: g.email,
@@ -51,13 +60,17 @@ const toGuest = (g: GuestRow): DemoGuest => ({
 /** Prisma's "record not found" / unique / foreign-key codes, turned into the panel's messages. */
 const prismaCode = (err: unknown) => (err instanceof Prisma.PrismaClientKnownRequestError ? err.code : undefined);
 
-export async function listDemos(): Promise<Demo[]> {
+/** Every demo, or with `ownerId` only the demos that person looks after and the projects they are on. */
+export async function listDemos(ownerId: string | null = null): Promise<Demo[]> {
+  const onTeam = ownerId ? { project_member: { some: { user_id: ownerId } } } : {};
   const [demos, links] = await Promise.all([
     prisma.demo.findMany({
+      where: ownerId ? { owner_id: ownerId } : {},
       orderBy: [{ created_at: "desc" }, { id: "desc" }],
-      include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } } },
+      include: { demo_guest: { orderBy: [{ starts_at: "asc" }, { id: "asc" }], omit: { password_hash: true } }, owner: { select: { id: true, name: true } },
+        project_conversion: { select: { converted_at: true, project: { select: { id: true, title: true, archived: true, project_member: { where: { user_id: ownerId ?? "" }, select: { user_id: true } } } } } } },
     }),
-    prisma.project_demo_link.findMany({ where: { project: { archived: false } }, orderBy: { project: { title: "asc" } }, select: { demo_id: true, folder_id: true, project: { select: { id: true, title: true } } } }),
+    prisma.project_demo_link.findMany({ where: { project: { archived: false, ...onTeam } }, orderBy: { project: { title: "asc" } }, select: { demo_id: true, folder_id: true, project: { select: { id: true, title: true } } } }),
   ]);
   const projectsOf = (demoId: bigint, folderId: bigint | null) => {
     const found = new Map<number, DemoProject>();
@@ -72,8 +85,20 @@ export async function listDemos(): Promise<Demo[]> {
     id: Number(d.id), title: d.title, url: d.url, description: d.description, createdAt: d.created_at.toISOString(), folderId: d.folder_id == null ? null : Number(d.folder_id),
     imageUrl: await demoImageUrl(d.image_key),
     guests: d.demo_guest.map(toGuest),
-    projects: projectsOf(d.id, d.folder_id),
+    projects: projectsOf(d.id, d.folder_id), owner: d.owner,
+    converted: d.project_conversion && {
+      projectId: Number(d.project_conversion.project.id), title: d.project_conversion.project.title, archived: d.project_conversion.project.archived,
+      at: d.project_conversion.converted_at.toISOString(), canOpen: !d.project_conversion.project.archived && (!ownerId || d.project_conversion.project.project_member.length > 0),
+    },
   })));
+}
+
+/** The salesperson (or admin) a demo is given to; "" or null = owners and admins only. */
+export async function demoOwner(value: unknown) {
+  if (value == null || value === "") return null;
+  const found = typeof value === "string" && value.length <= 255 && await prisma.app_user_role.findFirst({ where: { user_id: value, disabled_at: null, role: { in: ["OWNER", "ADMIN", "SALES"] } }, select: { user_id: true } });
+  if (!found) throw new DemoError("Choose someone in sales, or an admin.", 400);
+  return found.user_id;
 }
 
 /** Checks a cover image without storing it: its key's extension, or null when no file was sent. */
@@ -94,14 +119,16 @@ async function storeImage(image: File | null | undefined) {
   await assets().upload(key, new Uint8Array(await image.arrayBuffer()), { contentType: image.type, cacheControl: "private, max-age=3600" });
   return key;
 }
-const dropImage = (key: string | null) => {
+const dropImage = async (key: string | null) => {
+  // the cover a client accepted stays with the project's record, even after the demo gets a new one
+  if (key && (await prisma.project_conversion.count({ where: { accepted_image_key: key } }))) return;
   if (key && storageConfigured()) return assets().delete(key).catch((err) => console.warn("[demos] image delete failed:", err));
 };
 
-export async function createDemo(input: { title: string; url: string; description: string | null; image: File | null; folderId?: string | null }) {
+export async function createDemo(input: { title: string; url: string; description: string | null; image: File | null; folderId?: string | null; ownerId?: string | null }) {
   const imageKey = await storeImage(input.image);
   const demo = await prisma.demo.create({
-    data: { title: input.title, url: input.url, description: input.description, image_key: imageKey, folder_id: input.folderId ? BigInt(input.folderId) : null },
+    data: { title: input.title, url: input.url, description: input.description, image_key: imageKey, folder_id: input.folderId ? BigInt(input.folderId) : null, owner_id: input.ownerId ?? null },
     select: { id: true },
   }).catch(async (err) => {
     await dropImage(imageKey); // no row points at it
@@ -115,7 +142,7 @@ export async function createDemo(input: { title: string; url: string; descriptio
  * Changes a demo's details. Only the fields that are passed change. A new image replaces the cover (the old file
  * is deleted once the row points at the new one); removeImage clears it. Guests and their access are untouched.
  */
-export async function updateDemo(id: number, input: { title?: string; url?: string; description?: string | null; image?: File | null; removeImage?: boolean; folderId?: string | null }) {
+export async function updateDemo(id: number, input: { title?: string; url?: string; description?: string | null; image?: File | null; removeImage?: boolean; folderId?: string | null; ownerId?: string | null }) {
   const current = await prisma.demo.findUnique({ where: { id: BigInt(id) }, select: { image_key: true } });
   if (!current) throw new DemoError("Demo not found.", 404);
   const data: Prisma.demoUncheckedUpdateInput = {};
@@ -123,6 +150,7 @@ export async function updateDemo(id: number, input: { title?: string; url?: stri
   if (input.url !== undefined) data.url = input.url;
   if (input.description !== undefined) data.description = input.description;
   if (input.folderId !== undefined) data.folder_id = input.folderId ? BigInt(input.folderId) : null;
+  if (input.ownerId !== undefined) data.owner_id = input.ownerId;
   const newKey = await storeImage(input.image);
   if (newKey) data.image_key = newKey;
   else if (input.removeImage) data.image_key = null;
@@ -141,6 +169,8 @@ export async function updateDemo(id: number, input: { title?: string; url?: stri
 export async function deleteDemo(id: number) {
   const removed = await prisma.demo.delete({ where: { id: BigInt(id) }, select: { image_key: true } }).catch((err) => {
     if (prismaCode(err) === "P2025") throw new DemoError("Demo not found.", 404);
+    // a won demo is part of its project's history (ON DELETE RESTRICT)
+    if (prismaCode(err) === "P2003") throw new DemoError("This demo was converted into a project, so it can't be deleted. Remove its guests to close access.", 409);
     throw err;
   });
   await dropImage(removed.image_key);

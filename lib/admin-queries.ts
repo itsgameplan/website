@@ -1,9 +1,11 @@
 /** Query helpers for the Projects list, shared by the server render and the client panel (no server-only code). */
 
+import { DELIVERY_STATUSES } from "@/lib/project-lifecycle";
+
 /** The Projects page's first request: the server renders it, the client panel starts from it. */
 export const PROJECTS_FIRST_QUERY = { search: "", status: "", sort: "updated", memberId: "", dueFrom: "", dueTo: "", page: "1", pageSize: "20" };
 
-export const PROJECT_STATUSES = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const;
+export const PROJECT_STATUSES = DELIVERY_STATUSES;
 export const PROJECT_SORTS = ["updated", "due", "title", "status"] as const;
 export const PROJECTS_PAGE_SIZE = 20;
 

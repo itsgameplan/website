@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { pool } from "@/lib/db";
 import { requireProjectAccess, PermissionError, assertSameOrigin } from "@/lib/permissions";
-import { assignDocument, CollaborationError } from "@/lib/collaboration";
+import { assignDocument, projectFinanceLevel, CollaborationError } from "@/lib/collaboration";
 type Context = { params: Promise<{ id: string; documentId: string }> };
 const fail = (error: unknown) => NextResponse.json({ error: error instanceof PermissionError || error instanceof CollaborationError ? error.message : "Could not change assignment." }, { status: error instanceof PermissionError || error instanceof CollaborationError ? error.status : 500 });
 export async function POST(req: NextRequest, { params }: Context) {
@@ -11,6 +11,6 @@ export async function POST(req: NextRequest, { params }: Context) {
 }
 export async function PATCH(req: NextRequest, { params }: Context) {
   const { id, documentId } = await params;
-  try { assertSameOrigin(req); const user = await requireProjectAccess(req.headers, id); if (!/^[1-9]\d*$/.test(documentId)) throw new CollaborationError("Assignment not found.", 404); const { rowCount } = await pool.query(`UPDATE document_assignment SET acknowledged_at=now() WHERE document_id=$1 AND user_id=$2 AND EXISTS (SELECT 1 FROM project_document WHERE id=$1 AND project_id=$3 AND deleted_at IS NULL)`, [documentId, user.id, id]); if (!rowCount) throw new CollaborationError("Assignment not found.", 404); return NextResponse.json({ ok: true }); }
+  try { assertSameOrigin(req); const user = await requireProjectAccess(req.headers, id); if (!/^[1-9]\d*$/.test(documentId)) throw new CollaborationError("Assignment not found.", 404); const { rowCount } = await pool.query(`UPDATE document_assignment SET acknowledged_at=now() WHERE document_id=$1 AND user_id=$2 AND EXISTS (SELECT 1 FROM project_document WHERE id=$1 AND project_id=$3 AND deleted_at IS NULL AND (NOT finance_only OR $4))`, [documentId, user.id, id, (await projectFinanceLevel(user, id)) !== "none"]); if (!rowCount) throw new CollaborationError("Assignment not found.", 404); return NextResponse.json({ ok: true }); }
   catch (error) { return fail(error); }
 }

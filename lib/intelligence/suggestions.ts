@@ -1,5 +1,7 @@
 import { pool } from "@/lib/db";
 import type { AppUser } from "@/lib/permissions";
+import { SUGGESTED_STATUSES } from "@/lib/project-lifecycle";
+import { isAdminRole } from "@/lib/roles";
 import { AccessError, canApprove, canViewSuggestion, financeProjectIds, freshUser, isId, visibleProjectIds } from "@/lib/intelligence/access";
 import { HANDLERS, staleFields } from "@/lib/intelligence/executor";
 import { notifyProjectMembers } from "@/lib/intelligence/notify";
@@ -87,7 +89,7 @@ export function validateEdit(type: SuggestionType, original: Record<string, unkn
     if ((k === "description" && s.length > 3000) || (k === "note" && (!s || s.length > 3500))) throw new AccessError("Text is too long or empty.", 400);
     if ((k === "dueDate" || k === "dueAt") && s && (!DATE.test(s.slice(0, 10)) || Number.isNaN(Date.parse(s)))) throw new AccessError("Use a valid YYYY-MM-DD date.", 400);
     if (k === "status" && type === "CHANGE_TASK_STATUS" && !["TODO", "IN_PROGRESS", "BLOCKED", "DONE"].includes(s)) throw new AccessError("Invalid task status.", 400);
-    if (k === "status" && type === "CHANGE_PROJECT_STATUS" && !["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED"].includes(s)) throw new AccessError("Projects cannot be cancelled from a suggestion.", 400);
+    if (k === "status" && type === "CHANGE_PROJECT_STATUS" && !SUGGESTED_STATUSES.includes(s)) throw new AccessError("Projects cannot be cancelled from a suggestion.", 400);
     if ((k === "assigneeId" || k === "milestoneId") && s.length > 255) throw new AccessError("Invalid reference.", 400);
     out[k] = k === "dueAt" && s ? `${s.slice(0, 10)}T17:00:00.000Z` : s || null;
   }
@@ -164,7 +166,7 @@ async function executeSuggestion(user: AppUser, id: string, assignedOnly: boolea
   }
   const handler = HANDLERS[s.type];
   if (!handler) return finish("FAILED", null, "No handler for this suggestion type.");
-  const ctx = { projectId: s.project_id, actorId: user.id, actorName: user.name, assignedOnly, suggestionId: id, threadSubject: s.thread_subject ?? "" };
+  const ctx = { projectId: s.project_id, actorId: user.id, actorName: user.name, admin: isAdminRole(user.role), assignedOnly, suggestionId: id, threadSubject: s.thread_subject ?? "" };
   try {
     const before = await handler.read(ctx, s.target_id);
     const stale = staleFields(handler, s.current_snapshot, before);
@@ -197,7 +199,7 @@ export async function revertSuggestion(sessionUser: AppUser, id: string) {
   if (!approval.ok) throw new AccessError(`You cannot revert this suggestion: ${approval.reason}.`, 403);
   const handler = HANDLERS[s.type];
   if (s.status !== "APPLIED" || !handler?.revert || !s.supported) throw new AccessError("This change cannot be reverted automatically.", 409);
-  const ctx = { projectId: s.project_id, actorId: user.id, actorName: user.name, assignedOnly: approval.assignedOnly ?? false, suggestionId: id, threadSubject: s.thread_subject ?? "" };
+  const ctx = { projectId: s.project_id, actorId: user.id, actorName: user.name, admin: isAdminRole(user.role), assignedOnly: approval.assignedOnly ?? false, suggestionId: id, threadSubject: s.thread_subject ?? "" };
   const result = (s.execution_result ?? {}) as { before?: Record<string, unknown>; after?: Record<string, unknown>; createdId?: string };
   const now = await handler.read(ctx, s.target_id);
   if (handler.guard.length && staleFields(handler, result.after ?? null, now).length) throw new AccessError("The record changed after this suggestion was applied; revert it by hand.", 409);

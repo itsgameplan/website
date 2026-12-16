@@ -27,7 +27,7 @@ const MILESTONE_STATE: Record<MilestoneItem["state"], { label: string; risk: boo
   done: { label: "Finished", risk: false }, late: { label: "Late", risk: true }, at_risk: { label: "At risk", risk: true }, on_track: { label: "On track", risk: false }, no_tasks: { label: "No tasks yet", risk: false },
 };
 
-const STATUS_TONES: Record<string, string> = { PLANNED: "planned", ACTIVE: "active", ON_HOLD: "on_hold", COMPLETED: "completed", CANCELLED: "cancelled" };
+const STATUS_TONES: Record<string, string> = { PLANNED: "planned", ACTIVE: "active", REVIEW: "review", ON_HOLD: "on_hold", COMPLETED: "completed", CANCELLED: "cancelled" };
 
 /** "3h ago", "2d ago"; dates past a week fall back to the day. */
 function ago(value: string) {
@@ -97,7 +97,7 @@ export function DashboardPanel({ user, initial, messages }: { user: AppUser; ini
             <div className="gx-progress-line"><Bar value={progress ?? 0} tone="violet" />{progress === null ? <strong className="ga-muted">No tasks yet</strong> : <strong><CountUp value={progress} format={(n) => `${Math.round(n)}%`} /></strong>}</div>
             <p className="ga-small ga-muted gx-progress-note">{s.progress_projects > 0 ? `Average of ${s.progress_projects} ${s.progress_projects === 1 ? "project" : "projects"} with tasks, by task weight. Cancelled projects and projects without tasks are left out.` : "Progress appears once a project has tasks."}</p>
             <ul className="gx-legend gx-legend-row">
-              {[["COMPLETED", "Completed"], ["ACTIVE", "In progress"], ["ON_HOLD", "On hold"], ["PLANNED", "Planned"]].map(([st, label]) => <li key={st}><Link className="gx-legend-link" href={`/admin/projects?status=${st}`} aria-label={`${label}: ${byStatus[st] ?? 0} projects. Open the list.`}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{label}<strong>{byStatus[st] ?? 0}</strong></Link></li>)}
+              {[["COMPLETED", "Completed"], ["REVIEW", "In review"], ["ACTIVE", "In progress"], ["ON_HOLD", "On hold"], ["PLANNED", "Planned"], ["CANCELLED", "Cancelled"]].map(([st, label]) => <li key={st}><Link className="gx-legend-link" href={`/admin/projects?status=${st}`} aria-label={`${label}: ${byStatus[st] ?? 0} projects. Open the list.`}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{label}<strong>{byStatus[st] ?? 0}</strong></Link></li>)}
             </ul>
           </section>
           <section className="gx-card gx-glass gx-rise" style={rise(5)}>

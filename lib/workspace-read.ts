@@ -139,23 +139,30 @@ export type FoldersData = Awaited<ReturnType<typeof listFolders>>;
  * One project with its team, tasks, milestones and latest 50 activity entries (the project page). Access is checked by the
  * caller. Tasks are NOT bounded: the page lists and filters them all client-side, so a project with thousands of tasks
  * sends thousands (paging the board is a product change, not done here). Progress, and each milestone's, is computed from
- * those same tasks, so the page needs no extra aggregate queries: six statements, in parallel.
+ * those same tasks, so the page needs no extra aggregate queries: seven statements, in parallel.
  */
 export async function getProject(id: string) {
   if (!/^[1-9]\d*$/.test(id)) throw new QueryError("Invalid project ID.", 404);
-  const [project, members, tasks, milestones, activity, demoLinks] = await Promise.all([
+  const [project, members, tasks, milestones, activity, demoLinks, lifecycle] = await Promise.all([
     pool.query(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id = $1 AND p.archived = false`, [id]),
     pool.query(`SELECT u.id, u.name, u.email, m.can_edit, m.can_view_finance, m.joined_at FROM project_member m JOIN "user" u ON u.id = m.user_id WHERE m.project_id = $1 ORDER BY u.name, u.id`, [id]),
     pool.query(`SELECT t.*, u.name AS assignee_name FROM project_task t LEFT JOIN "user" u ON u.id = t.assignee_id WHERE t.project_id = $1 ORDER BY t.created_at DESC, t.id DESC`, [id]),
     pool.query(`SELECT m.id, m.project_id, m.title, m.description, to_char(m.due_date, 'YYYY-MM-DD') AS due_date, m.position, m.created_at, m.updated_at FROM project_milestone m WHERE m.project_id = $1 ORDER BY m.position ASC, m.id ASC`, [id]),
     pool.query(`SELECT a.id, a.project_id, a.actor_id, a.action, a.metadata, a.created_at, u.name AS actor_name FROM project_activity a LEFT JOIN "user" u ON u.id = a.actor_id WHERE a.project_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT 50`, [id]),
     countDemoLinks(id),
+    pool.query(`SELECT p.service_status, p.completed_at, p.manager_id, mu.name AS manager_name, c.demo_id, c.accepted_title, c.accepted_url, c.converted_at, cu.name AS converted_by
+      FROM project p LEFT JOIN "user" mu ON mu.id = p.manager_id LEFT JOIN project_conversion c ON c.project_id = p.id LEFT JOIN "user" cu ON cu.id = c.converted_by WHERE p.id = $1`, [id]),
   ]);
   if (!project.rows[0]) throw new QueryError("Project not found.", 404);
   const byMilestone = new Map<string, { status: string; weight: number }[]>();
   for (const t of tasks.rows) if (t.milestone_id != null) { const k = String(t.milestone_id); byMilestone.set(k, [...(byMilestone.get(k) ?? []), { status: String(t.status), weight: n(t.weight) }]); }
+  const l = lifecycle.rows[0];
   return {
     project: toCard(project.rows[0]),
+    service_status: String(l.service_status), completed_at: iso(l.completed_at as Date | null),
+    manager: l.manager_id == null ? null : { id: String(l.manager_id), name: String(l.manager_name) },
+    // the demo this project was sold with, as the client accepted it
+    accepted_demo: l.demo_id == null ? null : { demo_id: n(l.demo_id), title: String(l.accepted_title), url: String(l.accepted_url), accepted_at: iso(l.converted_at as Date)!, converted_by: (l.converted_by as string | null) ?? null },
     members: members.rows.map((m) => ({ id: String(m.id), name: String(m.name), email: String(m.email), can_edit: Boolean(m.can_edit), can_view_finance: Boolean(m.can_view_finance), joined_at: iso(m.joined_at as Date)! })),
     tasks: tasks.rows.map(({ assignee_name, ...t }) => ({
       ...t, id: n(t.id), project_id: n(t.project_id), milestone_id: t.milestone_id == null ? null : n(t.milestone_id),
@@ -171,13 +178,14 @@ export async function getProject(id: string) {
       };
     }),
     demo_links: demoLinks,
-    // metadata can hold contract figures or AI suggestion details: only the client's name, which the page shows, leaves the server
+    // metadata can hold contract figures or AI suggestion details: only what publicMetadata lets through leaves the server
     activity: activity.rows.map(({ actor_name, metadata, ...a }) => ({ ...a, metadata: publicMetadata(metadata), id: n(a.id), project_id: n(a.project_id), created_at: iso(a.created_at as Date)!, actor_name: (actor_name as string | null) ?? null })),
   };
 }
-const publicMetadata = (m: unknown): { client?: string } => {
-  const client = (m as { client?: unknown } | null)?.client;
-  return typeof client === "string" ? { client } : {};
+/** What an activity entry may show: the client's name, and the two ends of a status change. */
+const publicMetadata = (m: unknown): { client?: string; from?: string; to?: string } => {
+  const { client, from, to } = (m ?? {}) as Record<string, unknown>;
+  return { ...(typeof client === "string" ? { client } : {}), ...(typeof from === "string" && typeof to === "string" ? { from, to } : {}) };
 };
 export type ProjectDetail = Awaited<ReturnType<typeof getProject>>;
 

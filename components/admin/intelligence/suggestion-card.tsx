@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, History, Mail, MessageSquareQuote, Pencil, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { EDITABLE, TYPE_LABELS, type SuggestionType } from "@/lib/intelligence/types";
+import { nextStatuses, SUGGESTED_STATUSES } from "@/lib/project-lifecycle";
 import { ApiError, call, day, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, toneOf, useApi, when } from "@/components/admin/intelligence/shared";
 import { ThreadDrawer } from "@/components/admin/intelligence/thread-drawer";
 
@@ -23,7 +24,8 @@ const FIELD_LABELS: Record<string, string> = { title: "Title", description: "Des
 /** payload key → snapshot key, for the current → proposed comparison */
 const SNAPSHOT_KEY: Record<string, string> = { title: "title", description: "description", status: "status", dueAt: "due_at", dueDate: "due_date", assigneeId: "assignee_id" };
 const TASK_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"];
-const PROJECT_STATUSES = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED"];
+/** What the project can move to from the status the suggestion was made in, and always what was proposed. */
+const projectStatuses = (s: Suggestion) => SUGGESTED_STATUSES.filter((st) => st === s.original_payload?.status || nextStatuses(String(s.current_snapshot?.status), true).some((next) => next === st));
 const FEEDBACK = [["USEFUL", "Useful"], ["NOT_USEFUL", "Not useful"], ["WRONG_PROJECT", "Wrong project"], ["INACCURATE", "Inaccurate"], ["DUPLICATE", "Duplicate"]] as const;
 
 /* ───────────── project members / milestones (names for ids, options for the edit form) ───────────── */
@@ -104,7 +106,7 @@ function EditForm({ s, refs, busy, onSubmit, onCancel }: { s: Suggestion; refs: 
         let input: ReactNode;
         if (k === "description" || k === "note") input = <textarea {...common} rows={4} maxLength={k === "note" ? 3500 : 3000} required={k === "note"} />;
         else if (k === "dueAt" || k === "dueDate") input = <input {...common} type="date" />;
-        else if (k === "status") input = <select {...common}>{(s.type === "CHANGE_TASK_STATUS" ? TASK_STATUSES : PROJECT_STATUSES).map((st) => <option key={st} value={st}>{label(st)}</option>)}</select>;
+        else if (k === "status") input = <select {...common}>{(s.type === "CHANGE_TASK_STATUS" ? TASK_STATUSES : projectStatuses(s)).map((st) => <option key={st} value={st}>{label(st)}</option>)}</select>;
         else if (k === "assigneeId") input = <select {...common}><option value="">Unassigned</option>{refs?.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>;
         else if (k === "milestoneId") input = <select {...common}><option value="">None</option>{refs?.milestones.map((m) => <option key={m.id} value={String(m.id)}>{m.title}</option>)}</select>;
         else input = <input {...common} maxLength={160} required={k === "title"} />;

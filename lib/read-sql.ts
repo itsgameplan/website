@@ -1,4 +1,5 @@
 import { ProjectError } from "@/lib/projects";
+import { DELIVERY_STATUSES } from "@/lib/project-lifecycle";
 
 /**
  * Small helpers for the admin read side (lib/workspace-read.ts, lib/finance-report.ts): who may see which
@@ -6,7 +7,7 @@ import { ProjectError } from "@/lib/projects";
  * where Prisma needs several per relation, and so the tests can run them on an in-process Postgres.
  */
 
-export const STATUSES = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const;
+export const STATUSES = DELIVERY_STATUSES;
 /** Statuses whose work no longer counts as open: tasks and milestones of such projects are left out of "due" lists. */
 export const CLOSED_STATUSES: readonly string[] = ["COMPLETED", "CANCELLED"];
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

@@ -12,7 +12,7 @@
 | contract, summary, collection events, legacy fee/charge/payment | `lib/finance-schema.ts` | `db:migrate` |
 | email, suggestions, AI usage, jobs | `lib/intelligence/schema.ts` | `db:migrate` |
 | portal accounts, sessions, access | `lib/client-portal-schema.ts` | `db:migrate` |
-| `demo`, `demo_guest`, `demo_folder`, `project_demo_link` | `lib/demos-schema.ts` | `db:setup` + `db:migrate` |
+| `demo`, `demo_guest`, `demo_folder`, `project_demo_link`, `project_conversion` | `lib/demos-schema.ts` | `db:setup` + `db:migrate` |
 
 - The SQL strings are the source of truth. `prisma/schema.prisma` is a hand-kept, **partial mirror** (only what Prisma reads); it creates nothing. `db:pull` rewrites the whole file, so for one new column edit the mirror by hand.
 - `db:migrate` runs every string in one transaction, is safe to repeat, and never resets passwords. `db:setup` can reset the seeded admin's password, so it is not a deployment step.
@@ -37,6 +37,35 @@ Rollback: redeploy the previous app build. Additive columns and tables can stay.
 | Table `ai_budget_reservation` | Holds the estimated cost of AI calls in progress | None |
 
 **Run `npm run db:migrate` before the new app starts.** Without it, discussions fail and every AI call is refused. The old app keeps working on the migrated database.
+
+## Wave 2 changes
+
+| Change | Why | Effect on existing rows |
+| --- | --- | --- |
+| `project.status` also accepts `REVIEW` | The only lifecycle step the five statuses could not express. The check is widened in place, once | None |
+| `project.manager_id` → `user`, `ON DELETE SET NULL` | One named manager per project | Filled once, when the column is created: only where exactly one project manager has edit rights |
+| `project.service_status` `NONE`, `ACTIVE`, `ENDED` | Ongoing service is separate from delivery | `NONE` |
+| `app_user_role.role` also accepts `SALES` | Limited sales access | None |
+| `demo.owner_id` → `user`, `ON DELETE SET NULL` | Sales staff reach only their own demos | Empty: admins only, as today |
+| Table `project_conversion` (`project_id` primary key, `demo_id` unique, accepted title, link, description, cover, commit, deployment id) | One project per won demo, and what was accepted | None |
+| `project_document.finance_only` | A signed contract must not be readable by the whole team | `false` |
+| `project_contract.document_id` → `project_document`, `signature_date` | Points at the stored file, never a copy. `signed_at` stays the first due date of the payment schedule, as the app already uses it | Empty |
+
+Not stored, because they are derived: task progress (`lib/progress.ts`), financial status (`lib/finance.ts`), contract status (from the contract row), deployment status (from the staging and production links until Wave 3). Archive stays `project.archived`.
+
+Deletion: a converted demo can't be deleted (`ON DELETE RESTRICT`, and a clear message from the app). Extension points: `accepted_commit` and `accepted_deployment_id` wait for Wave 3 and nothing writes them yet; plan imports, AI classification, Cloudflare resources and production usage should get their own tables keyed by `project_id`.
+
+Rollback: the additions can stay, but three kinds of data must be changed **before** the previous build runs again. Keep the ids that each statement returns, to undo it later.
+
+```sql
+BEGIN;
+UPDATE app_user_role SET role = 'MEMBER' WHERE role = 'SALES' RETURNING user_id;   -- the old build does not know the role
+UPDATE project SET status = 'ACTIVE' WHERE status = 'REVIEW' RETURNING id;         -- nor the status
+UPDATE project_document SET deleted_at = now() WHERE finance_only AND deleted_at IS NULL RETURNING id; -- the old build shows every document to the whole team
+COMMIT;
+```
+
+For the same reason, attach no signed contract while the old and the new build run side by side. In the old build, deleting a converted demo fails with a general error; that is intended.
 
 ## Reading DATE columns
 

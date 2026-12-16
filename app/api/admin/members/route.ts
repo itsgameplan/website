@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   const name = str(body?.name, 120);
   const email = str(body?.email, 254).toLowerCase();
   const role = body?.role ?? "ADMIN";
-  if (!["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE"].includes(role)) return NextResponse.json({ error: "Invalid role." }, { status: 400 });
+  if (!["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE", "SALES"].includes(role)) return NextResponse.json({ error: "Invalid role." }, { status: 400 });
   if (!name) return NextResponse.json({ error: "Name is required." }, { status: 400 });
   if (!EMAIL_RE.test(email)) return NextResponse.json({ error: "A valid email is required." }, { status: 400 });
   try {

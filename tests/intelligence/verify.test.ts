@@ -75,6 +75,9 @@ describe("verifySuggestions: hallucinations are dropped", () => {
   test("projects are never cancelled; invalid or no-op status changes are dropped", () => {
     assert.equal(rejectedFor({ type: "CHANGE_PROJECT_STATUS", proposedStatus: "CANCELLED" }), "project status not allowed");
     assert.equal(rejectedFor({ type: "CHANGE_PROJECT_STATUS", proposedStatus: "ACTIVE" }), "already in that status");
+    assert.equal(verify1({ type: "CHANGE_PROJECT_STATUS", proposedStatus: "REVIEW" }).accepted.length, 1);
+    const done = verifySuggestions(out([s({ type: "CHANGE_PROJECT_STATUS", proposedStatus: "PLANNED" })]), { ...refs(), project: { ...refs().project, status: "COMPLETED" } });
+    assert.equal(done.rejected[0].reason, "not a possible next status");
     assert.equal(rejectedFor({ type: "CHANGE_TASK_STATUS", targetTaskRef: "T1", proposedStatus: "ARCHIVED" }), "invalid task status");
     assert.equal(rejectedFor({ type: "CHANGE_TASK_STATUS", targetTaskRef: "T1", proposedStatus: "IN_PROGRESS" }), "already in that status");
     assert.equal(rejectedFor({ type: "CHANGE_TASK_STATUS", proposedStatus: "DONE" }), "needs an existing task");

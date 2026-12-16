@@ -1,12 +1,13 @@
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
-import { DemoError, demoImageUrl } from "@/lib/demos";
+import { DemoError, demoImageUrl, withoutLogin } from "@/lib/demos";
 import { folderHue } from "@/lib/folder-color";
 
 /**
  * Demos linked to a project: single demos and/or whole demo folders. A linked folder is live, so a demo filed in it
  * later shows on the project too. Only admins can link (they are the ones who see the Demos page); everyone with
- * access to the project sees the linked demos, without their guests.
+ * access to the project sees the linked demos, without their guests. An admin who links a demo chooses to share its link as it is; a converted demo is linked by itself,
+ * so a login inside its link is left out.
  */
 export type DemoTarget = { kind: "demo" | "folder"; id: number };
 export type DemoLink = DemoTarget & { name: string; count: number; hue: number | null };
@@ -70,13 +71,13 @@ export async function projectDemos(projectId: string): Promise<{ links: DemoLink
          (CASE WHEN l.folder_id IS NULL THEN 1 ELSE (SELECT count(*) FROM demo x WHERE x.folder_id=l.folder_id) END)::int AS n
        FROM project_demo_link l LEFT JOIN demo d ON d.id=l.demo_id LEFT JOIN demo_folder f ON f.id=l.folder_id
        WHERE l.project_id=$1 ORDER BY (l.folder_id IS NULL), lower(COALESCE(d.title, f.name)), l.id`, [projectId]),
-    pool.query<{ id: string; title: string; url: string; description: string | null; image_key: string | null; folder: string | null }>(
-      `SELECT d.id, d.title, d.url, d.description, d.image_key, f.name AS folder FROM demo d LEFT JOIN demo_folder f ON f.id=d.folder_id
+    pool.query<{ id: string; title: string; url: string; description: string | null; image_key: string | null; folder: string | null; converted: boolean }>(
+      `SELECT d.id, d.title, d.url, d.description, d.image_key, f.name AS folder, EXISTS (SELECT 1 FROM project_conversion c WHERE c.project_id=$1 AND c.demo_id=d.id) AS converted FROM demo d LEFT JOIN demo_folder f ON f.id=d.folder_id
        WHERE EXISTS (SELECT 1 FROM project_demo_link l WHERE l.project_id=$1 AND (l.demo_id=d.id OR l.folder_id=d.folder_id))
        ORDER BY d.created_at DESC, d.id DESC`, [projectId]),
   ]);
   return {
     links: links.rows.map((l) => ({ kind: l.folder_id ? ("folder" as const) : ("demo" as const), id: Number(l.folder_id ?? l.demo_id), name: l.name, count: l.n, hue: l.folder_id ? folderHue(Number(l.folder_id), l.hue) : null })),
-    demos: await Promise.all(demos.rows.map(async (d) => ({ id: Number(d.id), title: d.title, url: d.url, description: d.description, imageUrl: await demoImageUrl(d.image_key), folder: d.folder }))),
+    demos: await Promise.all(demos.rows.map(async (d) => ({ id: Number(d.id), title: d.title, url: d.converted ? withoutLogin(d.url) : d.url, description: d.description, imageUrl: await demoImageUrl(d.image_key), folder: d.folder }))),
   };
 }

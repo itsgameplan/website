@@ -21,7 +21,7 @@ async function main() {
     if ((await q(`SELECT 1 FROM project LIMIT 1`)).rowCount) throw new Error("This database already has projects; nothing was changed.");
     const ctx = await auth.$context;
     const staff: Record<string, string> = {};
-    for (const [key, name, role] of [["owner2", "Olive Owner", "OWNER"], ["admin", "Ada Admin", "ADMIN"], ["pm", "Petra Manager", "PROJECT_MANAGER"], ["pm2", "Paul Manager", "PROJECT_MANAGER"], ["member", "Mina Member", "MEMBER"], ["finance", "Finn Finance", "FINANCE"]]) {
+    for (const [key, name, role] of [["owner2", "Olive Owner", "OWNER"], ["admin", "Ada Admin", "ADMIN"], ["pm", "Petra Manager", "PROJECT_MANAGER"], ["pm2", "Paul Manager", "PROJECT_MANAGER"], ["member", "Mina Member", "MEMBER"], ["finance", "Finn Finance", "FINANCE"], ["sales", "Sally Sales", "SALES"], ["sales2", "Sami Sales", "SALES"]]) {
       const user = await ctx.internalAdapter.createUser({ email: `${key}@gameplan.example`, name, emailVerified: true }, { method: "admin" });
       await ctx.internalAdapter.linkAccount({ userId: user.id, providerId: "credential", accountId: user.id, password: await ctx.password.hash(password) });
       await q(`INSERT INTO app_user_role(user_id,role) VALUES($1,$2)`, [user.id, role]);
@@ -54,11 +54,13 @@ async function main() {
     await q(`INSERT INTO form_message(kind,name,email,message,created_at) SELECT (ARRAY['venture','advisory','contact'])[1+i%3],'Visitor '||i,'visitor'||i||'@example.com','Synthetic enquiry '||i,now()-(i||' hours')::interval FROM generate_series(1,40) i`);
     await q(`INSERT INTO demo_folder(name) VALUES('Retail demos'),('Sports demos')`);
     await q(`INSERT INTO demo(title,url,description,folder_id) SELECT 'Demo '||i,'https://demo.example.com/'||i,'Synthetic demo',CASE WHEN i%3=0 THEN NULL ELSE 1+i%2 END FROM generate_series(1,12) i`);
+    // Sally looks after demos 2-5, Sami after 6
+    await q(`UPDATE demo SET owner_id=CASE WHEN id=6 THEN $2 ELSE $1 END WHERE id BETWEEN 2 AND 6`, [staff.sales, staff.sales2]);
     await q(`INSERT INTO project_demo_link(project_id,demo_id) VALUES(1,1)`);
     await q(`INSERT INTO project_demo_link(project_id,folder_id) VALUES(1,1)`);
     await q(`INSERT INTO project_notification(user_id,project_id,kind,title,href) SELECT $1,1,'NEW_COMMENT','New project comment','/admin/projects/1?tab=discussion' FROM generate_series(1,5)`, [staff.pm]);
     await q(`ANALYZE`);
-    console.log("Seeded: 60 projects, 2,360 tasks, 620 comments on project 1. Staff: owner2|admin|pm|pm2|member|finance@gameplan.example; portal: client@northwind.example.");
+    console.log("Seeded: 60 projects, 2,360 tasks, 620 comments on project 1. Staff: owner2|admin|pm|pm2|member|finance|sales|sales2@gameplan.example; portal: client@northwind.example.");
   } finally { await pool.end(); }
 }
 

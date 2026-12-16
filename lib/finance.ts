@@ -1,6 +1,7 @@
 import { pool } from "@/lib/db";
 import type { PoolClient } from "pg";
 import { adminToday, ADMIN_TIME_ZONE } from "@/lib/format";
+import { contractState } from "@/lib/project-lifecycle";
 
 /**
  * Project finance, simple model:
@@ -128,7 +129,8 @@ async function lockProject(client: PoolClient, projectId: number) {
   const project = await client.query("SELECT id FROM project WHERE id = $1 AND archived = false FOR UPDATE", [projectId]);
   if (!project.rowCount) throw new FinanceError("Project not found.", 404);
 }
-const CONTRACT_COLUMNS = "value_minor, currency, plan, instalments, signed_at, collected_minor, monthly_minor, subscription_start, notes, updated_at";
+const CONTRACT_COLUMNS = "value_minor, currency, plan, instalments, signed_at, collected_minor, monthly_minor, subscription_start, notes, updated_at, document_id, signature_date";
+type StoredContract = ContractRow & { updated_at: Date; document_id: string | null; signature_date: string | Date | null };
 
 /**
  * Rewrites the summaries of the given projects from their contracts: two statements however many projects
@@ -185,10 +187,11 @@ export async function refreshStaleSummaries(now: Date = new Date(), zone: string
 
 export async function getProjectFinance(projectId: number, now: Date = new Date()) {
   const today = adminToday(now);
-  const [contract, events, project] = await Promise.all([
-    pool.query<ContractRow & { updated_at: Date }>(`SELECT ${CONTRACT_COLUMNS} FROM project_contract WHERE project_id=$1`, [projectId]),
+  const [contract, events, project, document] = await Promise.all([
+    pool.query<StoredContract>(`SELECT ${CONTRACT_COLUMNS} FROM project_contract WHERE project_id=$1`, [projectId]),
     pool.query(`SELECT e.id, e.delta_minor, e.currency, e.created_at, u.name AS recorded_by_name FROM project_collection_event e LEFT JOIN "user" u ON u.id=e.recorded_by WHERE e.project_id=$1 ORDER BY e.created_at DESC, e.id DESC LIMIT 20`, [projectId]),
     pool.query<{ status: string }>(`SELECT status FROM project WHERE id=$1`, [projectId]),
+    pool.query<{ id: string; original_name: string }>(`SELECT d.id, d.original_name FROM project_contract c JOIN project_document d ON d.id=c.document_id AND d.deleted_at IS NULL WHERE c.project_id=$1`, [projectId]),
   ]);
   const c = contract.rows[0] ?? null;
   const t = contractTotals(c, today, project.rows[0]?.status);
@@ -196,9 +199,10 @@ export async function getProjectFinance(projectId: number, now: Date = new Date(
     today,
     contract: c && {
       value_minor: String(c.value_minor), currency: c.currency, plan: c.plan, instalments: Number(c.instalments), start_date: dayOf(c.signed_at),
-      collected_minor: t.collected.toString(), monthly_minor: String(c.monthly_minor), subscription_start: dayOf(c.subscription_start), notes: c.notes ?? null,
+      collected_minor: t.collected.toString(), monthly_minor: String(c.monthly_minor), subscription_start: dayOf(c.subscription_start), notes: c.notes ?? null, signature_date: dayOf(c.signature_date), document: document.rows[0] ? { id: String(document.rows[0].id), name: document.rows[0].original_name } : null,
       updated_at: c.updated_at instanceof Date ? c.updated_at.toISOString() : String(c.updated_at),
     },
+    contract_state: contractState(c),
     totals: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v.toString()])) as Record<keyof typeof t, string>,
     schedule: c ? schedule(c, today) : [],
     events: events.rows.map((e) => ({ id: String(e.id), delta_minor: String(e.delta_minor), currency: e.currency, created_at: new Date(e.created_at).toISOString(), recorded_by_name: e.recorded_by_name ?? null })),
@@ -216,7 +220,7 @@ export async function saveFinance(projectId: number, actorId: string, input: Rec
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k) && input[k] !== undefined;
   return transaction(async (client) => {
     await lockProject(client, projectId);
-    const { rows } = await client.query<ContractRow & { updated_at: Date }>(`SELECT ${CONTRACT_COLUMNS} FROM project_contract WHERE project_id=$1 FOR UPDATE`, [projectId]);
+    const { rows } = await client.query<StoredContract>(`SELECT ${CONTRACT_COLUMNS} FROM project_contract WHERE project_id=$1 FOR UPDATE`, [projectId]);
     const old = rows[0];
     if (has("expectedUpdatedAt")) assertUnchanged(input.expectedUpdatedAt, old);
     const next = {
@@ -229,7 +233,15 @@ export async function saveFinance(projectId: number, actorId: string, input: Rec
       monthly: has("monthlyMinor") ? minor(input.monthlyMinor, "Monthly amount") : big(old?.monthly_minor),
       subStart: has("subscriptionStart") ? optionalDate(input.subscriptionStart, "Subscription start") : dayOf(old?.subscription_start),
       notes: has("notes") ? (typeof input.notes === "string" ? input.notes.trim().slice(0, 2000) || null : null) : old?.notes ?? null,
+      signed: has("signatureDate") ? optionalDate(input.signatureDate, "Signing date") : dayOf(old?.signature_date),
+      document: has("documentId") ? (input.documentId ? String(input.documentId) : null) : old?.document_id == null ? null : String(old.document_id),
     };
+    const oldDocument = old?.document_id == null ? null : String(old.document_id);
+    if (next.document !== oldDocument && next.document) {
+      // the stored file itself, not a copy; from now on only people with finance access to the project see it
+      const found = /^[1-9]\d{0,17}$/.test(next.document) && (await client.query(`UPDATE project_document SET finance_only=true WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL`, [next.document, projectId])).rowCount;
+      if (!found) throw new FinanceError("Contract document not found on this project.", 404);
+    }
     if (next.plan !== "UPFRONT" && next.plan !== "INSTALMENTS") throw new FinanceError("Payment plan must be UPFRONT or INSTALMENTS.");
     if (!Number.isInteger(next.instalments) || next.instalments < 1 || next.instalments > 120) throw new FinanceError("Instalments must be a whole number from 1 to 120.");
     if (next.plan === "UPFRONT") next.instalments = 1;
@@ -240,12 +252,12 @@ export async function saveFinance(projectId: number, actorId: string, input: Rec
       throw new FinanceError("The new contract value is below the amount already collected. Lower the collected amount in the same save (that records a refund) or keep the value.");
     }
 
-    await client.query(`INSERT INTO project_contract(project_id,value_minor,currency,plan,instalments,signed_at,collected_minor,monthly_minor,subscription_start,notes,updated_by)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+    await client.query(`INSERT INTO project_contract(project_id,value_minor,currency,plan,instalments,signed_at,collected_minor,monthly_minor,subscription_start,notes,updated_by,document_id,signature_date)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
       ON CONFLICT(project_id) DO UPDATE SET value_minor=EXCLUDED.value_minor, currency=EXCLUDED.currency, plan=EXCLUDED.plan, instalments=EXCLUDED.instalments,
         signed_at=EXCLUDED.signed_at, collected_minor=EXCLUDED.collected_minor, monthly_minor=EXCLUDED.monthly_minor, subscription_start=EXCLUDED.subscription_start,
-        notes=EXCLUDED.notes, updated_by=EXCLUDED.updated_by, updated_at=now()`,
-      [projectId, next.value.toString(), next.currency, next.plan, next.instalments, next.start, next.collected.toString(), next.monthly.toString(), next.subStart, next.notes, actorId]);
+        notes=EXCLUDED.notes, updated_by=EXCLUDED.updated_by, document_id=EXCLUDED.document_id, signature_date=EXCLUDED.signature_date, updated_at=now()`,
+      [projectId, next.value.toString(), next.currency, next.plan, next.instalments, next.start, next.collected.toString(), next.monthly.toString(), next.subStart, next.notes, actorId, next.document, next.signed]);
 
     const event = (currency: string, delta: bigint) => client.query(`INSERT INTO project_collection_event(project_id,currency,delta_minor,recorded_by) VALUES($1,$2,$3,$4)`, [projectId, currency, delta.toString(), actorId]);
     if (old && old.currency !== next.currency && oldCollected > ZERO) {
@@ -257,6 +269,7 @@ export async function saveFinance(projectId: number, actorId: string, input: Rec
     }
     await rebuildFinancialSummary(client, projectId, now);
     await activity(client, projectId, actorId, "finance.updated", { valueMinor: next.value.toString(), currency: next.currency, plan: next.plan, instalments: next.instalments, collectedMinor: next.collected.toString(), monthlyMinor: next.monthly.toString() });
+    if (next.document !== oldDocument) await activity(client, projectId, actorId, next.document ? "contract.document_attached" : "contract.document_detached", { documentId: next.document ?? oldDocument });
     return { ok: true };
   });
 }
@@ -279,7 +292,7 @@ export async function deleteFinancePart(projectId: number, actorId: string, part
     if (!old) throw new FinanceError("Nothing to delete.", 404);
     if (part === "contract") {
       const collected = maxBig(ZERO, big(old.collected_minor));
-      await client.query(`UPDATE project_contract SET value_minor=0, plan='UPFRONT', instalments=1, signed_at=NULL, collected_minor=0, notes=NULL, updated_by=$2, updated_at=now() WHERE project_id=$1`, [projectId, actorId]);
+      await client.query(`UPDATE project_contract SET value_minor=0, plan='UPFRONT', instalments=1, signed_at=NULL, collected_minor=0, notes=NULL, document_id=NULL, signature_date=NULL, updated_by=$2, updated_at=now() WHERE project_id=$1`, [projectId, actorId]);
       if (collected > ZERO) await client.query(`INSERT INTO project_collection_event(project_id,currency,delta_minor,recorded_by) VALUES($1,$2,$3,$4)`, [projectId, old.currency, (-collected).toString(), actorId]);
     } else {
       await client.query(`UPDATE project_contract SET monthly_minor=0, subscription_start=NULL, updated_by=$2, updated_at=now() WHERE project_id=$1`, [projectId, actorId]);

@@ -89,7 +89,16 @@ export type StaffComment = {
   /** what the server will allow THIS viewer to do, so the UI shows exactly those controls */
   can_edit: boolean; can_delete: boolean;
 };
-export type StaffViewer = { userId: string; canModerate: boolean };
+/** `finance`: what this person may do with the project's finance-only documents (signed contracts). Left out = nothing. */
+export type StaffViewer = { userId: string; canModerate: boolean; finance?: FinanceLevel };
+export type FinanceLevel = "none" | "view" | "edit";
+
+/** Mirrors requireFinanceAccess for someone already known to be on the project: admins and finance edit, a project manager with the grant views. */
+export async function projectFinanceLevel(user: Pick<AppUser, "id" | "role">, projectId: string): Promise<FinanceLevel> {
+  if (user.role === "OWNER" || user.role === "ADMIN" || user.role === "FINANCE") return "edit";
+  if (user.role !== "PROJECT_MANAGER" || !ID.test(projectId)) return "none";
+  return (await pool.query(`SELECT 1 FROM project_member WHERE project_id=$1 AND user_id=$2 AND can_view_finance`, [projectId, user.id])).rowCount ? "view" : "none";
+}
 
 /** Owner and admin, or a project manager with edit rights on this project, may moderate (delete) any comment or document. */
 export async function canModerateProject(user: Pick<AppUser, "id" | "role">, projectId: string) {
@@ -109,7 +118,7 @@ export async function listComments(projectId: string, viewer: StaffViewer, opts:
   const { rows } = await pool.query(`SELECT c.id,c.project_id,c.parent_id,CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,c.edited_at,c.deleted_at,c.created_at,c.client_visible,
     u.id AS author_id,COALESCE(u.name,ca.name) AS author_name,(c.client_author_id IS NOT NULL) AS from_client,
     CASE WHEN c.deleted_at IS NULL THEN COALESCE((SELECT json_agg(cm.user_id) FROM project_comment_mention cm WHERE cm.comment_id=c.id),'[]'::json) ELSE '[]'::json END AS mentions,
-    CASE WHEN c.deleted_at IS NULL THEN COALESCE((SELECT json_agg(json_build_object('id',d.id::text,'name',CASE WHEN d.deleted_at IS NULL THEN d.original_name END,'removed',d.deleted_at IS NOT NULL) ORDER BY d.id)
+    CASE WHEN c.deleted_at IS NULL THEN COALESCE((SELECT json_agg(json_build_object('id',d.id::text,'name',CASE WHEN d.deleted_at IS NULL AND NOT d.finance_only THEN d.original_name END,'removed',d.deleted_at IS NOT NULL OR d.finance_only) ORDER BY d.id)
       FROM comment_attachment a JOIN project_document d ON d.id=a.document_id WHERE a.comment_id=c.id),'[]'::json) ELSE '[]'::json END AS attachments
     FROM project_comment c LEFT JOIN "user" u ON u.id=c.author_id LEFT JOIN client_account ca ON ca.id=c.client_author_id
     WHERE c.project_id=$1 AND c.id=ANY($2::bigint[]) ORDER BY c.created_at ASC, c.id ASC`, [projectId, page.ids]);
@@ -158,7 +167,7 @@ export async function addComment(projectId: string, authorId: string, body: stri
     }
     const members = await client.query<{ user_id: string }>(`SELECT user_id FROM project_member WHERE project_id=$1 AND user_id=ANY($2::text[])`, [projectId, mentionIds]);
     if (members.rowCount !== new Set(mentionIds).size) throw new CollaborationError("Mentions must name project members.");
-    const docs = await client.query(`SELECT id FROM project_document WHERE project_id=$1 AND id=ANY($2::bigint[]) AND deleted_at IS NULL`, [projectId, docIds]);
+    const docs = await client.query(`SELECT id FROM project_document WHERE project_id=$1 AND id=ANY($2::bigint[]) AND deleted_at IS NULL AND NOT finance_only`, [projectId, docIds]);
     if (docs.rowCount !== docIds.length) throw new CollaborationError("Attachment not found.");
     const { rows } = await client.query<{ id: string }>(`INSERT INTO project_comment(project_id,author_id,parent_id,body,client_visible) VALUES($1,$2,$3,$4,$5) RETURNING id`, [projectId, authorId, parentId || null, body.trim(), clientVisible]);
     const id = String(rows[0].id);
@@ -210,10 +219,10 @@ export async function editComment(projectId: string, id: string, actorId: string
 /* ───────────────────────── documents ───────────────────────── */
 
 export async function listDocuments(projectId: string, viewer: StaffViewer) {
-  const { rows } = await pool.query(`SELECT d.id,d.original_name,d.content_type,d.byte_size,d.description,d.created_at,d.uploaded_by,u.name AS uploaded_by_name,
-    (d.uploaded_by=$2 OR $3::boolean) AS can_delete,
+  const { rows } = await pool.query(`SELECT d.id,d.original_name,d.content_type,d.byte_size,d.description,d.created_at,d.finance_only,d.uploaded_by,u.name AS uploaded_by_name,
+    (CASE WHEN d.finance_only THEN $4='edit' ELSE d.uploaded_by=$2 OR $3::boolean END) AS can_delete,
     COALESCE((SELECT json_agg(json_build_object('userId',a.user_id,'name',au.name,'dueAt',a.due_at,'acknowledgedAt',a.acknowledged_at)) FROM document_assignment a JOIN "user" au ON au.id=a.user_id WHERE a.document_id=d.id),'[]'::json) AS assignments
-    FROM project_document d LEFT JOIN "user" u ON u.id=d.uploaded_by WHERE d.project_id=$1 AND d.deleted_at IS NULL ORDER BY d.created_at DESC, d.id DESC LIMIT ${MAX_PROJECT_DOCUMENTS}`, [projectId, viewer.userId, viewer.canModerate]);
+    FROM project_document d LEFT JOIN "user" u ON u.id=d.uploaded_by WHERE d.project_id=$1 AND d.deleted_at IS NULL AND (NOT d.finance_only OR $4<>'none') ORDER BY d.created_at DESC, d.id DESC LIMIT ${MAX_PROJECT_DOCUMENTS}`, [projectId, viewer.userId, viewer.canModerate, viewer.finance ?? "none"]);
   return rows.map((r) => ({ ...r, can_delete: Boolean(r.can_delete) }));
 }
 
@@ -222,7 +231,7 @@ async function assertRoomForDocument(db: Queryable, projectId: string) {
   if (rows[0].n >= MAX_PROJECT_DOCUMENTS) throw new CollaborationError(`A project holds up to ${MAX_PROJECT_DOCUMENTS} documents. Delete some first.`, 409);
 }
 
-export async function uploadDocument(projectId: string, userId: string, file: File, description: string) {
+export async function uploadDocument(projectId: string, userId: string, file: File, description: string, financeOnly = false) {
   const name = file.name.replace(/[\\/\x00-\x1f]/g, "_").slice(0, 180);
   const ext = name.split(".").pop()?.toLowerCase() || "";
   if (!name || !allowed[ext]?.includes(file.type)) throw new CollaborationError("Unsupported document format.");
@@ -249,7 +258,7 @@ export async function uploadDocument(projectId: string, userId: string, file: Fi
     await client.query("BEGIN");
     await lockLiveProject(client, projectId);
     await assertRoomForDocument(client, projectId);
-    const { rows } = await client.query<{ id: string }>(`INSERT INTO project_document(project_id,uploaded_by,original_name,content_type,byte_size,object_key,description) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, [projectId, userId, name, file.type, file.size, key, description.slice(0, 500) || null]);
+    const { rows } = await client.query<{ id: string }>(`INSERT INTO project_document(project_id,uploaded_by,original_name,content_type,byte_size,object_key,description,finance_only) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [projectId, userId, name, file.type, file.size, key, description.slice(0, 500) || null, financeOnly]);
     await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'DOCUMENT_UPLOADED',$3::jsonb)`, [projectId, userId, JSON.stringify({ documentId: rows[0].id, name })]);
     await client.query("COMMIT");
     return rows[0].id;
@@ -257,9 +266,10 @@ export async function uploadDocument(projectId: string, userId: string, file: Fi
   finally { client.release(); }
 }
 
-export async function documentUrl(projectId: string, documentId: string) {
+/** A short-lived download link. A finance-only document is "not found" for anyone without finance access. */
+export async function documentUrl(projectId: string, documentId: string, finance: FinanceLevel = "none") {
   if (!/^[1-9]\d*$/.test(documentId)) throw new CollaborationError("Document not found.", 404);
-  const { rows } = await pool.query<{ object_key: string; original_name: string }>(`SELECT object_key, original_name FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL`, [documentId, projectId]);
+  const { rows } = await pool.query<{ object_key: string; original_name: string }>(`SELECT object_key, original_name FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL AND (NOT finance_only OR $3)`, [documentId, projectId, finance !== "none"]);
   if (!rows[0]) throw new CollaborationError("Document not found.", 404);
   // always a download (never rendered inline at the storage origin), under its original file name
   const ascii = rows[0].original_name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
@@ -270,16 +280,17 @@ export async function documentUrl(projectId: string, documentId: string) {
  * Deletes a document: its uploader or a moderator. Comments that pointed at it keep a "removed" marker. Returns
  * the storage key, which the caller removes from private storage once the database change is committed.
  */
-export async function deleteDocument(projectId: string, documentId: string, userId: string, canModerate: boolean) {
+export async function deleteDocument(projectId: string, documentId: string, userId: string, canModerate: boolean, finance: FinanceLevel = "none") {
   if (!ID.test(documentId)) throw new CollaborationError("Document not found.", 404);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await lockLiveProject(client, projectId);
-    const doc = (await client.query<{ object_key: string; uploaded_by: string | null; original_name: string }>(
-      `SELECT object_key, uploaded_by, original_name FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL FOR UPDATE`, [documentId, projectId])).rows[0];
-    if (!doc) throw new CollaborationError("Document not found.", 404);
-    if (doc.uploaded_by !== userId && !canModerate) throw new CollaborationError("You can't delete this document.", 403);
+    const doc = (await client.query<{ object_key: string; uploaded_by: string | null; original_name: string; finance_only: boolean; in_use: boolean }>(
+      `SELECT object_key, uploaded_by, original_name, finance_only, EXISTS (SELECT 1 FROM project_contract c WHERE c.document_id=project_document.id) AS in_use FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL FOR UPDATE`, [documentId, projectId])).rows[0];
+    if (!doc || (doc.finance_only && finance === "none")) throw new CollaborationError("Document not found.", 404);
+    if (doc.in_use) throw new CollaborationError("This is the project's signed contract. Detach it in Financials first.", 409);
+    if (doc.finance_only ? finance !== "edit" : doc.uploaded_by !== userId && !canModerate) throw new CollaborationError("You can't delete this document.", 403);
     await client.query(`UPDATE project_document SET deleted_at=now() WHERE id=$1`, [documentId]);
     await client.query(`DELETE FROM document_assignment WHERE document_id=$1`, [documentId]);
     await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'DOCUMENT_DELETED',$3::jsonb)`, [projectId, userId, JSON.stringify({ documentId, name: doc.original_name })]);
@@ -297,7 +308,7 @@ export async function assignDocument(projectId: string, documentId: string, assi
   try {
     await client.query("BEGIN");
     await lockLiveProject(client, projectId);
-    const doc = await client.query(`SELECT 1 FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL FOR UPDATE`, [documentId, projectId]);
+    const doc = await client.query(`SELECT 1 FROM project_document WHERE id=$1 AND project_id=$2 AND deleted_at IS NULL AND NOT finance_only FOR UPDATE`, [documentId, projectId]);
     if (!doc.rowCount) throw new CollaborationError("Document not found.", 404);
     const members = await client.query(`SELECT pm.user_id FROM project_member pm JOIN app_user_role r ON r.user_id=pm.user_id AND r.disabled_at IS NULL WHERE pm.project_id=$1 AND pm.user_id=ANY($2::text[])`, [projectId, ids]);
     if (members.rowCount !== ids.length) throw new CollaborationError("Assignments must name active project members.");

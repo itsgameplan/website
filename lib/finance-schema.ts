@@ -93,6 +93,10 @@ export const FINANCE_SCHEMA = `
   DO $$ BEGIN
     ALTER TABLE project_contract ADD CONSTRAINT project_contract_amounts_chk CHECK (COALESCE(collected_minor,0) >= 0 AND monthly_minor >= 0);
   EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  -- the signed contract: a pointer to the stored document, and the day it was signed
+  -- (signed_at, despite its name, is the first due date of the payment schedule)
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS document_id BIGINT REFERENCES project_document(id) ON DELETE SET NULL;
+  ALTER TABLE project_contract ADD COLUMN IF NOT EXISTS signature_date DATE;
   ALTER TABLE project_financial_summary ADD COLUMN IF NOT EXISTS overdue_minor BIGINT NOT NULL DEFAULT 0;
   CREATE TABLE IF NOT EXISTS project_collection_event (
     id BIGSERIAL PRIMARY KEY,

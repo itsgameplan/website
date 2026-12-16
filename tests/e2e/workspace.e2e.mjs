@@ -37,7 +37,7 @@ async function call(who, method, path, body, origin = base) {
 const expect = async (status, ...args) => { const r = await call(...args); assert.equal(r.status, status, `${args.slice(0, 3).join(" ")} → ${r.status} ${JSON.stringify(r.data).slice(0, 200)}`); return r.data; };
 
 before(async () => {
-  for (const who of ["admin", "pm", "pm2", "member", "finance"]) {
+  for (const who of ["admin", "pm", "pm2", "member", "finance", "sales", "sales2"]) {
     const res = await signIn(`${who}@gameplan.example`);
     assert.equal(res.status, 200, `sign in ${who}`);
     cookies[who] = cookieOf(res);
@@ -61,7 +61,7 @@ test("staff see only their projects, and finance only where granted", async () =
   await expect(200, "finance", "GET", "/api/admin/projects/5/finance");
   await expect(404, "finance", "GET", "/api/admin/projects/1/finance");
   await expect(403, "member", "GET", "/api/admin/finance");
-  await expect(401, "pm", "GET", "/api/admin/demos");
+  await expect(403, "pm", "GET", "/api/admin/demos");
   await expect(403, "pm", "POST", "/api/admin/projects/1/demos", { targets: [{ kind: "demo", id: 2 }] });
 });
 
@@ -138,4 +138,49 @@ test("a removed member loses access at once and can be added again without old p
 
 test("every admin page renders for an admin", async () => {
   for (const path of ["/admin/dashboard", "/admin/projects", "/admin/projects?status=ACTIVE", "/admin/projects?overdue=1", "/admin/projects/1?tab=tasks", "/admin/projects/new", "/admin/finance", "/admin/intelligence", "/admin/demos", "/admin/settings", "/admin/notifications", "/admin"]) await expect(200, "admin", "GET", path);
+});
+
+test("wave 2: sales staff reach only their own demos, and none of the admin or finance areas", async () => {
+  const { demos } = await expect(200, "sales", "GET", "/api/admin/demos");
+  assert.ok(demos.length > 0 && demos.every((d) => d.owner?.name === "Sally Sales"));
+  const other = (await expect(200, "sales2", "GET", "/api/admin/demos")).demos[0].id;
+  for (const [method, path] of [["GET", `/api/admin/demos/${other}/convert`], ["POST", `/api/admin/demos/${other}/convert`], ["PATCH", `/api/admin/demos/${other}`], ["DELETE", `/api/admin/demos/${other}`], ["POST", `/api/admin/demos/${other}/guests`]]) await expect(404, "sales", method, path, method === "GET" || method === "DELETE" ? undefined : {});
+  for (const path of ["/api/admin/members", "/api/messages"]) await expect(401, "sales", "GET", path);
+  for (const path of ["/api/admin/finance", "/api/admin/staff"]) await expect(403, "sales", "GET", path);
+  await expect(404, "sales", "GET", "/api/admin/projects/1");
+  await expect(403, "sales", "POST", "/api/admin/projects", { title: "Side door", clientName: "X" });
+  await expect(401, "sales", "POST", "/api/admin/demo-folders", { name: "Mine" });
+  for (const who of ["pm", "finance", "member"]) await expect(403, who, "GET", "/api/admin/demos");
+});
+
+test("wave 2: a won demo becomes one project, the demo stays, and money is never sent to people without finance access", async () => {
+  const demo = (await expect(200, "sales", "GET", "/api/admin/demos")).demos.find((d) => !d.converted);
+  const path = `/api/admin/demos/${demo.id}/convert`;
+  const options = await expect(200, "sales", "GET", path);
+  assert.ok(options.staff.every((s) => !("email" in s)));
+  const pm = options.staff.find((s) => s.name === "Petra Manager"), finance = options.staff.find((s) => s.name === "Finn Finance");
+  const input = { title: `Won ${run}`, clientName: "Won client", newFolderName: `Won folder ${run}`, managerId: pm.id, memberIds: [finance.id] };
+  await expect(403, "sales", "POST", path, input, "https://evil.example");
+  const answers = await Promise.all(Array.from({ length: 6 }, () => call("sales", "POST", path, input)));
+  assert.equal(new Set(answers.map((a) => a.data.projectId)).size, 1, JSON.stringify(answers));
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 200, 200, 200, 200, 201]);
+  const id = answers[0].data.projectId, project = `/api/admin/projects/${id}`;
+  const seen = await expect(200, "sales", "GET", project);
+  assert.equal(seen.manager.name, "Petra Manager");
+  assert.equal(seen.accepted_demo.title, demo.title);
+  await expect(403, "sales", "PATCH", project, { title: "No" });
+  for (const who of ["sales", "pm"]) await expect(403, who, "GET", `${project}/finance`);
+  // the demo keeps working, says what it became, and can't be deleted
+  const after = (await expect(200, "sales", "GET", "/api/admin/demos")).demos.find((d) => d.id === demo.id);
+  assert.deepEqual([after.url, after.converted.projectId, after.converted.canOpen], [demo.url, id, true]);
+  await expect(409, "admin", "DELETE", `/api/admin/demos/${demo.id}`);
+  // money and delivery are separate
+  await expect(200, "finance", "PATCH", `${project}/finance`, { valueMinor: "500000", collectedMinor: "100000", monthlyMinor: "20000", signatureDate: "2026-12-01" });
+  const money = await expect(200, "finance", "GET", `${project}/finance`);
+  assert.equal(money.contract_state, "NO_DOCUMENT");
+  await expect(409, "pm", "PATCH", project, { status: "ACTIVE", expectedStatus: "REVIEW" });
+  await expect(409, "pm", "PATCH", project, { status: "REVIEW" });
+  for (const status of ["ACTIVE", "REVIEW", "COMPLETED"]) await expect(200, "pm", "PATCH", project, { status });
+  assert.deepEqual((await expect(200, "finance", "GET", `${project}/finance`)).totals, money.totals);
+  assert.ok(!JSON.stringify(await expect(200, "sales", "GET", project)).includes("500000"));
 });
