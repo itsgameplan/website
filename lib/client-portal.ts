@@ -1,9 +1,10 @@
-import { DEMO_GUESTS } from "@/lib/demo-guest-sql";
 import { HOSTING_CLOSED } from "@/lib/hosting/read";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
+import { demoImageUrl, type GuestLogin } from "@/lib/demos";
+import { folderHue } from "@/lib/folder-color";
 import { commentSaved } from "@/lib/intelligence/events";
 import { hashPassword, randomPassword, verifyPassword } from "@/lib/passwords";
 import { ProjectError } from "@/lib/projects";
@@ -16,6 +17,9 @@ import { progressPercent } from "@/lib/progress";
  * signs in with it and sees, for each project they're linked to, only: progress, discussion (they can post)
  * and the activity log, plus the staging and production links. Nothing else (tasks detail, documents,
  * finance, team, email) is reachable from a client session. Demos opened for the same email show too.
+ *
+ * Guests of a demo or of a demo folder sign in here as well. They have no client account: their session shows only
+ * the demos that login is for, and everything about projects stays locked (PortalViewer.client is null).
  */
 
 export const CLIENT_COOKIE = "gp_client";
@@ -178,7 +182,41 @@ export async function sessionClient(token: string | undefined | null): Promise<C
 }
 
 export async function endSession(token: string | undefined | null) {
-  if (token) await pool.query(`DELETE FROM client_session WHERE token_hash=$1`, [sha(token)]);
+  if (!token) return;
+  await pool.query(`DELETE FROM client_session WHERE token_hash=$1`, [sha(token)]);
+  await pool.query(`DELETE FROM demo_guest_session WHERE token_hash=$1`, [sha(token)]);
+}
+
+/** Opens a portal session for guest logins that guestAccess just checked. */
+export async function openGuestSession(logins: GuestLogin[]) {
+  const token = randomBytes(32).toString("base64url");
+  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  await pool.query(`DELETE FROM demo_guest_session WHERE expires_at < now()`);
+  for (const l of logins) await pool.query(`INSERT INTO demo_guest_session(token_hash,guest_id,folder_guest_id,credential,expires_at) VALUES($1,$2,$3,$4,$5)`,
+    [sha(token), l.guestId, l.folderGuestId, sha(l.passwordHash), expires]);
+  return { token, expires };
+}
+
+/** What a login opens: one demo, or everything in a folder, until `ends_at`. */
+type Grant = { demo_id: string | null; folder_id: string | null; ends_at: Date };
+/** Whoever is signed in to the portal. `client` is null for someone with only a demo or folder login. */
+export type PortalViewer = { name: string; email: string; client: ClientSession | null; grants: Grant[] };
+
+const RUNNING = "g.starts_at <= now() AND now() < g.ends_at";
+const grantsOf = async (email: string) => (await pool.query<Grant>(
+  `SELECT g.demo_id, NULL::bigint AS folder_id, g.ends_at FROM demo_guest g WHERE lower(g.email)=lower($1) AND ${RUNNING}
+   UNION ALL SELECT NULL, g.folder_id, g.ends_at FROM demo_folder_guest g WHERE lower(g.email)=lower($1) AND ${RUNNING}`, [email])).rows;
+
+/** The client or guest behind a session token, or null. A guest's login must still exist, have the same password and be running. */
+export async function sessionViewer(token: string | undefined | null): Promise<PortalViewer | null> {
+  const client = await sessionClient(token);
+  if (client) return { name: client.name, email: client.email, client, grants: await grantsOf(client.email) };
+  if (!token || token.length > 100) return null;
+  const valid = `s.token_hash=$1 AND s.expires_at > now() AND s.credential=encode(sha256(convert_to(g.password_hash,'UTF8')),'hex') AND ${RUNNING}`;
+  const { rows } = await pool.query<Grant & { name: string; email: string }>(
+    `SELECT g.demo_id, NULL::bigint AS folder_id, g.ends_at, g.name, g.email FROM demo_guest_session s JOIN demo_guest g ON g.id=s.guest_id WHERE ${valid}
+     UNION ALL SELECT NULL, g.folder_id, g.ends_at, g.name, g.email FROM demo_folder_guest g JOIN demo_guest_session s ON g.id=s.folder_guest_id WHERE ${valid}`, [sha(token)]);
+  return rows[0] ? { name: rows[0].name, email: rows[0].email, client: null, grants: rows } : null;
 }
 
 /* ───────────────────────── client side: what they can see ───────────────────────── */
@@ -188,7 +226,8 @@ export type ClientProjectCard = {
   staging_url: string | null; production_url: string | null; progress: number | null; tasks: number; done: number;
   next_milestone: { title: string; due_date: string | null } | null;
 };
-export type ClientDemo = { id: string; title: string; url: string; description: string | null; endsAt: string };
+export type ClientDemo = { id: string; title: string; url: string; description: string | null; imageUrl: string | null; endsAt: string; /** the folder it is shown in, when the whole folder was opened for this person */ folderId: string | null };
+export type ClientFolder = { id: string; name: string; hue: number; endsAt: string };
 
 const dateStr = (d: Date | string | null) => (d == null ? null : d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
 
@@ -214,18 +253,54 @@ const toCard = (r: Record<string, unknown>): ClientProjectCard => ({
   next_milestone: r.next_milestone ? { title: (r.next_milestone as { title: string }).title, due_date: dateStr((r.next_milestone as { due_date: string | null }).due_date) } : null,
 });
 
+/** The live projects this client is linked to. */
+export const clientProjects = async (client: ClientSession) =>
+  (await pool.query(`${CARD_SQL} ORDER BY p.updated_at DESC NULLS LAST, p.id DESC`, [client.id])).rows.map(toCard);
+
+/** The demos these logins open now, and the folders that were opened as a whole. A folder shows even while it is empty. */
+export async function grantedDemos(grants: Grant[]): Promise<{ demos: ClientDemo[]; folders: ClientFolder[] }> {
+  if (!grants.length) return { demos: [], folders: [] };
+  const ids = (key: "demo_id" | "folder_id") => grants.flatMap((g) => (g[key] == null ? [] : [String(g[key])]));
+  const [demos, folders] = await Promise.all([
+    pool.query(`SELECT d.id, d.title, d.url, d.description, d.image_key, d.folder_id FROM demo d
+      WHERE (d.id=ANY($1::bigint[]) OR d.folder_id=ANY($2::bigint[])) AND d.archived_at IS NULL AND NOT ${HOSTING_CLOSED} ORDER BY d.title, d.id`, [ids("demo_id"), ids("folder_id")]),
+    pool.query(`SELECT id, name, hue FROM demo_folder WHERE id=ANY($1::bigint[]) ORDER BY lower(name), id`, [ids("folder_id")]),
+  ]);
+  const latest = (found: Grant[]) => new Date(Math.max(...found.map((g) => new Date(g.ends_at).getTime()))).toISOString();
+  return {
+    demos: await Promise.all(demos.rows.map(async (d) => {
+      const viaFolder = grants.filter((g) => g.folder_id != null && String(g.folder_id) === String(d.folder_id));
+      return { id: String(d.id), title: d.title, url: d.url, description: d.description, imageUrl: await demoImageUrl(d.image_key), folderId: viaFolder.length ? String(d.folder_id) : null,
+        endsAt: latest([...viaFolder, ...grants.filter((g) => String(g.demo_id) === String(d.id))]) };
+    })),
+    folders: folders.rows.map((f) => ({ id: String(f.id), name: f.name, hue: folderHue(Number(f.id), f.hue), endsAt: latest(grants.filter((g) => String(g.folder_id) === String(f.id))) })),
+  };
+}
+
+/** Everything on a viewer's start page. */
+export async function portalHome(viewer: PortalViewer) {
+  const [projects, opened] = await Promise.all([viewer.client ? clientProjects(viewer.client) : [], grantedDemos(viewer.grants)]);
+  return { projects, ...opened };
+}
+
 /** Projects this client is linked to, plus the demos opened for their email whose access window is open now. */
 export async function clientHome(client: ClientSession) {
-  const projects = (await pool.query(`${CARD_SQL} ORDER BY p.updated_at DESC NULLS LAST, p.id DESC`, [client.id])).rows.map(toCard);
-  let demos: ClientDemo[] = [];
-  const hasDemos = (await pool.query(`SELECT to_regclass('public.demo_guest') IS NOT NULL AS ok`)).rows[0]?.ok;
-  if (hasDemos) {
-    demos = (await pool.query(
-      `SELECT d.id, d.title, d.url, d.description, max(g.ends_at) AS ends_at FROM ${DEMO_GUESTS} g JOIN demo d ON d.id=g.demo_id AND d.archived_at IS NULL AND NOT ${HOSTING_CLOSED}
-       WHERE lower(g.email)=lower($1) AND g.starts_at <= now() AND now() < g.ends_at GROUP BY d.id ORDER BY d.title`, [client.email])).rows
-      .map((r) => ({ id: String(r.id), title: r.title, url: r.url, description: r.description, endsAt: new Date(r.ends_at).toISOString() }));
+  return portalHome({ ...client, client, grants: await grantsOf(client.email) });
+}
+
+/** How many steps the team recorded per day on each of the client's projects, oldest day first, today last. Only activity a client may see. */
+export async function clientPulse(client: ClientSession, days = 30): Promise<Map<string, number[]>> {
+  const { rows } = await pool.query<{ project_id: string; ago: number; n: number }>(
+    `SELECT a.project_id, (current_date - a.created_at::date)::int AS ago, count(*)::int AS n FROM project_activity a
+       JOIN project_client pc ON pc.project_id=a.project_id AND pc.client_id=$1
+     WHERE a.action=ANY($2::text[]) AND ${SHOWN_ACTIVITY} AND a.created_at::date > current_date - $3::int GROUP BY 1,2`, [client.id, CLIENT_ACTIONS, days]);
+  const pulse = new Map<string, number[]>();
+  for (const r of rows) {
+    const id = String(r.project_id), line = pulse.get(id) ?? Array<number>(days).fill(0);
+    if (r.ago >= 0 && r.ago < days) line[days - 1 - r.ago] = r.n;
+    pulse.set(id, line);
   }
-  return { projects, demos };
+  return pulse;
 }
 
 /** Throws 404 unless this client is linked to this (live) project. */
@@ -243,6 +318,9 @@ export type ClientActivity = { id: string; action: string; who: string | null; d
 
 /** Activity a client may see: progress on the work itself, never finance, team, documents, email or access changes. */
 const CLIENT_ACTIONS = ["project.created", "project.updated", "project.status_changed", "project.completed", "milestone.created", "milestone.updated", "milestone.deleted", "task.created", "task.updated", "task.deleted", "COMMENT_ADDED"];
+/** A comment that is team-only (e.g. a note taken from an email) leaves no trace in the activity (`a`) either. */
+const SHOWN_ACTIVITY = `NOT (a.action='COMMENT_ADDED' AND (COALESCE(a.metadata->>'internal','')='true'
+  OR EXISTS (SELECT 1 FROM project_comment c WHERE c.project_id=a.project_id AND c.id::text=a.metadata->>'commentId' AND NOT c.client_visible)))`;
 
 /**
  * A page of the discussion as a client sees it: newest page by default, or the page just older than `before`.
@@ -277,12 +355,10 @@ export async function clientProject(client: ClientSession, projectId: string) {
                 GROUP BY m.id ORDER BY m.due_date NULLS LAST, m.position, m.id`, [projectId]),
     pool.query(`SELECT status, count(*)::int AS n FROM project_task WHERE project_id=$1 GROUP BY status`, [projectId]),
     clientComments(client, projectId),
-    // a comment that is team-only (e.g. a note taken from an email) leaves no trace here either
     pool.query(`SELECT a.id, a.action, a.metadata, a.created_at, u.name AS actor
                 FROM project_activity a LEFT JOIN "user" u ON u.id=a.actor_id
                 WHERE a.project_id=$1 AND a.action = ANY($2::text[])
-                  AND NOT (a.action='COMMENT_ADDED' AND (COALESCE(a.metadata->>'internal','')='true'
-                    OR EXISTS (SELECT 1 FROM project_comment c WHERE c.project_id=a.project_id AND c.id::text=a.metadata->>'commentId' AND NOT c.client_visible)))
+                  AND ${SHOWN_ACTIVITY}
                 ORDER BY a.created_at DESC, a.id DESC LIMIT 60`, [projectId, CLIENT_ACTIONS]),
   ]);
   return {

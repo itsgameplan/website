@@ -1,17 +1,24 @@
 import type { Locale } from "@/i18n/translations";
 
 /**
- * Copy for the Client portal: the header button, the sign-in page (/en/client, /ar/client) and the client
- * dashboard. Review the Arabic before launch.
+ * Copy for the Client portal: the header button, the sign-in page (/en/client, /ar/client) and the
+ * client's pages behind it. Review the Arabic before launch.
  */
 export type ClientPortalCopy = {
   nav: string; tag: string; title: string; accent: string; intro: string;
   email: string; password: string; submit: string; checking: string;
   invalid: string; notYet: (when: string) => string; expired: string; limited: string; error: string;
-  redirecting: string; choose: string; until: (when: string) => string; other: string; help: string;
-  // dashboard
-  hello: (name: string) => string; dashIntro: string; signOut: string; yourProjects: string; noProjects: string;
-  yourDemos: string; openDemo: string; staging: string; production: string; notLive: string;
+  redirecting: string; until: (when: string) => string; help: string; signInTitle: string; toSite: string; language: string;
+  // the side bar, the welcome and the sections
+  menu: string; collapse: string; expand: string; locked: string; home: string; demos: string; development: string; intelligence: string; solutions: string;
+  look: { button: string; theme: string; background: string; names?: Record<string, string> };
+  welcomeTo: string; portalName: string; skip: string; lockedNote: string; demoCount: (n: number) => string; projectCount: (n: number) => string; liveCount: (n: number) => string;
+  demosIntro: string; noDemos: string; openFolder: string; emptyFolder: string; allDemos: string; moreDemos: string; more: (n: number) => string;
+  developmentIntro: string; intelligenceIntro: string; solutionsIntro: string; live: string; building: string;
+  pulse: string; steps: (n: number) => string; aiUsage: string; aiUsageNote: string; followProgress: string; nothingToOpen: string;
+  // projects
+  hello: (name: string) => string; dashIntro: string; signOut: string; yourProjects: string;
+  yourDemos: string; openDemo: string; staging: string; production: string;
   progress: string; tasksDone: (done: number, total: number) => string; noTasks: string; due: (when: string) => string;
   nextMilestone: string; open: string; back: string;
   tabProgress: string; tabDiscussion: string; tabActivity: string;
@@ -27,7 +34,7 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     tag: "CLIENT PORTAL",
     title: "Your project,",
     accent: "in view.",
-    intro: "Sign in with the email and password Gameplan sent you to follow your project's progress, open the staging and live links, and talk with the team.",
+    intro: "Sign in with the email and password Gameplan sent you to open your demos, follow your project's progress and talk with the team.",
     email: "Email",
     password: "Password",
     submit: "Sign in",
@@ -38,20 +45,31 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     limited: "Too many attempts. Please wait a few minutes and try again.",
     error: "Something went wrong on our side. Please try again in a moment.",
     redirecting: "Signed in. Taking you there…",
-    choose: "You have access to more than one demo. Pick one:",
     until: (when) => `Available until ${when}`,
-    other: "Sign in with different details",
     help: "No login yet? Ask your Gameplan contact, or write to",
-    hello: (name) => `Welcome, ${name}`,
+    signInTitle: "Sign in", toSite: "Back to the website", language: "العربية",
+    menu: "Client portal", collapse: "Collapse the menu", expand: "Expand the menu", locked: "Opens when a project is assigned to you",
+    home: "Welcome", demos: "Demos", development: "Development progress", intelligence: "Intelligence monitoring", solutions: "My solutions",
+    look: { button: "Change theme and background", theme: "Theme", background: "Background" },
+    welcomeTo: "Welcome to the", portalName: "Gameplan client portal", skip: "Skip",
+    lockedNote: "You have access to demos for now. Development progress, Intelligence monitoring and My solutions open as soon as a project is assigned to you.",
+    demoCount: (n) => (n === 1 ? "1 demo ready to open" : `${n} demos ready to open`), projectCount: (n) => (n === 1 ? "1 project" : `${n} projects`), liveCount: (n) => `${n} live`,
+    demosIntro: "Prototypes the team has opened for you.", noDemos: "No demos are open for you right now.", openFolder: "Open folder", emptyFolder: "This folder is empty for now. New demos will appear here.",
+    allDemos: "All demos", moreDemos: "More demos", more: (n) => `+${n} more`,
+    developmentIntro: "Where each project stands, what comes next, and the conversation with the team.",
+    intelligenceIntro: "Whether your solutions are live, and how much is happening on them.",
+    solutionsIntro: "What we have built for you, with the links to open it.", live: "Live", building: "In development",
+    pulse: "Team activity, last 30 days", steps: (n) => (n === 1 ? "1 update" : `${n} updates`),
+    aiUsage: "AI usage", aiUsageNote: "Not connected yet. Usage figures will appear here once monitoring is switched on for this solution.",
+    followProgress: "Follow progress", nothingToOpen: "Links appear here as soon as there is something to open.",
+    hello: (name) => `Hello, ${name}`,
     dashIntro: "Everything about your project with Gameplan, in one place.",
     signOut: "Sign out",
     yourProjects: "Your projects",
-    noProjects: "No projects are shared with you right now.",
     yourDemos: "Your demos",
     openDemo: "Open demo",
     staging: "Staging",
     production: "Live site",
-    notLive: "Not live yet",
     progress: "Progress",
     tasksDone: (done, total) => `${done} of ${total} tasks done`,
     noTasks: "Planning in progress",
@@ -90,7 +108,7 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     tag: "بوابة العملاء",
     title: "مشروعك،",
     accent: "أمام عينيك.",
-    intro: "سجّل الدخول بالبريد الإلكتروني وكلمة المرور التي أرسلها لك فريق Gameplan لمتابعة تقدّم مشروعك وفتح رابطي النسخة التجريبية والموقع المباشر والتواصل مع الفريق.",
+    intro: "سجّل الدخول بالبريد الإلكتروني وكلمة المرور التي أرسلها لك فريق Gameplan لفتح عروضك ومتابعة تقدّم مشروعك والتواصل مع الفريق.",
     email: "البريد الإلكتروني",
     password: "كلمة المرور",
     submit: "تسجيل الدخول",
@@ -101,20 +119,31 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     limited: "محاولات كثيرة. يُرجى الانتظار بضع دقائق ثم المحاولة مجددًا.",
     error: "حدث خطأ من جهتنا. يُرجى المحاولة بعد قليل.",
     redirecting: "تم تسجيل الدخول. جارٍ نقلك…",
-    choose: "لديك صلاحية الوصول إلى أكثر من عرض. اختر واحدًا:",
     until: (when) => `متاح حتى ${when}`,
-    other: "تسجيل الدخول ببيانات أخرى",
     help: "لا تملك بيانات دخول؟ اسأل جهة اتصالك في Gameplan أو راسلنا على",
-    hello: (name) => `مرحبًا، ${name}`,
+    signInTitle: "تسجيل الدخول", toSite: "العودة إلى الموقع", language: "English",
+    menu: "بوابة العملاء", collapse: "طيّ القائمة", expand: "توسيع القائمة", locked: "يُفتح عند إسناد مشروع إليك",
+    home: "الترحيب", demos: "العروض", development: "تقدّم التطوير", intelligence: "مراقبة الذكاء", solutions: "حلولي",
+    look: { button: "تغيير المظهر والخلفية", theme: "المظهر", background: "الخلفية", names: { default: "Gameplan", ocean: "المحيط الأزرق", gold: "البطل الذهبي", mono: "أحادي كلاسيكي", neon: "خطوط نيون", ribbon: "شريط زجاجي", dunes: "كثبان ورقية", prism: "أهرامات المنشور", void: "فراغ أسود" } },
+    welcomeTo: "مرحبًا بك في", portalName: "بوابة عملاء Gameplan", skip: "تخطٍّ",
+    lockedNote: "يمكنك حاليًا الوصول إلى العروض. تُفتح أقسام تقدّم التطوير ومراقبة الذكاء وحلولي فور إسناد مشروع إليك.",
+    demoCount: (n) => `العروض الجاهزة: ${n}`, projectCount: (n) => `المشاريع: ${n}`, liveCount: (n) => `المباشر: ${n}`,
+    demosIntro: "نماذج أولية فتحها لك الفريق.", noDemos: "لا توجد عروض مفتوحة لك حاليًا.", openFolder: "فتح المجلد", emptyFolder: "هذا المجلد فارغ حاليًا. ستظهر العروض الجديدة هنا.",
+    allDemos: "كل العروض", moreDemos: "عروض أخرى", more: (n) => `+${n}`,
+    developmentIntro: "وضع كل مشروع، وما الخطوة التالية، والحوار مع الفريق.",
+    intelligenceIntro: "هل حلولك مباشرة، وما حجم العمل الجاري عليها.",
+    solutionsIntro: "ما بنيناه لك، مع روابط فتحه.", live: "مباشر", building: "قيد التطوير",
+    pulse: "نشاط الفريق خلال آخر 30 يومًا", steps: (n) => `التحديثات: ${n}`,
+    aiUsage: "استخدام الذكاء الاصطناعي", aiUsageNote: "غير متصل بعد. ستظهر أرقام الاستخدام هنا عند تفعيل المراقبة لهذا الحل.",
+    followProgress: "متابعة التقدّم", nothingToOpen: "ستظهر الروابط هنا فور توفّر ما يمكن فتحه.",
+    hello: (name) => `أهلًا، ${name}`,
     dashIntro: "كل ما يخص مشروعك مع Gameplan في مكان واحد.",
     signOut: "تسجيل الخروج",
     yourProjects: "مشاريعك",
-    noProjects: "لا توجد مشاريع مشتركة معك حاليًا.",
     yourDemos: "عروضك",
     openDemo: "فتح العرض",
     staging: "النسخة التجريبية",
     production: "الموقع المباشر",
-    notLive: "لم يُطلق بعد",
     progress: "التقدّم",
     tasksDone: (done, total) => `${done} من ${total} مهام مكتملة`,
     noTasks: "التخطيط جارٍ",

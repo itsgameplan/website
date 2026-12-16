@@ -10,7 +10,7 @@ Next.js 16.4.5 (App Router, `cacheComponents`), React 19.3, TypeScript 5.9, Tail
 
 1. **Page**: `app/admin/*/page.tsx` → `<Suspense><AdminGate>` (session and role) → a server view in `components/admin/views.tsx` that loads the first data → a client panel that starts from it.
 2. **API**: `app/api/admin/**/route.ts` → wrapper in `lib/projects-http.ts` or `app/api/admin/http.ts` (session, origin check, JSON errors, `no-store`) → `requireProjectAccess/Edit/FinanceAccess` → a service in `lib/`.
-3. **Portal**: `app/api/client/**` uses its own session (`lib/client-session.ts`) and its own services (`lib/client-portal.ts`). A client account is never a staff account.
+3. **Portal**: `app/api/client/**` uses its own session (`lib/client-session.ts`) and its own services (`lib/client-portal.ts`). A client account is never a staff account. Demo and folder guests sign in here too (`sessionViewer`) and see only their demos. Its pages are in `app/(portal)`, a root layout of their own that reuses the admin's glass styles, themes and backgrounds.
 4. **Background work**: `scripts/intelligence-worker.ts` takes jobs from Postgres (`lib/intelligence/jobs.ts`).
 
 ## Where things live

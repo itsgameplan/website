@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { asBackground, asTheme, BACKGROUND_KEY, THEME_KEY } from "@/lib/admin-theme";
 
 /** A choice kept on <html> (as data-<key>, which the styles read) and in localStorage. Changing it updates this page at once, and other open tabs. */
-function preference<T extends string>(key: string, parse: (v: unknown) => T) {
+export function preference<T extends string>(key: string, parse: (v: unknown) => T) {
   const attribute = `data-${key}`;
   const show = (value: T) => document.documentElement.setAttribute(attribute, value);
   const read = () => parse(document.documentElement.getAttribute(attribute));
