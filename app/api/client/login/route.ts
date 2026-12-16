@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CLIENT_COOKIE, SESSION_DAYS, clientLogin } from "@/lib/client-portal";
+import { CLIENT_COOKIE, SESSION_DAYS, clientLogin, openGuestSession } from "@/lib/client-portal";
 import { guestAccess } from "@/lib/demos";
 import { failureLimiter, ipLimiter } from "@/lib/rate-limit";
 
 /**
  * POST /api/client/login {email, password} (public). A client account opens a portal session (httpOnly cookie)
- * and the page goes to the dashboard. Otherwise the details are tried as a demo-only guest login, which goes
- * straight to the open demo(s) as before. Rate-limited per IP.
+ * and the page goes to the dashboard. Otherwise the details are tried as the login of a demo's or a demo folder's
+ * guest, which opens a portal session that shows only those demos. Rate-limited per IP.
  */
 const limited = ipLimiter(10, 10 * 60 * 1000);
 
@@ -22,14 +22,15 @@ export async function POST(req: NextRequest) {
   if (guesses.blocked(req, email)) return NextResponse.json({ ok: false, reason: "limited" }, { status: 429 });
   const headers = { "Cache-Control": "no-store" };
   try {
-    const login = await clientLogin(email, password);
-    if (login.kind === "client") {
-      const res = NextResponse.json({ ok: true, kind: "client" }, { headers });
+    const signedIn = (login: { token: string; expires: Date }) => {
+      const res = NextResponse.json({ ok: true }, { headers });
       res.cookies.set(CLIENT_COOKIE, login.token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", expires: login.expires, maxAge: SESSION_DAYS * 86_400 });
       return res;
-    }
+    };
+    const login = await clientLogin(email, password);
+    if (login.kind === "client") return signedIn(login);
     const demo = await guestAccess(email, password);
-    if (demo.ok) return NextResponse.json({ ok: true, kind: "demo", demos: demo.demos }, { headers });
+    if (demo.ok) return signedIn(await openGuestSession(demo.logins));
     if (demo.reason === "invalid") guesses.failed(req, email);
     return NextResponse.json(demo, { status: demo.reason === "invalid" ? 401 : 403, headers });
   } catch (err) {

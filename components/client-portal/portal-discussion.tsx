@@ -72,17 +72,17 @@ export function DiscussionPanel({ projectId, locale, labels, initial }: { projec
 
   return (
     <>
-      {!items.length && <p className="gp-portal-empty">{labels.noComments}</p>}
+      {!items.length && <p className="gx-empty-line">{labels.noComments}</p>}
       {cursor && (
         <div className="gp-portal-earlier">
-          <button type="button" className="gp-portal-earlier-btn gp-mono" onClick={loadEarlier} disabled={loading}>{loading ? labels.loadingEarlier : labels.loadEarlier}</button>
-          {error && <p className="gp-demo-msg" role="alert">{error} <button type="button" className="gp-portal-earlier-btn" onClick={loadEarlier}>{labels.retry}</button></p>}
+          <button type="button" className="ga-btn ga-btn-ghost" onClick={loadEarlier} disabled={loading}>{loading ? labels.loadingEarlier : labels.loadEarlier}</button>
+          {error && <p className="ga-error" role="alert">{error} <button type="button" className="ga-btn ga-btn-ghost" onClick={loadEarlier}>{labels.retry}</button></p>}
         </div>
       )}
       <ol className="gp-portal-thread" ref={list} aria-live="polite" aria-busy={loading}>
         {items.map((m) => (
           <li key={m.id} className={m.mine ? "is-mine" : m.fromClient ? "is-client" : "is-team"}>
-            <header><strong>{m.mine ? labels.you : m.author}</strong>{!m.fromClient && <span className="gp-portal-badge gp-mono">{labels.team}</span>}<time dateTime={m.created_at} suppressHydrationWarning>{fmt(m.created_at)}</time>{m.edited && <em>{labels.edited}</em>}</header>
+            <header><strong>{m.mine ? labels.you : m.author}</strong>{!m.fromClient && <span className="gp-portal-badge">{labels.team}</span>}<time dateTime={m.created_at} suppressHydrationWarning>{fmt(m.created_at)}</time>{m.edited && <em>{labels.edited}</em>}</header>
             <p>{m.body ?? <em>{labels.removed}</em>}</p>
           </li>
         ))}
@@ -90,8 +90,8 @@ export function DiscussionPanel({ projectId, locale, labels, initial }: { projec
       <form className="gp-portal-compose" onSubmit={submit}>
         <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={labels.write} aria-label={labels.write} rows={3} maxLength={5000} required />
         <div className="gp-portal-compose-row">
-          {sendError && <p className="gp-demo-msg" role="alert">{sendError}</p>}
-          <button type="submit" className="gp-primary gp-portal-send" disabled={busy || !body.trim()}>{busy ? labels.sending : labels.send}<Send size={16} aria-hidden="true" /></button>
+          {sendError && <p className="ga-error" role="alert">{sendError}</p>}
+          <button type="submit" className="ga-btn ga-btn-primary" disabled={busy || !body.trim()}>{busy ? labels.sending : labels.send}<Send size={16} aria-hidden="true" /></button>
         </div>
       </form>
     </>

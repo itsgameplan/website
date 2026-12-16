@@ -129,6 +129,8 @@ Lock order: project, then messages, suggestion, task. Rollback: WAVE_5_REPORT, s
 
 `demo_folder_guest` (`lib/demos-schema.ts`) holds one login per person for a whole demo folder, deleted with the folder. Nothing is copied to `demo_guest`: `lib/demo-guest-sql.ts` joins both, and everything that decides who may open a demo reads that. **Run `npm run db:migrate` before the new web server and worker start**; the Demos page, guest sign-in, portal and hosting worker read the table. Rollback: redeploy the previous build; it ignores the table, so folder guests lose access.
 
+`demo_guest_session` (`lib/demos-schema.ts`) holds client portal sessions of demo and folder guests: a hash of the token, the guest login it was opened with, and a digest of that login's password. Deleting the guest deletes it; a new password or closed dates make it invalid. Run `npm run db:migrate` before deploying this version, or guests cannot sign in.
+
 ## Reading DATE columns
 
 `lib/db.ts` returns `DATE` as `"YYYY-MM-DD"`. By default node-postgres returns midnight in the server's own zone, which becomes the previous day through `toISOString()` anywhere east of UTC, and the old value was then written back on save. Prisma still returns UTC-midnight `Date`s.
