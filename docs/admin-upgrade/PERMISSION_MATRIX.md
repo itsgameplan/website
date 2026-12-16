@@ -53,6 +53,20 @@ Importing, reading, editing, approving, cancelling, retrying and history need ed
 
 An automatic action has no person as its author. It needs both switches, and the mailbox owner's permission or the undeleted comment at that moment.
 
+## Production AI (Wave 6)
+
+| Action | Who |
+| --- | --- |
+| See use and performance | Anyone who may open the project |
+| See spend, money budget, forecast, their warnings, invoices | Finance access to the project |
+| Classification, applications, keys, categories, token budget, percentages, time zone | Edit access |
+| Change the money budget | Edit and finance access |
+| Add an invoice | Finance staff and admins |
+| See and add prices | Admins |
+| Send events | The application's key, and nothing else with it |
+
+The page with all projects contains only projects the person may open. Filters, lists and totals follow the same rule, and money totals cover only projects with finance access.
+
 ## Boundaries
 
 - **Sales staff** get 404 for a demo, guest or folder that is not theirs, so its existence isn't given away (`lib/demo-access.ts`).

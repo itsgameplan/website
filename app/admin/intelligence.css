@@ -34,7 +34,7 @@
 .gi-field-inline { display: inline-flex; align-items: center; gap: 8px; }
 .gi-field-inline select { width: auto; }
 .gi-field-date { max-width: 280px; }
-.gi-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
+.gi-check, .gp-form .gi-check, .gp-edit-form .gi-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; cursor: pointer; }
 .gi-check input { width: 18px !important; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--ga-amber); }
 .gi-check > span { display: grid; gap: 2px; }
 .gi-check small { font-size: 12.5px; line-height: 1.45; }

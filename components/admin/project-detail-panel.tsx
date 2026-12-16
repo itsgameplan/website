@@ -13,6 +13,9 @@ import { MilestonePanel } from "@/components/admin/milestone-panel";
 import { Ring, rise } from "@/components/admin/motion";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { openPlan, PlanImport } from "@/components/admin/plans/plan-import";
+import { AiTab } from "@/components/admin/ai/ai-tab";
+import { AiSummary } from "@/components/admin/production/project-views";
+import { COMPLEXITY_INFO } from "@/lib/telemetry/classification";
 import { CommunicationsTab } from "@/components/admin/intelligence/communications-tab";
 import { ProjectDemos } from "@/components/admin/project-demos";
 import { Discussion } from "@/components/admin/project-discussion";
@@ -27,9 +30,9 @@ import { formatDate } from "@/lib/format";
 import { deploymentState, nextStatuses, SERVICE_STATUSES, type ServiceStatus } from "@/lib/project-lifecycle";
 import { MANAGER_ROLES } from "@/lib/roles";
 
-type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity" | "communications" | "demos";
+type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity" | "communications" | "demos" | "ai";
 
-const TAB_LABELS: Record<Tab, string> = { overview: "Overview", tasks: "Tasks & Milestones", discussion: "Discussion", documents: "Documents", financials: "Financials", activity: "Activity", communications: "Communications", demos: "Demos" };
+const TAB_LABELS: Record<Tab, string> = { overview: "Overview", tasks: "Tasks & Milestones", discussion: "Discussion", documents: "Documents", financials: "Financials", activity: "Activity", communications: "Communications", demos: "Demos", ai: "AI" };
 const isTab = (value: string | null): value is Tab => value !== null && Object.hasOwn(TAB_LABELS, value);
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const PRIORITIES = [["LOW", "Low"], ["NORMAL", "Normal"], ["HIGH", "High"]] as const;
@@ -56,11 +59,11 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
   const open = data.tasks.filter((t) => t.status !== "DONE").length;
   const finished = p.status === "COMPLETED" || p.status === "CANCELLED";
   const changeStatus = async (status: string) => { if (!(await mutate(`/api/admin/projects/${id}`, "PATCH", { status, expectedStatus: p.status }))) reload(); };
-  const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter((t) => (t !== "financials" || projectFinanceAccess) && (t !== "communications" || intelOn) && (t !== "demos" || data.demo_links > 0 || requested === "demos"));
+  const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter((t) => (t !== "financials" || projectFinanceAccess) && (t !== "communications" || intelOn) && (t !== "demos" || data.demo_links > 0 || requested === "demos") && (t !== "ai" || canEditProject || Boolean(data.ai?.uses_ai)));
   const tab = visibleTab(requested, tabs);
   // a tab change is a new history entry (Back returns to the previous tab); the old #hash belongs to the old tab
   const openTab = (next: Tab) => {
-    const url = nextUrl(window.location.href, { tab: next === "overview" ? null : next, plan: null }).replace(/#.*$/, "");
+    const url = nextUrl(window.location.href, { tab: next === "overview" ? null : next, plan: null, view: null }).replace(/#.*$/, "");
     if (url !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", url);
   };
   // arrow keys move between the tabs
@@ -104,6 +107,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
         {tab === "documents" && <Documents id={id} members={data.members} user={user} />}
         {tab === "financials" && projectFinanceAccess && <ProjectFinancePanel id={id} readOnly={user.role === "PROJECT_MANAGER"} />}
         {tab === "communications" && <CommunicationsTab projectId={id} />}
+        {tab === "ai" && <AiTab id={id} onChanged={reload} />}
         {tab === "demos" && <ProjectDemos id={id} canLink={admin} cards onChanged={reload} />}
         {tab === "activity" && <div className="gp-section gx-glass"><ActivityList items={data.activity} /></div>}
       </div>
@@ -182,6 +186,7 @@ function Overview({ id, data, user, canEdit, admin, finance, reload, openTab, on
             <Fact label="Next milestone">{milestone ? <>{milestone.title}<small>{milestone.due_date ? formatDate(milestone.due_date) : "No date"}</small></> : "None"}</Fact>
             <Fact label="Priority">{titleCase(p.priority.toLowerCase())}</Fact>
             <Fact label="Ongoing service">{SERVICE_LABELS[data.service_status as ServiceStatus] ?? data.service_status}</Fact>
+            <Fact label="AI in the product">{!data.ai ? <>Not classified yet{canEdit && <small><TabLink id={id} tab="ai" onOpen={() => openTab("ai")}>Classify it</TabLink></small>}</> : data.ai.uses_ai ? <TabLink id={id} tab="ai" onOpen={() => openTab("ai")}>{COMPLEXITY_INFO[data.ai.complexity!].label} complexity</TabLink> : "No"}</Fact>
             <Fact label="Deployment">{DEPLOYMENT_LABELS[deploymentState(p)]}{(p.staging_url || p.production_url) && <span className="gp-fact-links">{link(p.staging_url, "Staging")}{link(p.production_url, "Production")}</span>}</Fact>
             {demo && <Fact label="Accepted demo">{link(demo.url, demo.title) || demo.title}<small>{formatDate(demo.accepted_at)}{demo.commit && demo.repository && <> · version <a className="gx-link" href={`https://github.com/${demo.repository}/commit/${demo.commit}`} target="_blank" rel="noreferrer">{demo.commit.slice(0, 7)}</a></>}</small></Fact>}
           </dl>
@@ -189,6 +194,7 @@ function Overview({ id, data, user, canEdit, admin, finance, reload, openTab, on
     </section>
     <TeamSection id={id} data={data} user={user} canEdit={canEdit} reload={reload} onError={onError} />
     {finance && <FinanceSummary key={p.status} id={id} onOpen={() => openTab("financials")} />}
+    {data.ai?.uses_ai && <AiSummary id={id} onOpen={() => openTab("ai")} />}
     <section className="gp-section gx-glass" aria-labelledby="gp-recent">
       <header className="gp-section-head"><h2 id="gp-recent">Recent activity</h2><TabLink id={id} tab="activity" onOpen={() => openTab("activity")}>All activity</TabLink></header>
       <ActivityList items={data.activity.slice(0, 5)} />

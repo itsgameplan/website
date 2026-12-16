@@ -47,6 +47,8 @@ test("28d with intelligence off, demos run and no intelligence job is scheduled;
     assert.equal((await w.view(id)).label, "Building…");
     assert.equal(await w.count(`SELECT count(*) FROM intelligence_job`), jobs);
     process.env.DEMO_HOSTING_ENABLED = "false";
-    assert.deepEqual(await (await tick()).json(), { processed: 0, disabled: true });
+    // both switches off: only the totals of clients' production telemetry are still looked after, and there is nothing to add up
+    assert.equal((await (await tick()).json()).processed, 0);
+    assert.equal(await w.count(`SELECT count(*) FROM intelligence_job`), jobs);
   } finally { process.env.PROJECT_INTELLIGENCE_ENABLED = "true"; process.env.DEMO_HOSTING_ENABLED = "true"; delete process.env.INTELLIGENCE_CRON_SECRET; }
 });

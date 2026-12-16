@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AppUser } from "@/lib/permissions";
 import { majorToMinor } from "@/lib/money-input";
+import { ClassificationFields, type ClassificationValue } from "@/components/admin/ai/classification-fields";
 import { rise } from "@/components/admin/motion";
 import { ProjectIconPicker } from "@/components/admin/project-icon";
 import { DemoPicker, type DemoChoice } from "@/components/admin/project-demos";
 import type { Folders } from "@/components/admin/project-folders";
 import { ErrorLine, Head, api, canCreate, canFinance, json, useLoad } from "@/components/admin/workspace-shared";
 
-type FieldErrors = Partial<Record<"title" | "clientName" | "dueDate" | "stagingUrl" | "productionUrl" | "newFolderName" | "contractValueMinor" | "currency", string>>;
+type FieldErrors = Partial<Record<"title" | "clientName" | "dueDate" | "stagingUrl" | "productionUrl" | "newFolderName" | "contractValueMinor" | "currency" | "aiComplexity", string>>;
 const START_STATUSES = [["PLANNED", "Planned"], ["ACTIVE", "Active"], ["ON_HOLD", "On hold"]] as const;
 const validUrl = (value: string) => { try { const u = new URL(value); return u.protocol === "http:" || u.protocol === "https:"; } catch { return false; } };
 
@@ -31,6 +32,7 @@ export function validateNewProject(values: Record<string, string>, finance: bool
   if (!values.clientName?.trim()) errors.clientName = "Enter the client's name.";
   if (values.startDate && values.dueDate && values.dueDate < values.startDate) errors.dueDate = "The due date can't be before the start date.";
   for (const key of ["stagingUrl", "productionUrl"] as const) if (values[key]?.trim() && !validUrl(values[key].trim())) errors[key] = "Use a full address starting with http:// or https://.";
+  if (values.usesAi === "yes" && !values.aiComplexity) errors.aiComplexity = "Choose how complex the AI is.";
   if (newFolder && !values.newFolderName?.trim()) errors.newFolderName = "Name the new folder.";
   if (finance && values.contractValueMinor?.trim()) {
     try { majorToMinor(values.contractValueMinor); } catch (cause) { errors.contractValueMinor = (cause as Error).message; }
@@ -56,6 +58,7 @@ export function NewProjectPanel({ user }: { user: AppUser }) {
   // only admins see the Demos page, so only they can link demos
   const admin = user.role === "OWNER" || user.role === "ADMIN";
   const [demoLinks, setDemoLinks] = useState<DemoChoice[]>([]);
+  const [ai, setAi] = useState<ClassificationValue>({ usesAi: "", complexity: "" });
   const finance = canFinance(user);
 
   async function saveContract(id: number, values: Record<string, string>) {
@@ -115,6 +118,9 @@ export function NewProjectPanel({ user }: { user: AppUser }) {
           <Field label="Start date" name="startDate"><input name="startDate" type="date" /></Field>
           <Field label="Due date" name="dueDate" error={errors.dueDate}><input {...a11y("dueDate", errors.dueDate)} type="date" /></Field>
         </div>
+      </Section>
+      <Section title="AI" hint="Whether the product itself uses AI. You can change this later on the project's AI tab." index={3}>
+        <ClassificationFields value={ai} error={errors.aiComplexity} allowOpen onChange={setAi} />
       </Section>
       <Section title="Environments" hint="Optional." index={3}>
         <Field label="Staging URL" name="stagingUrl" error={errors.stagingUrl}><input {...a11y("stagingUrl", errors.stagingUrl)} type="url" placeholder="https://staging.example.com" /></Field>

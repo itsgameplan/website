@@ -236,3 +236,7 @@ Not tested: a real AI model, real scanned or very complex PDFs, screen readers. 
 Found in the browser and fixed: the AI's work was shown as "Former member" in the activity.
 
 Not tested: Claude, live Gmail, production data, screen readers.
+
+## Wave 6A and 6B, 16 Dec 2026
+
+727 tests passed, 0 failed; e2e 10 of 10; build passes; lint 0 errors. Measurements and review findings: [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md).

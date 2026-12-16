@@ -5,6 +5,7 @@ import { ProjectError, taskStatuses, priorities, idPattern, required, optional, 
 import { PROJECT_ICON_IDS } from "@/lib/project-icons";
 import { parseHue } from "@/lib/folder-color";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { insertClassification, parseClassification } from "@/lib/telemetry/projects";
 import { addDemoLinks, parseTargets } from "@/lib/project-demos";
 import { DELIVERY_STATUSES as statuses, nextStatuses, SERVICE_STATUSES, type DeliveryStatus } from "@/lib/project-lifecycle";
 
@@ -101,7 +102,7 @@ export function parseNewProject(input: Record<string,unknown>) {
   const manager = optional(input.managerId ?? input.manager_id, 255);
   return { title, clientName, slug, start, due, team, manager, folder: input.folderId ?? input.folder_id,
     description: optional(input.description,5000) ?? "", status: choice(input.status,statuses,"PLANNED"), priority: choice(input.priority,priorities,"NORMAL"),
-    staging: url(input.stagingUrl ?? input.staging_url), production: url(input.productionUrl ?? input.production_url), icon: choice(input.icon,PROJECT_ICON_IDS,"folder") };
+    staging: url(input.stagingUrl ?? input.staging_url), production: url(input.productionUrl ?? input.production_url), icon: choice(input.icon,PROJECT_ICON_IDS,"folder"), ai: parseClassification(input) };
 }
 export type NewProject = ReturnType<typeof parseNewProject>;
 
@@ -120,6 +121,7 @@ export async function insertProject(client: PoolClient, p: NewProject, actor: st
       // the creator edits only when their role can edit projects (a salesperson who converts a demo just follows it)
       await client.query(`UPDATE project_member SET can_edit=true WHERE project_id=$1 AND user_id=$2 AND EXISTS (SELECT 1 FROM app_user_role r WHERE r.user_id=$2 AND r.role=ANY($3::text[]))`,[id,actor,MANAGER_ROLES]);
       await log(client,id,actor,"project.created");
+      if (p.ai) await insertClassification(client,id,p.ai,actor);
       if (folder) await log(client,id,actor,"project.folder_assigned",{folderId:folder});
       if (p.manager) await assignManager(client,id,p.manager,actor);
       await notifyTeam(client,id,team.filter((u)=>u!==actor&&u!==p.manager),"You were added to a project");

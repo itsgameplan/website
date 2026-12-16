@@ -70,3 +70,15 @@ Everything that talks to GitHub or Cloudflare ran against a simulator, never a r
 | Scope check against the approved plan | Works |
 | Duplicate protection | Works; across languages only as good as the AI |
 | Retry after failures and empty budget | Works |
+
+## Added in Wave 6A and 6B (16 Dec 2026)
+
+| Area | State |
+| --- | --- |
+| Classification, applications, keys, event intake, SDK | Works locally; no real client application connected yet |
+| Prices and cost | Works; built-in prices count from 16 Dec 2026 |
+| Production Intelligence over all projects | Works |
+| AI tab: overview, usage, behaviour, performance, budgets, deployments | Works |
+| Budgets, forecast, warnings | Works |
+| Provider invoices | Works, entered by hand |
+| Asking questions about the figures (Wave 6C) | Not built |

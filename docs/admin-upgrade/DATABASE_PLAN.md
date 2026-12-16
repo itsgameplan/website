@@ -129,6 +129,23 @@ Lock order: project, then messages, suggestion, task. Rollback: WAVE_5_REPORT, s
 
 `demo_folder_guest` (`lib/demos-schema.ts`) holds one login per person for a whole demo folder, deleted with the folder. Nothing is copied to `demo_guest`: `lib/demo-guest-sql.ts` joins both, and everything that decides who may open a demo reads that. **Run `npm run db:migrate` before the new web server and worker start**; the Demos page, guest sign-in, portal and hosting worker read the table. Rollback: redeploy the previous build; it ignores the table, so folder guests lose access.
 
+## Wave 6: production AI monitoring
+
+In `lib/telemetry-schema.ts`, applied by `npm run db:migrate`. Additive and repeatable, except that `ai_usage_daily.duration_buckets`, which was never deployed, is dropped. **Migrate before the new web server and worker start**: the project page reads `project_ai_config`.
+
+| Table | For |
+| --- | --- |
+| `project_ai_config`, `project_ai_category` | Does the product use AI, its budgets, warning percentages, time zone, allowed names. No row: nobody has answered |
+| `monitored_deployment`, `deployment_credential` | Applications and their keys (digest only) |
+| `ai_model_price` | Prices; rows are never changed |
+| `ai_usage_event`, `ai_workflow`, `ai_usage_pending` | Events, tasks, and days to add up again |
+| `ai_usage_daily`, `ai_activity_daily` | Daily totals |
+| `ai_call_detail_daily`, `ai_session_day` (6B) | Response times and failures; active sessions |
+| `ai_alert` (6B) | Warnings given, with a unique index so none is given twice |
+| `ai_cost_reconciliation` | Invoices next to calculated amounts |
+
+Rollback: go back to the older build and leave the tables. Nothing else reads or changes because of them. Projects with monitored applications can't be deleted while the tables exist.
+
 ## Reading DATE columns
 
 `lib/db.ts` returns `DATE` as `"YYYY-MM-DD"`. By default node-postgres returns midnight in the server's own zone, which becomes the previous day through `toISOString()` anywhere east of UTC, and the old value was then written back on save. Prisma still returns UTC-midnight `Date`s.

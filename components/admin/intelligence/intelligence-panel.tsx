@@ -10,6 +10,7 @@ import type { AppUser } from "@/lib/permissions";
 import { SUGGESTION_STATUSES, SUGGESTION_TYPES, TYPE_LABELS } from "@/lib/intelligence/types";
 import { CountUp, Ring, rise } from "@/components/admin/motion";
 import { setUrlParams } from "@/components/admin/url-state";
+import { ScopeSwitch } from "@/components/admin/production/scope-switch";
 import { filterChange, readFilters, tabChange, type InboxMode, type Tab } from "@/components/admin/intelligence/filters";
 import { ago, call, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, toneOf, usd, useApi, when } from "@/components/admin/intelligence/shared";
 import { SuggestionList, type SuggestionView } from "@/components/admin/intelligence/suggestion-card";
@@ -71,6 +72,7 @@ export function IntelligencePanel({ user }: { user: AppUser }) {
         </div>
         <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Settings2 size={15} />Email settings</Link>
       </header>
+      <ScopeSwitch current="internal" />
       {off ? <div className="gp-section gx-glass"><NotEnabled /></div> : <>
         <nav className="gp-tabs gx-segment gx-rise gi-tabs" style={rise(1)} aria-label="Intelligence sections">
           {TABS.map(({ id, label: text, Icon }) => (

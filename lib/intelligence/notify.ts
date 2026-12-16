@@ -11,6 +11,8 @@ export const INTELLIGENCE_NOTIFICATION_KINDS = [
   "AI_TASK_CREATED", "AI_TASK_UPDATE", "AI_UNASSIGNED", "AI_SUGGESTION_APPLIED", "AI_SUGGESTION_REJECTED", "AI_DIGEST", "GMAIL_SYNC_FAILED", "GMAIL_RECONNECT",
   // the member's own mailbox (Messages → Email): a new inbound email, or one the AI brief says needs a reply
   "EMAIL_NEW", "EMAIL_REPLY_NEEDED",
+  // clients' AI products (lib/telemetry/alerts.ts). One kind each: an unread one is replaced only by its own successor
+  "PRODUCTION_BUDGET", "PRODUCTION_TOKENS", "PRODUCTION_FORECAST", "PRODUCTION_UNPRICED", "PRODUCTION_STALE",
 ] as const;
 export type IntelligenceNotificationKind = (typeof INTELLIGENCE_NOTIFICATION_KINDS)[number];
 
@@ -28,7 +30,7 @@ export async function notifyUser(userId: string, projectId: string | null, kind:
     await db.query(`UPDATE project_notification SET title=$2, href=$3, created_at=now() WHERE id=$1`, [grouped.rows[0].id, `${safeTitle} (${count} updates)`, href]);
     return "grouped" as const;
   }
-  if ((recent.rows[0]?.n ?? 0) >= HOURLY_CAP) return "rate_limited" as const;
+  if ((recent.rows[0]?.n ?? 0) >= HOURLY_CAP && !kind.startsWith("PRODUCTION_")) return "rate_limited" as const;
   await db.query(`INSERT INTO project_notification(user_id,project_id,kind,title,href) VALUES($1,$2,$3,$4,$5)`, [userId, projectId, kind, safeTitle, href]);
   return "created" as const;
 }

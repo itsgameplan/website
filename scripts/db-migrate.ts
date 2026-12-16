@@ -19,6 +19,7 @@ async function main() {
   const { HOSTING_SCHEMA } = await import("@/lib/hosting-schema");
   const { PLANNING_SCHEMA } = await import("@/lib/planning-schema");
   const { COMMUNICATION_SCHEMA } = await import("@/lib/intelligence/communication-schema");
+  const { TELEMETRY_SCHEMA } = await import("@/lib/telemetry-schema");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -43,6 +44,7 @@ async function main() {
     await client.query(HOSTING_SCHEMA);
     await client.query(PLANNING_SCHEMA);
     await client.query(COMMUNICATION_SCHEMA);
+    await client.query(TELEMETRY_SCHEMA);
     await client.query("COMMIT");
     console.log("Workspace schema ready.");
   } catch (error) {
