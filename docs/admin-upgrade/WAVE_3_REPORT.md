@@ -1,6 +1,6 @@
 # Wave 3 report: demos from GitHub to Cloudflare
 
-16 Dec 2026, branch `wave-3-demo-deployments`, from `main` at `36debf4`. Not committed, not deployed.
+16 Dec 2026, branch `wave-3-demo-deployments`, from `main` at `36debf4`. Not deployed.
 
 ## 1. Executive summary
 

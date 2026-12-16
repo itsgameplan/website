@@ -1,6 +1,6 @@
 # Handover
 
-**Current wave:** Wave 3 is built on branch `wave-3-demo-deployments` (from `main` at `36debf4`, which contains Wave 2). Not committed, not deployed.
+**Current wave:** Wave 3 is built on branch `wave-3-demo-deployments` (from `main` at `36debf4`, which contains Wave 2). Not deployed.
 **State, 16 Dec 2026:** types, lint, 505 tests, build without credentials, end-to-end tests and a browser check pass ([TEST_RESULTS.md](TEST_RESULTS.md)). GitHub and Cloudflare were simulated; nothing has run on a real account.
 
 ## Exact next action
