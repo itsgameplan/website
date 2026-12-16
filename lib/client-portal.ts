@@ -1,3 +1,4 @@
+import { DEMO_GUESTS } from "@/lib/demo-guest-sql";
 import { HOSTING_CLOSED } from "@/lib/hosting/read";
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
@@ -220,8 +221,8 @@ export async function clientHome(client: ClientSession) {
   const hasDemos = (await pool.query(`SELECT to_regclass('public.demo_guest') IS NOT NULL AS ok`)).rows[0]?.ok;
   if (hasDemos) {
     demos = (await pool.query(
-      `SELECT d.id, d.title, d.url, d.description, g.ends_at FROM demo_guest g JOIN demo d ON d.id=g.demo_id AND d.archived_at IS NULL AND NOT ${HOSTING_CLOSED}
-       WHERE lower(g.email)=lower($1) AND g.starts_at <= now() AND now() < g.ends_at ORDER BY d.title`, [client.email])).rows
+      `SELECT d.id, d.title, d.url, d.description, max(g.ends_at) AS ends_at FROM ${DEMO_GUESTS} g JOIN demo d ON d.id=g.demo_id AND d.archived_at IS NULL AND NOT ${HOSTING_CLOSED}
+       WHERE lower(g.email)=lower($1) AND g.starts_at <= now() AND now() < g.ends_at GROUP BY d.id ORDER BY d.title`, [client.email])).rows
       .map((r) => ({ id: String(r.id), title: r.title, url: r.url, description: r.description, endsAt: new Date(r.ends_at).toISOString() }));
   }
   return { projects, demos };

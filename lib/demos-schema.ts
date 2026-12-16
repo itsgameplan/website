@@ -32,6 +32,19 @@ export const DEMOS_SCHEMA = `
   ALTER TABLE demo_folder ADD COLUMN IF NOT EXISTS hue SMALLINT CHECK (hue BETWEEN 0 AND 359);
   ALTER TABLE demo ADD COLUMN IF NOT EXISTS folder_id BIGINT REFERENCES demo_folder(id) ON DELETE SET NULL;
   CREATE INDEX IF NOT EXISTS demo_folder_id_idx ON demo (folder_id);
+  -- guests of a whole folder: one login for every demo that is in it at that moment; deleting the folder ends it
+  CREATE TABLE IF NOT EXISTS demo_folder_guest (
+    id             BIGSERIAL PRIMARY KEY,
+    folder_id      BIGINT NOT NULL REFERENCES demo_folder(id) ON DELETE CASCADE,
+    name           TEXT NOT NULL,
+    email          TEXT NOT NULL,
+    password_hash  TEXT NOT NULL,
+    starts_at      TIMESTAMPTZ NOT NULL,
+    ends_at        TIMESTAMPTZ NOT NULL CHECK (ends_at > starts_at),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (folder_id, email)
+  );
+  CREATE INDEX IF NOT EXISTS demo_folder_guest_email_idx ON demo_folder_guest (lower(email));
   -- the salesperson who looks after the demo; NULL = owners and admins only
   ALTER TABLE demo ADD COLUMN IF NOT EXISTS owner_id TEXT REFERENCES "user"(id) ON DELETE SET NULL;
   CREATE INDEX IF NOT EXISTS demo_owner_idx ON demo (owner_id) WHERE owner_id IS NOT NULL;

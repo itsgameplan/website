@@ -1,3 +1,4 @@
+import { DEMO_GUESTS } from "@/lib/demo-guest-sql";
 import { randomUUID } from "node:crypto";
 import { pool } from "@/lib/db";
 import { hostingFlags } from "@/lib/hosting/config";
@@ -131,15 +132,15 @@ async function reconcile(row: Row): Promise<number> {
 /** Guests' access starts and ends on time, not at the next routine look. */
 async function untilGuestChange(demoId: string) {
   const [next] = await q<{ ms: number | null }>(
-    `SELECT (extract(epoch FROM min(t)-now())*1000)::float8 AS ms FROM (SELECT starts_at AS t FROM demo_guest WHERE demo_id=$1 UNION ALL SELECT ends_at FROM demo_guest WHERE demo_id=$1) w WHERE t>now()`, [demoId]);
+    `SELECT (extract(epoch FROM min(t)-now())*1000)::float8 AS ms FROM (SELECT starts_at AS t FROM ${DEMO_GUESTS} a WHERE demo_id=$1 UNION ALL SELECT ends_at FROM ${DEMO_GUESTS} b WHERE demo_id=$1) w WHERE t>now()`, [demoId]);
   return next?.ms == null ? Infinity : Math.max(SECOND, Number(next.ms));
 }
 
-/** Who may open a private demo now: admins, the salesperson who looks after it, and guests whose access is running. */
+/** Who may open a private demo now: admins, the salesperson who looks after it, and guests (its own and its folder's) whose access is running. */
 const allowedEmails = async (demoId: string) => (await q<{ email: string }>(
   `SELECT DISTINCT lower(email) AS email FROM (
      SELECT u.email FROM "user" u JOIN app_user_role a ON a.user_id=u.id AND a.disabled_at IS NULL WHERE a.role IN ('OWNER','ADMIN') OR (a.role='SALES' AND u.id=(SELECT owner_id FROM demo WHERE id=$1))
-     UNION ALL SELECT email FROM demo_guest WHERE demo_id=$1 AND starts_at<=now() AND ends_at>now()) e ORDER BY 1`, [demoId])).map((r) => r.email);
+     UNION ALL SELECT email FROM ${DEMO_GUESTS} g WHERE demo_id=$1 AND starts_at<=now() AND ends_at>now()) e ORDER BY 1`, [demoId])).map((r) => r.email);
 
 /** Applies who may open the site: nobody (offline), the people above, or everyone (public). True when it changed something. */
 async function syncAccess(row: Row, open: boolean) {

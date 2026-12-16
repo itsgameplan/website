@@ -56,7 +56,7 @@ Existing variables: `DATABASE_URL`, `BETTER_AUTH_SECRET`, and object-storage `AW
 
 Projects can be grouped into folders on the Projects page (`project_folder`, `project.folder_id`). Owners, admins and project managers create, rename and delete folders; a project is filed from the Folder menu on New project (which can also create the folder), from the folder menu on its card or row, or by dragging the card onto a folder. A project is in one folder at most. Deleting a folder keeps its projects, unfiled. Folders only organise the list: they do not change who can see a project.
 
-The Demos page has the same folders for demos (`demo_folder`, `demo.folder_id`): choose one when adding a demo, use the folder menu on a demo card, or drag a card by its cover onto a folder. Guests never see folders and their access is unchanged. The pencil on a demo card edits its title, link, description, folder and cover picture (replace or remove); the pencil on the selected folder renames it. `npm run db:migrate` creates these too.
+The Demos page has the same folders for demos (`demo_folder`, `demo.folder_id`): choose one when adding a demo, use the folder menu on a demo card, or drag a card by its cover onto a folder. Moving a demo changes nothing for its own guests. A folder can have guests too (`demo_folder_guest`): an admin opens the folder and adds them under **Folder guests**, and one login opens every demo in it, including demos filed there later. A demo taken out of the folder closes to them, and deleting the folder ends their access. The pencil on a demo card edits its title, link, description, folder and cover picture (replace or remove); the pencil on the selected folder renames it. `npm run db:migrate` creates these too.
 
 ## Roles
 

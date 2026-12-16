@@ -84,7 +84,11 @@ export async function conversionOptions(demoId: string, user: AppUser) {
   const admin = isAdminRole(user.role);
   const [demo, guests, folders, staff, clients, linked] = await Promise.all([
     pool.query<{ title: string; url: string; description: string | null; project_id: string | null }>(`SELECT d.title,d.url,d.description,c.project_id FROM demo d LEFT JOIN project_conversion c ON c.demo_id=d.id WHERE d.id=$1`, [demoId]),
-    pool.query<{ name: string; email: string }>(`SELECT name,email FROM demo_guest WHERE demo_id=$1 ORDER BY created_at,id`, [demoId]),
+    // its own guests first; those of its folder only for admins, who manage them
+    pool.query<{ name: string; email: string }>(`SELECT name,email FROM (
+        SELECT 1 AS src,created_at,id,name,email FROM demo_guest WHERE demo_id=$1
+        UNION ALL SELECT 2,g.created_at,g.id,g.name,g.email FROM demo_folder_guest g JOIN demo d ON d.folder_id=g.folder_id WHERE d.id=$1 AND $2::boolean AND NOT EXISTS (SELECT 1 FROM demo_guest o WHERE o.demo_id=$1 AND lower(o.email)=lower(g.email))
+      ) x ORDER BY src,created_at,id`, [demoId, admin]),
     pool.query<{ id: string; name: string }>(`SELECT f.id,f.name FROM project_folder f WHERE ${FOLDER_VISIBLE} ORDER BY lower(f.name),f.id`, [admin, user.id]),
     pool.query<{ id: string; name: string; role: string }>(`SELECT u.id,u.name,r.role FROM "user" u JOIN app_user_role r ON r.user_id=u.id WHERE r.disabled_at IS NULL ORDER BY u.name,u.id`),
     pool.query<{ client_name: string }>(`SELECT DISTINCT p.client_name FROM project p WHERE p.archived=false AND ($1::boolean OR EXISTS (SELECT 1 FROM project_member m WHERE m.project_id=p.id AND m.user_id=$2)) ORDER BY 1 LIMIT 500`, [admin, user.id]),
