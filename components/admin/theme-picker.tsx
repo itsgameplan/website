@@ -7,8 +7,12 @@ import { BACKGROUNDS, THEMES } from "@/lib/admin-theme";
 
 const ICONS = { neon: Zap, ribbon: Ribbon, dunes: Mountain, prism: Pyramid, void: CircleDashed };
 
-/** The theme and background selector in the top bar. */
-export function ThemePicker() {
+/** `names`: theme and background names by id, where they differ from the English ones. */
+export type ThemePickerLabels = { button: string; theme: string; background: string; names?: Record<string, string> };
+const ENGLISH: ThemePickerLabels = { button: "Change theme and background", theme: "Theme", background: "Background" };
+
+/** The theme and background selector in the admin's top bar and in the client portal's side bar. */
+export function ThemePicker({ labels = ENGLISH }: { labels?: ThemePickerLabels }) {
   const theme = useTheme(), background = useBackground();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -23,25 +27,25 @@ export function ThemePicker() {
   }, [open]);
   return (
     <div className="gx-theme" ref={root}>
-      <button ref={button} type="button" className="gx-icon-round" aria-label="Change theme and background" aria-expanded={open} onClick={() => setOpen(!open)}><Palette size={18} /></button>
+      <button ref={button} type="button" className="gx-icon-round" aria-label={labels.button} title={labels.button} aria-expanded={open} onClick={() => setOpen(!open)}><Palette size={18} /></button>
       {open && (
         <div className="gx-theme-pop">
           <section role="group" aria-labelledby="gx-theme-label">
-            <h2 id="gx-theme-label">Theme</h2>
+            <h2 id="gx-theme-label">{labels.theme}</h2>
             {THEMES.map(({ id, label }) => (
               <button key={id} type="button" aria-pressed={theme === id} className={theme === id ? "is-on" : ""} onClick={() => setTheme(id)}>
                 {/* the swatch carries the theme's own attribute, so it shows that theme's colours */}
-                <i data-gx-theme={id} aria-hidden="true" />{label}{theme === id && <Check size={16} aria-hidden="true" />}
+                <i data-gx-theme={id} aria-hidden="true" />{labels.names?.[id] ?? label}{theme === id && <Check size={16} aria-hidden="true" />}
               </button>
             ))}
           </section>
           <section role="group" aria-labelledby="gx-bg-label">
-            <h2 id="gx-bg-label">Background</h2>
+            <h2 id="gx-bg-label">{labels.background}</h2>
             {BACKGROUNDS.map(({ id, label }) => {
               const Icon = ICONS[id];
               return (
                 <button key={id} type="button" aria-pressed={background === id} className={background === id ? "is-on" : ""} onClick={() => setBackground(id)}>
-                  <span><Icon size={17} aria-hidden="true" /></span>{label}{background === id && <Check size={16} aria-hidden="true" />}
+                  <span><Icon size={17} aria-hidden="true" /></span>{labels.names?.[id] ?? label}{background === id && <Check size={16} aria-hidden="true" />}
                 </button>
               );
             })}

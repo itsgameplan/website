@@ -246,14 +246,16 @@ export async function removeGuest(id: number) {
   await wakeDemo(rows[0].demo_id);
 }
 
+/** A guest login that was just checked, for opening a portal session (lib/client-portal.ts). */
+export type GuestLogin = { guestId: string | null; folderGuestId: string | null; passwordHash: string };
 export type AccessResult =
-  | { ok: true; demos: GuestDemo[] }
+  | { ok: true; demos: GuestDemo[]; logins: GuestLogin[] }
   | { ok: false; reason: "invalid" }
   | { ok: false; reason: "not-yet"; startsAt: string }
   | { ok: false; reason: "expired" };
 
 /** One login that matched: its window, and the demos it is for (all of those in the folder, for a folder's guest). */
-type Login = { starts_at: Date; ends_at: Date; demos: { id: string; title: string; url: string; description: string | null; image_key: string | null }[] };
+type Login = GuestLogin & { starts_at: Date; ends_at: Date; demos: { id: string; title: string; url: string; description: string | null; image_key: string | null }[] };
 
 /** Checks the email + password of a demo's or a folder's guest; returns the demos they may open right now. */
 export async function guestAccess(email: string, password: string): Promise<AccessResult> {
@@ -262,13 +264,16 @@ export async function guestAccess(email: string, password: string): Promise<Acce
       where: { email: { equals: email, mode: "insensitive" } },
       include: { demo: { select: { title: true, url: true, description: true, image_key: true } } },
     }),
-    pool.query<Login & { password_hash: string }>(`SELECT g.password_hash, g.starts_at, g.ends_at,
+    pool.query<Omit<Login, keyof GuestLogin> & { id: string; password_hash: string }>(`SELECT g.id, g.password_hash, g.starts_at, g.ends_at,
         COALESCE((SELECT json_agg(json_build_object('id',d.id::text,'title',d.title,'url',d.url,'description',d.description,'image_key',d.image_key) ORDER BY lower(d.title),d.id) FROM demo d WHERE d.folder_id=g.folder_id),'[]'::json) AS demos
       FROM demo_folder_guest g WHERE lower(g.email)=lower($1) ORDER BY g.id`, [email]),
   ]);
-  const rows: (Login & { password_hash: string })[] = [...single.map(({ demo, ...g }) => ({ ...g, demos: [{ id: String(g.demo_id), ...demo }] })), ...folder.rows];
+  const rows: Login[] = [
+    ...single.map(({ demo, ...g }) => ({ guestId: String(g.id), folderGuestId: null, passwordHash: g.password_hash, starts_at: g.starts_at, ends_at: g.ends_at, demos: [{ id: String(g.demo_id), ...demo }] })),
+    ...folder.rows.map(({ id, password_hash, ...g }) => ({ guestId: null, folderGuestId: String(id), passwordHash: password_hash, ...g })),
+  ];
   const matches: Login[] = [];
-  for (const r of rows) if (await verifyPassword(password, r.password_hash)) matches.push(r);
+  for (const r of rows) if (await verifyPassword(password, r.passwordHash)) matches.push(r);
   if (!matches.length) {
     // spend about the same time when the email is unknown, so timing doesn't reveal which emails are guests
     if (!rows.length) await verifyPassword(password, "00:00");
@@ -285,6 +290,7 @@ export async function guestAccess(email: string, password: string): Promise<Acce
   }
   return {
     ok: true,
+    logins: matches.filter((r) => r.starts_at.getTime() <= now && now < r.ends_at.getTime()).map(({ guestId, folderGuestId, passwordHash }) => ({ guestId, folderGuestId, passwordHash })),
     demos: await Promise.all(open.map(async (r) => ({
       title: r.demo.title, url: r.demo.url, description: r.demo.description, imageUrl: await demoImageUrl(r.demo.image_key), endsAt: r.ends_at.toISOString(),
     }))),

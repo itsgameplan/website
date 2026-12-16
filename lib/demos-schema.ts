@@ -45,6 +45,20 @@ export const DEMOS_SCHEMA = `
     UNIQUE (folder_id, email)
   );
   CREATE INDEX IF NOT EXISTS demo_folder_guest_email_idx ON demo_folder_guest (lower(email));
+  -- a demo or folder guest signed in to the client portal. credential = a digest of the password they signed in with, so a
+  -- new password ends the session, as removing the guest does; their dates are checked on every page
+  CREATE TABLE IF NOT EXISTS demo_guest_session (
+    token_hash       TEXT NOT NULL,
+    guest_id         BIGINT REFERENCES demo_guest(id) ON DELETE CASCADE,
+    folder_guest_id  BIGINT REFERENCES demo_folder_guest(id) ON DELETE CASCADE,
+    credential       TEXT NOT NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at       TIMESTAMPTZ NOT NULL,
+    CHECK (num_nonnulls(guest_id, folder_guest_id) = 1)
+  );
+  CREATE INDEX IF NOT EXISTS demo_guest_session_token_idx ON demo_guest_session (token_hash);
+  CREATE INDEX IF NOT EXISTS demo_guest_session_guest_idx ON demo_guest_session (guest_id);
+  CREATE INDEX IF NOT EXISTS demo_guest_session_folder_guest_idx ON demo_guest_session (folder_guest_id);
   -- the salesperson who looks after the demo; NULL = owners and admins only
   ALTER TABLE demo ADD COLUMN IF NOT EXISTS owner_id TEXT REFERENCES "user"(id) ON DELETE SET NULL;
   CREATE INDEX IF NOT EXISTS demo_owner_idx ON demo (owner_id) WHERE owner_id IS NOT NULL;
