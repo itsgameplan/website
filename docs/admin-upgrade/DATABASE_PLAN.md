@@ -110,6 +110,21 @@ COMMIT;
 
 Approval locks the project (`FOR NO KEY UPDATE`), the import, then the project's milestones and tasks. Keep that order: task edits lock only their task. Rollback: WAVE_4_REPORT, section 21.
 
+## Wave 5 changes
+
+`lib/intelligence/communication-schema.ts`, repeatable; applied over 60 projects, 2,360 tasks and 746 comments with every row count unchanged.
+
+| Object | Holds |
+| --- | --- |
+| `project_automation` | What the AI may do with a project's messages, and since when. No row: as before this wave |
+| `communication_event` | One message per project: pointer, digest, state, failed tries. Never the text |
+| `project_task_source` | Which message made a task, or is about it. Composite foreign key to one project; one created task per suggestion |
+| `ai_project_suggestion` | New columns: `event_id, source_type, intent, scope, similar_task_id, review_reasons, automatic` |
+| `intelligence_analysis.thread_id` | May now be empty: an analysis of a discussion has no thread |
+| `ai_usage_record.duration_ms` | Time of each AI call |
+
+Lock order: project, then messages, suggestion, task. Rollback: WAVE_5_REPORT, section 18.
+
 ## Reading DATE columns
 
 `lib/db.ts` returns `DATE` as `"YYYY-MM-DD"`. By default node-postgres returns midnight in the server's own zone, which becomes the previous day through `toISOString()` anywhere east of UTC, and the old value was then written back on save. Prisma still returns UTC-midnight `Date`s.

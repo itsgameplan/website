@@ -1,7 +1,7 @@
 import { listSuggestions } from "@/lib/intelligence/suggestions";
 import { withUser } from "@/lib/intelligence/http";
 
-const VIEWS = ["pending", "decisions", "follow_ups", "risks", "all"] as const;
+const VIEWS = ["pending", "decisions", "follow_ups", "risks", "automatic", "scope", "duplicates", "all"] as const;
 /** Suggestions across the projects the user can see (restricted financial items only with finance access). */
 export async function GET(req: Request) {
   const q = new URL(req.url).searchParams;

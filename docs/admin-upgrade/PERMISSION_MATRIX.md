@@ -40,6 +40,19 @@ Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.
 
 Importing, reading, editing, approving, cancelling, retrying and history need edit rights on that project: owners, admins, and project managers with "can edit". Nobody else sees a proposal, and the client portal reads none of it. Tasks can only be assigned to members of the project, and an import never adds a member.
 
+## Client messages and automatic tasks (Wave 5)
+
+| Action | Who |
+| --- | --- |
+| See the project's AI settings | Everyone on the project |
+| Change them, or retry waiting messages | Project edit access |
+| Add a website message to a project | Owners and admins |
+| Attach a suggestion to a task, approve with a new task, undo an automatic task | Project edit access |
+| See a task's source type | Everyone on the project; the text only through the suggestion or the shared thread |
+| See anything of this in the client portal | Nobody |
+
+An automatic action has no person as its author. It needs both switches, and the mailbox owner's permission or the undeleted comment at that moment.
+
 ## Boundaries
 
 - **Sales staff** get 404 for a demo, guest or folder that is not theirs, so its existence isn't given away (`lib/demo-access.ts`).

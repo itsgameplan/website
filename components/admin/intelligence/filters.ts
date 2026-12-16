@@ -1,7 +1,7 @@
 import { SUGGESTION_STATUSES, SUGGESTION_TYPES } from "@/lib/intelligence/types";
 
 /** The Intelligence page's state as it is kept in the URL. Anything missing or invalid reads as the default. */
-export const TAB_IDS = ["overview", "pending", "unassigned", "decisions", "follow_ups", "risks"] as const;
+export const TAB_IDS = ["overview", "pending", "unassigned", "automatic", "scope", "duplicates", "decisions", "follow_ups", "risks"] as const;
 export type Tab = (typeof TAB_IDS)[number];
 export const INBOX_MODES = ["NEEDS", "ASSIGNED", "IGNORED", "ALL"] as const;
 export type InboxMode = (typeof INBOX_MODES)[number];

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
+import { commentSaved } from "@/lib/intelligence/events";
 import { hashPassword, randomPassword, verifyPassword } from "@/lib/passwords";
 import { ProjectError } from "@/lib/projects";
 import { CollaborationError, commentPage } from "@/lib/collaboration";
@@ -304,6 +305,7 @@ export async function addClientComment(client: ClientSession, projectId: string,
   await requireClientProject(client, projectId);
   const text = typeof body === "string" ? body.trim() : "";
   if (!text || text.length > 5000) throw new ProjectError("Message must be 1–5000 characters.");
+  let saved = "";
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
@@ -316,6 +318,8 @@ export async function addClientComment(client: ClientSession, projectId: string,
       [projectId, `${client.name} wrote in the project discussion`.slice(0, 200), `/admin/projects/${projectId}?tab=discussion#comment-${id}`]);
     await db.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,NULL,'COMMENT_ADDED',$2::jsonb)`, [projectId, JSON.stringify({ commentId: id, client: client.name })]);
     await db.query("COMMIT");
-    return id;
+    saved = id;
   } catch (error) { await db.query("ROLLBACK").catch(() => {}); throw error; } finally { db.release(); }
+  await commentSaved(projectId, saved);
+  return saved;
 }

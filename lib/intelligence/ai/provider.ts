@@ -140,11 +140,11 @@ async function reserve(size: CallSize, purpose: string, requestKey: string | nul
 }
 
 /** Swaps the reservation for the real cost in one statement, so the total never dips or counts twice. */
-async function settle(reservationId: string, r: CallMeta, { model, usage }: Billed) {
+async function settle(reservationId: string, r: CallMeta, { model, usage }: Billed, durationMs: number) {
   const insert = (projectId: string | null, userId: string | null, analysisId: string | null) => pool.query(
     `WITH done AS (DELETE FROM ai_budget_reservation WHERE id=$12)
-     INSERT INTO ai_usage_record(project_id,user_id,analysis_id,provider,model,purpose,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd_micros) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-    [projectId, userId, analysisId, r.provider, model.slice(0, 100), r.purpose, usage.inputTokens, usage.outputTokens, usage.cacheReadTokens, usage.cacheWriteTokens, costMicros(model, usage), reservationId]);
+     INSERT INTO ai_usage_record(project_id,user_id,analysis_id,provider,model,purpose,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd_micros,duration_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13)`,
+    [projectId, userId, analysisId, r.provider, model.slice(0, 100), r.purpose, usage.inputTokens, usage.outputTokens, usage.cacheReadTokens, usage.cacheWriteTokens, costMicros(model, usage), reservationId, durationMs]);
   try { await insert(r.projectId, r.userId, r.analysisId); }
   catch (error) {
     // the project, member or analysis was deleted during the call: the money is spent all the same
@@ -172,7 +172,8 @@ export async function meteredCall<T extends Billed>(meta: CallMeta, size: CallSi
   return withConcurrency(async () => {
     const reservation = await reserve(size, meta.purpose, meta.requestKey ?? null);
     // an answer under a name we have no price for costs what the requested model costs
-    const record = ({ model, usage }: Billed) => settle(reservation, meta, { usage, model: priceOf(model).known || !priceOf(size.model).known ? model : size.model });
+    const started = Date.now();
+    const record = ({ model, usage }: Billed) => settle(reservation, meta, { usage, model: priceOf(model).known || !priceOf(size.model).known ? model : size.model }, Date.now() - started);
     let result: T;
     try { result = await call(); }
     catch (error) {

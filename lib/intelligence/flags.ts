@@ -32,6 +32,8 @@ export function intelligenceFlags() {
     /** analysis may read Gmail-derived text (separate gate: Google + Anthropic data terms, see SECURITY_MODEL.md) */
     claudeEmailProcessing: claude && (claudeConfigured || mockAi) && on("CLAUDE_EMAIL_PROCESSING_ENABLED"),
     suggestions: projectIntelligence && on("AI_PROJECT_SUGGESTIONS_ENABLED"),
+    /** the policy may create tasks without a person, in projects set to it; off = every project only suggests */
+    autoTasks: projectIntelligence && on("AI_PROJECT_SUGGESTIONS_ENABLED") && on("AI_AUTO_TASKS_ENABLED"),
     summaries: projectIntelligence && on("AI_PROJECT_SUMMARIES_ENABLED"),
   };
 }

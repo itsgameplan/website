@@ -29,6 +29,8 @@ async function handle(job: Job) {
     case "DIGEST": return (await import("@/lib/intelligence/digest")).sendDigests((p.kind as "DAILY" | "WEEKLY" | "MANAGEMENT") ?? "DAILY");
     case "EMAIL_BRIEF": return (await import("@/lib/intelligence/email-inbox")).briefAndNotify(p.threadId);
     case "PROJECT_PLAN": return (await import("@/lib/planning/process")).processPlanImport(p.importId, job);
+    case "ANALYZE_DISCUSSION": return (await import("@/lib/intelligence/analysis")).analyzeDiscussion(p.projectId);
+    case "COMMUNICATION_SWEEP": return (await import("@/lib/intelligence/events")).sweepCommunication();
     case "RETENTION_SWEEP": return (await import("@/lib/intelligence/retention")).retentionSweep();
   }
 }
@@ -81,6 +83,7 @@ export async function scheduleRecurring(now = new Date()) {
       for (const r of rows) await enqueueOnce("GMAIL_WATCH_RENEW", `watch:${r.connection_id}:${date}`, {}, r.connection_id);
     }
   }
+  if (flags.claude && flags.suggestions) await enqueueOnce("COMMUNICATION_SWEEP", `communication:${quarter}`);
   await enqueueOnce("EXPIRE_SUGGESTIONS", `expire:${date}T${hour}`);
   if (hour % 6 === 0) await enqueueOnce("FOLLOW_UP_SCAN", `followups:${date}T${hour}`);
   if (hour >= 5) {

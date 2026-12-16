@@ -1,21 +1,23 @@
 import { pool } from "@/lib/db";
 import { addTask, deleteTask, updateMilestone, updateProject, updateTask } from "@/lib/projects";
 import { addComment } from "@/lib/collaboration";
-import type { SuggestionType } from "@/lib/intelligence/types";
+import { addSource, createFromSuggestion, undoCreatedTask } from "@/lib/intelligence/automatic";
+import { log, ProjectError, transaction } from "@/lib/project-writes";
+import { SOURCE_LABELS, type SourceType, type SuggestionType } from "@/lib/intelligence/types";
 
 /**
  * Allowlisted handlers that apply an APPROVED suggestion through the existing project services, which do their
  * own validation, transactions, activity logging and notifications. There is no generic "run this update" path
  * and no SQL from the model: each type maps to exactly one service call with whitelisted fields.
  */
-export type ExecContext = { projectId: string; actorId: string; actorName: string; /** the actor is an owner or admin */ admin: boolean; assignedOnly: boolean; suggestionId: string; threadSubject: string };
+export type ExecContext = { projectId: string; actorId: string; actorName: string; /** the actor is an owner or admin */ admin: boolean; assignedOnly: boolean; suggestionId: string; threadSubject: string; sourceType: SourceType; eventId: string | null };
 export type Snapshot = Record<string, unknown> | null;
 type Handler = {
   /** current values of the fields this change touches (for the stale check and before/after audit) */
   read(ctx: ExecContext, targetId: string | null): Promise<Snapshot>;
   /** which snapshot fields must still match the suggestion's snapshot for the change to be safe */
   guard: string[];
-  apply(ctx: ExecContext, targetId: string | null, payload: Record<string, unknown>): Promise<{ createdId?: string }>;
+  apply(ctx: ExecContext, targetId: string | null, payload: Record<string, unknown>): Promise<{ createdId?: string; createdTask?: boolean }>;
   revert?(ctx: ExecContext, targetId: string | null, before: Snapshot, result: { createdId?: string }): Promise<void>;
 };
 
@@ -46,12 +48,13 @@ function noteBody(type: SuggestionType, ctx: ExecContext, payload: Record<string
   const note = String(payload.note ?? "").slice(0, 3500);
   // commercial notes are never copied into comments, which every project member can read
   const extra = [payload.dateIsCommitment === false && payload.dueDate ? "Date is a client preference, not a commitment." : ""].filter(Boolean).join("\n");
-  return `[${LABEL[type] ?? "Note"} · from email, approved by ${ctx.actorName}]\n${note}${extra ? `\n${extra}` : ""}\nSource: "${ctx.threadSubject.slice(0, 150)}" (AI suggestion #${ctx.suggestionId})`.slice(0, 5000);
+  const from = ctx.sourceType === "EMAIL" ? "email" : SOURCE_LABELS[ctx.sourceType];
+  return `[${LABEL[type] ?? "Note"} · from ${from}, approved by ${ctx.actorName}]\n${note}${extra ? `\n${extra}` : ""}\nSource: ${ctx.sourceType === "EMAIL" ? `"${ctx.threadSubject.slice(0, 150)}"` : SOURCE_LABELS[ctx.sourceType]} (AI suggestion #${ctx.suggestionId})`.slice(0, 5000);
 }
 
 const noteHandler = (type: SuggestionType): Handler => ({
   read: async () => null, guard: [],
-  apply: async (ctx, _t, payload) => ({ createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody(type, ctx, payload), [], undefined, [], { clientVisible: false })) }),
+  apply: async (ctx, _t, payload) => ({ createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody(type, ctx, payload), [], undefined, [], { clientVisible: false, fromAi: true })) }),
 });
 const taskField = (fields: string[], toInput: (p: Record<string, unknown>) => Record<string, unknown>): Handler => ({
   read: readTask, guard: fields,
@@ -63,11 +66,22 @@ const taskField = (fields: string[], toInput: (p: Record<string, unknown>) => Re
   },
 });
 
+/** Ties the message behind a suggestion to a task that already exists. The task itself stays as it is. */
+export async function linkSource(ctx: Pick<ExecContext, "projectId" | "actorId" | "suggestionId" | "sourceType" | "eventId">, taskId: string) {
+  await transaction(async (db) => {
+    const { rows } = await db.query<{ title: string }>(`SELECT t.title FROM project_task t JOIN project p ON p.id=t.project_id AND p.archived=false WHERE t.id=$1 AND t.project_id=$2 FOR SHARE OF t`, [taskId, ctx.projectId]);
+    if (!rows[0]) throw new ProjectError("Task not found.", 404);
+    await addSource(db, ctx.projectId, taskId, { relation: "EVIDENCE", sourceType: ctx.sourceType, eventId: ctx.eventId, suggestionId: ctx.suggestionId, automatic: false });
+    await log(db, ctx.projectId, ctx.actorId, "task.evidence_added", { id: taskId, title: rows[0].title, suggestionId: ctx.suggestionId });
+  });
+}
+
 export const HANDLERS: Partial<Record<SuggestionType, Handler>> = {
   CREATE_TASK: {
     read: async () => null, guard: [],
-    apply: async (ctx, _t, p) => ({ createdId: String(await addTask(ctx.projectId, { title: p.title, description: p.description, dueAt: p.dueAt ? `${String(p.dueAt).slice(0, 10)}T17:00:00.000Z` : null, assigneeId: p.assigneeId ?? null, milestoneId: p.milestoneId ?? null }, ctx.actorId)) }),
-    revert: async (ctx, _t, _b, r) => { if (r.createdId) await deleteTask(ctx.projectId, r.createdId, ctx.actorId); },
+    apply: async (ctx, _t, p) => ({ createdId: await createFromSuggestion(ctx.projectId, ctx.suggestionId, { title: p.title, description: p.description, dueAt: p.dueAt ? `${String(p.dueAt).slice(0, 10)}T17:00:00.000Z` : null, assigneeId: p.assigneeId ?? null, milestoneId: p.milestoneId ?? null,
+      ...(p.priority ? { priority: p.priority } : {}), ...(p.weight ? { weight: p.weight } : {}) }, ctx.actorId) }),
+    revert: async (ctx, _t, _b, r) => { if (r.createdId) await undoCreatedTask(ctx.projectId, r.createdId, ctx.actorId); },
   },
   UPDATE_TASK: taskField(["title", "description"], (p) => ({ ...(p.title ? { title: p.title } : {}), ...(p.description ? { description: p.description } : {}) })),
   CHANGE_TASK_STATUS: taskField(["status"], (p) => ({ status: p.status })),
@@ -92,7 +106,19 @@ export const HANDLERS: Partial<Record<SuggestionType, Handler>> = {
   RECORD_CLIENT_DECISION: noteHandler("RECORD_CLIENT_DECISION"),
   RECORD_APPROVAL: noteHandler("RECORD_APPROVAL"),
   ADD_PROJECT_RISK: noteHandler("ADD_PROJECT_RISK"),
-  FLAG_SCOPE_CHANGE: noteHandler("FLAG_SCOPE_CHANGE"),
+  // accepted extra work can go straight to the task board; that is when it starts to count in the progress
+  FLAG_SCOPE_CHANGE: {
+    read: async () => null, guard: [],
+    apply: async (ctx, t, p) => {
+      const note = await noteHandler("FLAG_SCOPE_CHANGE").apply(ctx, t, p);
+      if (p.addTask !== "YES") return note;
+      return { createdId: await createFromSuggestion(ctx.projectId, ctx.suggestionId, { title: p.title, description: p.taskDescription || p.note, weight: p.weight ?? 3 }, ctx.actorId), createdTask: true };
+    },
+  },
+  LINK_TO_TASK: {
+    read: readTask, guard: [],
+    apply: async (ctx, id) => { await linkSource(ctx, id!); return {}; },
+  },
   CREATE_FOLLOW_UP: {
     read: async () => null, guard: [],
     apply: async (ctx, _t, p) => ({ createdId: String(await addTask(ctx.projectId, { title: p.title, description: p.description, dueAt: p.dueAt ? `${String(p.dueAt).slice(0, 10)}T17:00:00.000Z` : null, assigneeId: p.assigneeId ?? null }, ctx.actorId)) }),
@@ -102,7 +128,7 @@ export const HANDLERS: Partial<Record<SuggestionType, Handler>> = {
     read: readTask, guard: ["status"],
     apply: async (ctx, id, p) => {
       if (id && p.status === "BLOCKED") await updateTask(ctx.projectId, id, { status: "BLOCKED" }, ctx.actorId, ctx.assignedOnly);
-      return { createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody("ADD_BLOCKER", ctx, p), [], undefined, [], { clientVisible: false })) };
+      return { createdId: String(await addComment(ctx.projectId, ctx.actorId, noteBody("ADD_BLOCKER", ctx, p), [], undefined, [], { clientVisible: false, fromAi: true })) };
     },
   },
 };

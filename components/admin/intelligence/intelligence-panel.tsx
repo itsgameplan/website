@@ -4,7 +4,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  Activity, ChevronLeft, ChevronRight, CircleDollarSign, Flag, Gauge, Inbox, ListChecks, Mail, MailQuestion, PlugZap, Scale, Settings2, ShieldAlert, Sparkles, TriangleAlert,
+  Activity, Bot, ChevronLeft, ChevronRight, CircleDollarSign, Copy, Flag, Gauge, Inbox, ListChecks, Mail, MailQuestion, Maximize2, PlugZap, Scale, Settings2, ShieldAlert, Sparkles, TriangleAlert,
 } from "lucide-react";
 import type { AppUser } from "@/lib/permissions";
 import { SUGGESTION_STATUSES, SUGGESTION_TYPES, TYPE_LABELS } from "@/lib/intelligence/types";
@@ -19,6 +19,9 @@ const TABS: { id: Tab; label: string; Icon: typeof Sparkles }[] = [
   { id: "overview", label: "Overview", Icon: Gauge },
   { id: "pending", label: "Pending", Icon: ListChecks },
   { id: "unassigned", label: "Unassigned", Icon: Inbox },
+  { id: "automatic", label: "Done by AI", Icon: Bot },
+  { id: "scope", label: "Scope", Icon: Maximize2 },
+  { id: "duplicates", label: "Possible duplicates", Icon: Copy },
   { id: "decisions", label: "Decisions", Icon: Scale },
   { id: "follow_ups", label: "Follow-ups", Icon: Flag },
   { id: "risks", label: "Risks", Icon: ShieldAlert },
@@ -34,7 +37,7 @@ type Health = {
   costs: { projectId: string; title: string; usd: number; calls: number }[];
   unassociated: { usd: number; calls: number; byPurpose: { purpose: string; usd: number; calls: number }[] };
   unpricedModels: string[];
-  metrics: { byTypeStatus: { type: string; status: string; n: number }[]; feedback: { feedback: string; n: number }[]; acceptanceRate: number | null };
+  metrics: { byTypeStatus: { type: string; status: string; n: number }[]; feedback: { feedback: string; n: number }[]; automatic?: { created: number; reverted: number }; acceptanceRate: number | null };
 };
 type InboxThread = {
   id: string; subject: string; participants: string[] | null; message_count: number; last_message_at: string | null; match_state: string; snippet: string | null;
@@ -43,7 +46,7 @@ type InboxThread = {
 
 const FLAG_NAMES: Record<string, string> = {
   projectIntelligence: "Project Intelligence", gmail: "Gmail connections", gmailPush: "Push sync", claude: "AI analysis",
-  claudeEmailProcessing: "AI reads shared email", suggestions: "Suggestions", summaries: "Summaries", mockAi: "Mock AI provider",
+  claudeEmailProcessing: "AI reads shared email", suggestions: "Suggestions", autoTasks: "Automatic tasks", summaries: "Summaries", mockAi: "Mock AI provider",
 };
 
 /**

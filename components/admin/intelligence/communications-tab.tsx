@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDownLeft, ArrowUpRight, AtSign, Clock3, FileText, Mail, Radar, RefreshCw, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { ago, call, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, useApi, when } from "@/components/admin/intelligence/shared";
 import { ThreadDrawer } from "@/components/admin/intelligence/thread-drawer";
+import { AutomationCard } from "@/components/admin/intelligence/automation-card";
 import { SuggestionList } from "@/components/admin/intelligence/suggestion-card";
 
 type Comms = {
@@ -56,11 +57,13 @@ export function CommunicationsTab({ projectId }: { projectId: string }) {
       <div className="gi-stats">
         <div className="gi-stat"><Mail size={16} aria-hidden="true" /><strong>{data.threadTotal}</strong><span>shared threads</span></div>
         <div className="gi-stat"><Sparkles size={16} aria-hidden="true" /><strong>{pending}</strong><span>suggestions to review</span></div>
-        <div className="gi-stat"><FileText size={16} aria-hidden="true" /><strong>{applied}</strong><span>applied from email</span></div>
+        <div className="gi-stat"><FileText size={16} aria-hidden="true" /><strong>{applied}</strong><span>applied from messages</span></div>
         <div className="gi-stat"><Clock3 size={16} aria-hidden="true" /><strong className="gi-stat-text">{ago(data.threads[0]?.last_message_at)}</strong><span>latest message</span></div>
       </div>
       <OkNote message={note} />
       <ErrorNote message={actionError || error} />
+
+      <AutomationCard projectId={projectId} />
 
       <TrackedEmail projectId={projectId} tracked={data.tracked ?? []} canEdit={data.canEdit} onChanged={reload} />
 
@@ -174,17 +177,18 @@ function TrackedEmail({ projectId, tracked, canEdit, onChanged }: { projectId: s
 
 /** Project-filtered suggestions for the project's "Intelligence" tab. */
 export function ProjectIntelligenceTab({ projectId }: { projectId: string }) {
-  const [view, setView] = useState<"pending" | "all">("pending");
+  const [view, setView] = useState<"pending" | "automatic" | "all">("pending");
   return (
     <div className="gp-section gx-glass gi-section">
       <header className="gx-card-head">
         <span className="gx-card-icon"><Sparkles size={16} /></span><h2>AI suggestions</h2>
         <span className="ga-tabs gx-push" role="group" aria-label="Show">
           <button type="button" className={`ga-tab ${view === "pending" ? "is-on" : ""}`} aria-pressed={view === "pending"} onClick={() => setView("pending")}>Pending</button>
+          <button type="button" className={`ga-tab ${view === "automatic" ? "is-on" : ""}`} aria-pressed={view === "automatic"} onClick={() => setView("automatic")}>Done by AI</button>
           <button type="button" className={`ga-tab ${view === "all" ? "is-on" : ""}`} aria-pressed={view === "all"} onClick={() => setView("all")}>All</button>
         </span>
       </header>
-      <p className="ga-small ga-muted gi-lead">Suggestions are drafted from email shared with this project. Nothing changes until someone with edit access approves it.</p>
+      <p className="ga-small ga-muted gi-lead">Drafted from messages shared with this project. Everything under Pending waits for a person; &ldquo;Done by AI&rdquo; lists what the AI did under this project&apos;s automation settings.</p>
       <SuggestionList view={view} projectId={projectId} />
     </div>
   );

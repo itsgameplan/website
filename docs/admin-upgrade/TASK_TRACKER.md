@@ -100,3 +100,15 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Review screens | Done | Browser, 800 and 375 px |
 | Templates, prompt, guides | Done | Compared with the code in a test |
 | Worker could not start (old fault) | Fixed | `tests/worker-loads.test.ts` |
+
+## Wave 5
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Messages of all channels, queue, sweep, retries | Done | `tests/intelligence/communication-{safety,losses}.test.ts` |
+| Scope, duplicates, policy, automatic tasks | Done | `tests/intelligence/communication-tasks.test.ts`; race on PostgreSQL |
+| Review screens, settings, website messages | Done | Browser, 800 and 375 px |
+| Evaluation with 76 labelled messages | Done with the stand-in | `npm run communication:eval` |
+| Independent review, 14 findings | All fixed | `communication-losses.test.ts` |
+| Evaluation with Claude | **Open**: needs a key and a budget | `INTELLIGENCE_EVAL_LIVE=1` |
+| Pilot on one real project | **Open**: after deployment and the live evaluation | – |

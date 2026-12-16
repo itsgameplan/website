@@ -11,13 +11,21 @@ async function scrubSuggestions(where: string, params: unknown[]) {
   // an approver's edited version can repeat the email too
   await pool.query(`UPDATE ai_project_suggestion_decision SET edited_payload=NULL WHERE edited_payload IS NOT NULL AND suggestion_id IN (SELECT id FROM ai_project_suggestion WHERE ${where})`, params);
   await pool.query(`UPDATE ai_project_suggestion SET status=CASE WHEN status='PENDING' THEN 'DISMISSED' ELSE status END, evidence='[]'::jsonb, reasoning='', description='Source email removed.',
-    original_payload=original_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions',
-    approved_payload=approved_payload - 'note' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions', updated_at=now() WHERE ${where}`, params);
+    original_payload=original_payload - 'note' - 'taskDescription' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions',
+    approved_payload=approved_payload - 'note' - 'taskDescription' - 'commercialNote' - 'proposedDescription' - 'description' - 'contradictions', updated_at=now() WHERE ${where}`, params);
+}
+
+/** Quotes of these threads that were added as more evidence to a suggestion from another conversation. */
+async function scrubMergedEvidence(threads: string, params: unknown[], project = "true") {
+  const gone = `x->>'messageId' IN (SELECT m.id::text FROM email_message m WHERE m.thread_id IN (${threads}))`;
+  await pool.query(`UPDATE ai_project_suggestion s SET evidence=(SELECT COALESCE(jsonb_agg(x),'[]'::jsonb) FROM jsonb_array_elements(s.evidence) x WHERE NOT (${gone})), updated_at=now()
+    WHERE ${project} AND EXISTS (SELECT 1 FROM jsonb_array_elements(s.evidence) x WHERE ${gone})`, params);
 }
 
 /** Disconnect with "delete my data", or a member leaving: everything synced from that mailbox. */
 export async function deleteConnectionData(connectionId: string) {
   await scrubSuggestions(`thread_id IN (SELECT id FROM email_thread WHERE connection_id=$1)`, [connectionId]);
+  await scrubMergedEvidence(`SELECT id FROM email_thread WHERE connection_id=$1`, [connectionId]);
   await pool.query(`DELETE FROM email_thread WHERE connection_id=$1`, [connectionId]);
   await pool.query(`DELETE FROM project_matching_rule WHERE owner_user_id=(SELECT user_id FROM email_connection WHERE id=$1)`, [connectionId]);
   await pool.query(`UPDATE email_sync_state SET history_id=NULL, backfill_status='IDLE', backfill_page_token=NULL, backfill_scanned=0, backfill_imported=0, updated_at=now() WHERE connection_id=$1`, [connectionId]);
@@ -39,12 +47,16 @@ export async function withdrawThread(threadId: string, projectId: string) {
 /** What a project's members could read of a thread that is no longer shared with them: quotes, summaries, suggestions. */
 export async function removeSharedTraces(threadId: string, projectId: string) {
   await scrubSuggestions(`thread_id=$1 AND project_id=$2`, [threadId, projectId]);
+  await scrubMergedEvidence(`$1::bigint`, [threadId, projectId], `s.project_id=$2`);
+  // shared again later, it is read again
+  await pool.query(`DELETE FROM communication_event WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
   await pool.query(`DELETE FROM intelligence_analysis WHERE thread_id=$1 AND project_id=$2`, [threadId, projectId]);
 }
 
 /** Daily sweep: old mail, old OAuth states, old push receipts, finished jobs. */
 export async function retentionSweep() {
   await scrubSuggestions(`thread_id IN (SELECT id FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval)`, [String(RETENTION_DAYS)]);
+  await scrubMergedEvidence(`SELECT id FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval`, [String(RETENTION_DAYS)]);
   const threads = await pool.query(`DELETE FROM email_thread WHERE last_message_at < now() - ($1 || ' days')::interval`, [String(RETENTION_DAYS)]);
   await pool.query(`DELETE FROM email_oauth_state WHERE expires_at < now() - interval '1 day'`);
   await pool.query(`DELETE FROM gmail_push_event WHERE received_at < now() - interval '14 days'`);

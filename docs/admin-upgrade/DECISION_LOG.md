@@ -61,3 +61,15 @@ Newest last. Each entry: what was decided, and why.
 | D-55 | One activity entry and one notification per person for an approval | 100 tasks must not bury everything else |
 | D-56 | The uploaded file is not kept, only its text, for 30 days | Members without edit rights can open project documents |
 | D-57 | No specialist agents in this wave | The owner asked to save tokens |
+| D-58 | Automatic tasks need a workspace switch and a project switch, and count only from that moment | Nothing starts acting on old mail or on every project at once |
+| D-59 | Fixed rules decide; the AI's confidence can only hold back | A confident wrong answer must not act |
+| D-60 | An automatic task never has a due date or an assignee | Both are commitments of a person |
+| D-61 | No approved plan: everything waits | There is nothing to check the scope against |
+| D-62 | Team comments only ever lead to suggestions | Colleagues think aloud |
+| D-63 | Excluded or possibly extra work is a scope change, not a task | It must not change the progress before someone agrees |
+| D-64 | Messages are registered by pointer and digest, without their text | Deleting the source deletes the content |
+| D-65 | Every message quoted must be the client's and written after activation | One harmless quote must not carry someone else's request |
+| D-66 | Money anywhere in the message makes the item wait, also when the AI didn't quote it | The AI chooses its quotes |
+| D-67 | A repeated request waits, also after the task was done or taken back; only a rejected one is left out for 30 days | Silence would lose a client's reminder |
+| D-68 | Unread, cut off or held-back messages end in "Read this message yourself" | Nothing a client writes may vanish |
+| D-69 | Website messages belong to a project only after an administrator adds them | The address in a form proves nothing |

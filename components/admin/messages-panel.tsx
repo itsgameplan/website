@@ -8,6 +8,7 @@ import type { Box, InboxMessage } from "@/lib/message-inbox";
 import { formatStamp } from "@/lib/format";
 import { CountUp, rise } from "@/components/admin/motion";
 import { ReplyComposer } from "@/components/admin/reply-composer";
+import { AddToProject } from "@/components/admin/add-to-project";
 import { EmailInbox } from "@/components/admin/email-inbox";
 import { setUrlParams } from "@/components/admin/url-state";
 
@@ -278,6 +279,7 @@ function SiteMessages({ initial, toggle }: { initial?: Result; toggle: ReactNode
                           ? <button type="button" className="ga-btn ga-btn-ghost" onClick={() => moveTo(m.id, "inbox")} disabled={moving === m.id}><Undo2 size={15} />{moving === m.id ? "Moving…" : "Move back to Inbox"}</button>
                           : <button type="button" className="ga-btn ga-btn-ghost" onClick={() => moveTo(m.id, "replied")} disabled={moving === m.id}><CheckCheck size={15} />{moving === m.id ? "Moving…" : "Move to Replied"}</button>}
                       </div>
+                      <AddToProject messageId={m.id} projects={m.projects ?? []} onDone={refresh} />
                       {composing === m.id && (
                         <ReplyComposer key={m.id} messageId={m.id} rtl={m.locale === "ar"} draft={drafts[m.id]?.text} onClose={() => setComposing(null)} onSent={refresh}
                           mailto={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message to Gameplan")}${drafts[m.id]?.text ? `&body=${encodeURIComponent(drafts[m.id].text!)}` : ""}`} />
