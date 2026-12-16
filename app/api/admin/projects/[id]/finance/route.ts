@@ -27,7 +27,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (error) { return failed(error); }
 }
 
-/** PATCH {valueMinor?, currency?, plan?, instalments?, startDate?, collectedMinor?, monthlyMinor?, subscriptionStart?, notes?} */
+/** PATCH {valueMinor?, currency?, plan?, instalments?, startDate?, collectedMinor?, monthlyMinor?, subscriptionStart?, notes?, documentId?, signatureDate?} */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const id = parseId((await params).id);
   if (!id) return NextResponse.json({ error: "Project not found." }, { status: 404, headers: noStore });

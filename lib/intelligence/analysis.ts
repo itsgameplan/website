@@ -4,6 +4,7 @@ import type { AnalysisInput, ContextEmail } from "@/lib/intelligence/ai/prompt";
 import { PROMPT_VERSION, type AiSuggestion, type ThreadAnalysis } from "@/lib/intelligence/ai/schemas";
 import { AiBusyError, BudgetExceededError, getProvider, meteredCall, type Tier } from "@/lib/intelligence/ai/provider";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
+import { nextStatuses, SUGGESTED_STATUSES } from "@/lib/project-lifecycle";
 import { isExecutable, type SuggestionType } from "@/lib/intelligence/types";
 import { notifyProjectMembers } from "@/lib/intelligence/notify";
 
@@ -119,7 +120,6 @@ export function amountsEvidenced(texts: string[], quotes: string[]) {
 }
 
 const TASK_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"];
-const PROJECT_STATUSES = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED"]; // never CANCELLED
 const NOTE_TYPES: SuggestionType[] = ["ADD_PROJECT_NOTE", "RECORD_CLIENT_DECISION", "RECORD_APPROVAL", "ADD_PROJECT_RISK", "FLAG_SCOPE_CHANGE", "FLAG_FINANCIAL_EVENT", "UPDATE_PROJECT_PROGRESS", "LINK_DOCUMENT"];
 const clip = (s: string | null | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -184,8 +184,9 @@ export function verifySuggestions(output: ThreadAnalysis, refs: Refs): { accepte
         payload = { dueAt: `${date}T17:00:00.000Z` };
         break;
       case "CHANGE_PROJECT_STATUS":
-        if (!s.proposedStatus || !PROJECT_STATUSES.includes(s.proposedStatus)) { reject(s, "project status not allowed"); continue; }
+        if (!s.proposedStatus || !SUGGESTED_STATUSES.includes(s.proposedStatus)) { reject(s, "project status not allowed"); continue; }
         if (s.proposedStatus === refs.project.status) { reject(s, "already in that status"); continue; }
+        if (!nextStatuses(refs.project.status, true).some((next) => next === s.proposedStatus)) { reject(s, "not a possible next status"); continue; }
         targetType = "project"; targetId = refs.project.id; snapshot = { status: refs.project.status, due_date: refs.project.due_date, updated_at: refs.project.updated_at };
         payload = { status: s.proposedStatus };
         break;

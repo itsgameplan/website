@@ -32,6 +32,9 @@ export const DEMOS_SCHEMA = `
   ALTER TABLE demo_folder ADD COLUMN IF NOT EXISTS hue SMALLINT CHECK (hue BETWEEN 0 AND 359);
   ALTER TABLE demo ADD COLUMN IF NOT EXISTS folder_id BIGINT REFERENCES demo_folder(id) ON DELETE SET NULL;
   CREATE INDEX IF NOT EXISTS demo_folder_id_idx ON demo (folder_id);
+  -- the salesperson who looks after the demo; NULL = owners and admins only
+  ALTER TABLE demo ADD COLUMN IF NOT EXISTS owner_id TEXT REFERENCES "user"(id) ON DELETE SET NULL;
+  CREATE INDEX IF NOT EXISTS demo_owner_idx ON demo (owner_id) WHERE owner_id IS NOT NULL;
 `;
 
 /** Demos linked to projects (lib/project-demos.ts). Needs both the project and the demo tables, so only db:migrate runs it. */
@@ -50,5 +53,20 @@ export const PROJECT_DEMO_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS project_demo_link_demo_idx ON project_demo_link (demo_id);
   CREATE INDEX IF NOT EXISTS project_demo_link_folder_idx ON project_demo_link (folder_id);
+  -- a won demo and the project made from it, with the demo as the client accepted it (later edits to the demo don't
+  -- change these). One project per demo: the unique demo_id is what stops a second conversion.
+  -- accepted_commit and accepted_deployment_id are for Wave 3; nothing writes them yet.
+  CREATE TABLE IF NOT EXISTS project_conversion (
+    project_id              BIGINT PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
+    demo_id                 BIGINT NOT NULL UNIQUE REFERENCES demo(id) ON DELETE RESTRICT,
+    accepted_title          TEXT NOT NULL,
+    accepted_url            TEXT NOT NULL,
+    accepted_description    TEXT,
+    accepted_image_key      TEXT,
+    accepted_commit         TEXT,
+    accepted_deployment_id  TEXT,
+    converted_by            TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+    converted_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
 `;
 

@@ -8,7 +8,7 @@ import type { SuggestionType } from "@/lib/intelligence/types";
  * own validation, transactions, activity logging and notifications. There is no generic "run this update" path
  * and no SQL from the model: each type maps to exactly one service call with whitelisted fields.
  */
-export type ExecContext = { projectId: string; actorId: string; actorName: string; assignedOnly: boolean; suggestionId: string; threadSubject: string };
+export type ExecContext = { projectId: string; actorId: string; actorName: string; /** the actor is an owner or admin */ admin: boolean; assignedOnly: boolean; suggestionId: string; threadSubject: string };
 export type Snapshot = Record<string, unknown> | null;
 type Handler = {
   /** current values of the fields this change touches (for the stale check and before/after audit) */
@@ -75,8 +75,8 @@ export const HANDLERS: Partial<Record<SuggestionType, Handler>> = {
   CHANGE_TASK_DEADLINE: taskField(["due_at"], (p) => ({ dueAt: p.dueAt })),
   CHANGE_PROJECT_STATUS: {
     read: (ctx) => readProject(ctx), guard: ["status"],
-    apply: async (ctx, _t, p) => { await updateProject(ctx.projectId, { status: p.status }, ctx.actorId); return {}; },
-    revert: async (ctx, _t, before) => { if (before) await updateProject(ctx.projectId, { status: before.status }, ctx.actorId); },
+    apply: async (ctx, _t, p) => { await updateProject(ctx.projectId, { status: p.status }, ctx.actorId, { admin: ctx.admin }); return {}; },
+    revert: async (ctx, _t, before) => { if (before) await updateProject(ctx.projectId, { status: before.status }, ctx.actorId, { undo: true }); },
   },
   CHANGE_PROJECT_DEADLINE: {
     read: (ctx) => readProject(ctx), guard: ["due_date"],

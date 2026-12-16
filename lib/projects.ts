@@ -3,13 +3,14 @@ import { pool } from "@/lib/db";
 import type { PoolClient } from "pg";
 import { PROJECT_ICON_IDS } from "@/lib/project-icons";
 import { parseHue } from "@/lib/folder-color";
+import { MANAGER_ROLES } from "@/lib/roles";
 import { addDemoLinks, parseTargets } from "@/lib/project-demos";
+import { DELIVERY_STATUSES as statuses, nextStatuses, SERVICE_STATUSES, type DeliveryStatus } from "@/lib/project-lifecycle";
 
 export class ProjectError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-const statuses = ["PLANNED", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const;
 const taskStatuses = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] as const;
 const priorities = ["LOW", "NORMAL", "HIGH"] as const;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,7 +91,7 @@ async function log(client: PoolClient, id: string | number, actor: string, actio
   await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,$3,$4)`, [id,actor,action,JSON.stringify(metadata)]);
 }
 /** Runs `work` in one transaction on its own connection; any error rolls everything back. */
-async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -118,13 +119,29 @@ async function folderIdIn(client: PoolClient, value: unknown) {
   if (!idPattern.test(id) || !(await client.query(`SELECT 1 FROM project_folder WHERE id=$1`, [id])).rowCount) throw new ProjectError("Folder not found.", 404);
   return id;
 }
+/** Names the project's manager and puts them on the team with edit rights. Only people whose role can manage projects qualify. */
+async function assignManager(client: PoolClient, id: string | number, userId: string, actor: string) {
+  const found = await client.query<{ role: string }>(`SELECT r.role FROM "user" u JOIN app_user_role r ON r.user_id=u.id AND r.disabled_at IS NULL WHERE u.id=$1`, [userId]);
+  if (!found.rows[0]) throw new ProjectError("That person does not exist or has been disabled.", 404);
+  if (!MANAGER_ROLES.includes(found.rows[0].role)) throw new ProjectError("The project manager must have the project manager or admin role.");
+  await client.query(`INSERT INTO project_member(project_id,user_id,can_edit) VALUES($1,$2,true) ON CONFLICT(project_id,user_id) DO UPDATE SET can_edit=true`, [id, userId]);
+  await client.query(`UPDATE project SET manager_id=$2 WHERE id=$1`, [id, userId]);
+  await log(client, id, actor, "project.manager_assigned", { userId });
+  if (userId !== actor) await notifyTeam(client, id, [userId], "You manage a new project");
+}
+/** Tells people they were put on a project. */
+export async function notifyTeam(client: PoolClient, id: string | number, users: string[], lead: string) {
+  if (users.length) await client.query(`INSERT INTO project_notification(user_id,project_id,kind,title,href)
+    SELECT t.u,p.id,'PROJECT_ASSIGNMENT',$3||': '||p.title,'/admin/projects/'||p.id FROM project p, unnest($2::text[]) AS t(u) WHERE p.id=$1`, [id, users, lead]);
+}
 /** Locks the (not archived) project row for the rest of the transaction, so concurrent writes to it queue up. */
 async function lockProject(client: PoolClient, id: string) {
   const found = await client.query(`SELECT id FROM project WHERE id=$1 AND archived=false FOR UPDATE`, [id]);
   if (!found.rowCount) throw new ProjectError("Project not found.", 404);
 }
 
-export async function createProject(input: Record<string,unknown>, actor: string) {
+/** A new project's fields, checked. No database access, so bad input fails before a transaction starts. */
+export function parseNewProject(input: Record<string,unknown>) {
   const title = required(input.title,"Title");
   const clientName = required(input.clientName ?? input.client_name,"Client");
   const slug = required(input.slug ?? title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),"Project code",80).toLowerCase();
@@ -132,31 +149,59 @@ export async function createProject(input: Record<string,unknown>, actor: string
   const start = date(input.startDate ?? input.start_date), due = date(input.dueDate ?? input.due_date);
   if (start && due && due < start) throw new ProjectError("Due date must follow start date.");
   const team = userIds(input.memberIds ?? input.member_ids);
+  const manager = optional(input.managerId ?? input.manager_id, 255);
+  return { title, clientName, slug, start, due, team, manager, folder: input.folderId ?? input.folder_id,
+    description: optional(input.description,5000) ?? "", status: choice(input.status,statuses,"PLANNED"), priority: choice(input.priority,priorities,"NORMAL"),
+    staging: url(input.stagingUrl ?? input.staging_url), production: url(input.productionUrl ?? input.production_url), icon: choice(input.icon,PROJECT_ICON_IDS,"folder") };
+}
+export type NewProject = ReturnType<typeof parseNewProject>;
+
+/**
+ * Writes a new project with its team, manager and first activity, inside the caller's transaction: the one way a
+ * project comes into being, used by the New project form and by demo conversion (lib/demo-conversion.ts).
+ */
+export async function insertProject(client: PoolClient, p: NewProject, actor: string) {
+      const folder = await folderIdIn(client, p.folder);
+      const created = await client.query<{id:string}>(`INSERT INTO project(slug,title,client_name,description,status,priority,start_date,due_date,staging_url,production_url,created_by,icon,folder_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [p.slug,p.title,p.clientName,p.description,p.status,p.priority,p.start,p.due,p.staging,p.production,actor,p.icon,folder]);
+      const id=created.rows[0].id;
+      await client.query(`INSERT INTO project_financial_summary(project_id,currency) VALUES($1,'EGP') ON CONFLICT DO NOTHING`, [id]);
+      const team = [...new Set([...p.team,actor])];
+      await members(client,id,team);
+      // the creator edits only when their role can edit projects (a salesperson who converts a demo just follows it)
+      await client.query(`UPDATE project_member SET can_edit=true WHERE project_id=$1 AND user_id=$2 AND EXISTS (SELECT 1 FROM app_user_role r WHERE r.user_id=$2 AND r.role=ANY($3::text[]))`,[id,actor,MANAGER_ROLES]);
+      await log(client,id,actor,"project.created");
+      if (folder) await log(client,id,actor,"project.folder_assigned",{folderId:folder});
+      if (p.manager) await assignManager(client,id,p.manager,actor);
+      await notifyTeam(client,id,team.filter((u)=>u!==actor&&u!==p.manager),"You were added to a project");
+      return id;
+}
+
+export async function createProject(input: Record<string,unknown>, actor: string) {
+  const project = parseNewProject(input);
   const demos = parseTargets(input.demoLinks);
   try {
     return await transaction(async (client) => {
-      const folder = await folderIdIn(client, input.folderId ?? input.folder_id);
-      const created = await client.query<{id:string}>(`INSERT INTO project(slug,title,client_name,description,status,priority,start_date,due_date,staging_url,production_url,created_by,icon,folder_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`, [slug,title,clientName,optional(input.description,5000) ?? "",choice(input.status,statuses,"PLANNED"),choice(input.priority,priorities,"NORMAL"),start,due,url(input.stagingUrl ?? input.staging_url),url(input.productionUrl ?? input.production_url),actor,choice(input.icon,PROJECT_ICON_IDS,"folder"),folder]);
-      const id=created.rows[0].id;
-      await client.query(`INSERT INTO project_financial_summary(project_id,currency) VALUES($1,'EGP') ON CONFLICT DO NOTHING`, [id]);
-      await members(client,id,[...new Set([...team,actor])]);
-      await client.query(`UPDATE project_member SET can_edit=true WHERE project_id=$1 AND user_id=$2`,[id,actor]);
-      await log(client,id,actor,"project.created");
+      const id = await insertProject(client, project, actor);
       await addDemoLinks(client,id,demos,actor);
       return Number(id);
     });
   } catch(error) { if ((error as {code?:string}).code==="23505") throw new ProjectError("A project with that code already exists.",409); throw error; }
 }
 
-type ProjectRow = { title: string; client_name: string; description: string; status: string; priority: string; start_date: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; icon: string | null; folder_id: string | null };
-const projectFieldNames: Record<string, string> = { client_name: "clientName", start_date: "startDate", due_date: "dueDate", staging_url: "stagingUrl", production_url: "productionUrl", folder_id: "folderId" };
+type ProjectRow = { title: string; client_name: string; description: string; status: string; priority: string; start_date: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; icon: string | null; folder_id: string | null; service_status: string; manager_id: string | null };
+const projectFieldNames: Record<string, string> = { client_name: "clientName", start_date: "startDate", due_date: "dueDate", staging_url: "stagingUrl", production_url: "productionUrl", folder_id: "folderId", service_status: "serviceStatus" };
 
-export async function updateProject(id: string, input: Record<string,unknown>, actor: string) {
+/**
+ * Saves the fields that were sent. A delivery status change must be a move lib/project-lifecycle.ts allows, and gets its
+ * own activity entry; `expectedStatus` (the status on the person's screen) turns a change made meanwhile into a 409.
+ * `admin`: the actor is an owner or admin. `undo`: taking back an approved suggestion, which may step back anywhere.
+ */
+export async function updateProject(id: string, input: Record<string,unknown>, actor: string, opts: { admin?: boolean; undo?: boolean } = {}) {
   const valid=projectId(id);
   await transaction(async (client) => {
     // the row is locked until commit: two people saving at once queue up, and each only writes the fields it sent
-    const found=await client.query<ProjectRow>(`SELECT title,client_name,description,status,priority,start_date::text AS start_date,due_date::text AS due_date,staging_url,production_url,icon,folder_id::text AS folder_id FROM project WHERE id=$1 AND archived=false FOR UPDATE`,[valid]);
+    const found=await client.query<ProjectRow>(`SELECT title,client_name,description,status,priority,start_date::text AS start_date,due_date::text AS due_date,staging_url,production_url,icon,folder_id::text AS folder_id,service_status,manager_id FROM project WHERE id=$1 AND archived=false FOR UPDATE`,[valid]);
     const p=found.rows[0]; if (!p) throw new ProjectError("Project not found.",404);
     const current: Record<string, unknown> = p;
     const next: Record<string, unknown> = {};
@@ -164,7 +209,14 @@ export async function updateProject(id: string, input: Record<string,unknown>, a
     if (input.title!==undefined) set("title",required(input.title,"Title"));
     const clientInput=pick(input,"clientName","client_name"); if (clientInput!==undefined) set("client_name",required(clientInput,"Client"));
     if (input.description!==undefined) set("description",optional(input.description,5000)??"");
-    set("status",choice(input.status,statuses,p.status)); set("priority",choice(input.priority,priorities,p.priority));
+    const status=choice(input.status,statuses,p.status as DeliveryStatus);
+    if (input.expectedStatus!==undefined && input.expectedStatus!==p.status) throw new ProjectError("Someone else changed the status. Reload and try again.",409);
+    if (status!==p.status && !opts.undo && !nextStatuses(p.status,opts.admin===true).includes(status)) {
+      if (p.status==="CANCELLED" && !opts.admin) throw new ProjectError("Only an admin can reopen a cancelled project.",403);
+      throw new ProjectError(`A project can't go from ${p.status.replace("_"," ").toLowerCase()} to ${status.replace("_"," ").toLowerCase()}.`,409);
+    }
+    set("status",status); set("service_status",choice(pick(input,"serviceStatus","service_status"),SERVICE_STATUSES,p.service_status as (typeof SERVICE_STATUSES)[number]));
+    set("priority",choice(input.priority,priorities,p.priority));
     const startInput=pick(input,"startDate","start_date"), dueInput=pick(input,"dueDate","due_date");
     const start=startInput===undefined?p.start_date:date(startInput), due=dueInput===undefined?p.due_date:date(dueInput);
     if (start && due && due < start) throw new ProjectError("Due date must follow start date.");
@@ -174,18 +226,32 @@ export async function updateProject(id: string, input: Record<string,unknown>, a
     set("icon",choice(input.icon,PROJECT_ICON_IDS,p.icon || "folder"));
     const folderInput=pick(input,"folderId","folder_id"); if (folderInput!==undefined) set("folder_id",await folderIdIn(client,folderInput));
     const columns=Object.keys(next);
-    const fields=columns.map((c)=>projectFieldNames[c]??c);
+    // status and service have their own activity entries, so they are not repeated in "project.updated"
+    const fields=columns.filter((c)=>c!=="status"&&c!=="service_status").map((c)=>projectFieldNames[c]??c);
     const values: unknown[]=[valid]; let statusParam=0; const sets=columns.map((column)=>{ values.push(next[column]); if (column==="status") statusParam=values.length; return `${column}=$${values.length}`; });
     if (statusParam) sets.push(`completed_at=CASE WHEN $${statusParam}='COMPLETED' THEN COALESCE(completed_at,now()) ELSE NULL END`);
+    let onTeam=p.manager_id; // the manager, unless the new team list leaves them out
     const memberInput=pick(input,"memberIds","member_ids");
     if (memberInput!==undefined) {
       const wanted=userIds(memberInput);
       const before=(await client.query<{user_id:string}>(`SELECT user_id FROM project_member WHERE project_id=$1`,[valid])).rows.map((r)=>r.user_id);
-      if (!sameSet(before,wanted)) { await members(client,valid,wanted); fields.push("members"); }
+      if (!sameSet(before,wanted)) {
+        await members(client,valid,wanted); fields.push("members");
+        if (onTeam && !wanted.includes(onTeam)) onTeam=null;
+      }
     }
-    if (!fields.length) return;
+    const managerInput=pick(input,"managerId","manager_id");
+    const manager=managerInput===undefined?onTeam:optional(managerInput,255);
+    if (!fields.length && !columns.length && manager===p.manager_id && manager===onTeam) return;
     await client.query(`UPDATE project SET ${[...sets,"updated_at=now()"].join(",")} WHERE id=$1`,values);
-    await log(client,valid,actor,"project.updated",{ fields });
+    if (fields.length) await log(client,valid,actor,"project.updated",{ fields });
+    if (next.status) await log(client,valid,actor,status==="COMPLETED"?"project.completed":"project.status_changed",{ from: p.status, to: status });
+    if (next.service_status) await log(client,valid,actor,"project.service_changed",{ from: p.service_status, to: next.service_status });
+    if (manager && (manager!==p.manager_id || manager!==onTeam)) await assignManager(client,valid,manager,actor);
+    else if (!manager && p.manager_id) {
+      await client.query(`UPDATE project SET manager_id=NULL WHERE id=$1`,[valid]);
+      await log(client,valid,actor,"project.manager_removed",{ userId: p.manager_id });
+    }
   });
 }
 
@@ -231,7 +297,12 @@ export async function setProjectMember(id: string, input: Record<string,unknown>
     const canViewFinance=grantable && (input.canViewFinance===undefined ? (existing.rows[0]?.can_view_finance ?? false) : requestedFinance);
     await client.query(`INSERT INTO project_member(project_id,user_id,can_edit,can_view_finance) VALUES($1,$2,$3,$4)
       ON CONFLICT(project_id,user_id) DO UPDATE SET can_edit=excluded.can_edit,can_view_finance=excluded.can_view_finance`,[valid,userId,canEdit,canViewFinance]);
-    await log(client,valid,actor,"member.assigned",{userId,canEdit,canViewFinance});
+    if (!existing.rowCount && userId!==actor) await notifyTeam(client,valid,[userId],"You were added to a project");
+    // saving the same access again is not news
+    const was=existing.rows[0];
+    if (!was || was.can_edit!==canEdit || was.can_view_finance!==canViewFinance) await log(client,valid,actor,"member.assigned",{userId,canEdit,canViewFinance});
+    // a manager can edit the project: without that right, or a role that can have it, they are no longer its manager
+    if (!MANAGER_ROLES.includes(found.rows[0].role) || (grantable && !canEdit)) await client.query(`UPDATE project SET manager_id=NULL WHERE id=$1 AND manager_id=$2`,[valid,userId]);
   });
 }
 export async function removeProjectMember(id: string, userId: string, actor: string) {
@@ -240,6 +311,7 @@ export async function removeProjectMember(id: string, userId: string, actor: str
     await lockProject(client,valid);
     const result=await client.query(`DELETE FROM project_member WHERE project_id=$1 AND user_id=$2`,[valid,userId]);
     if (!result.rowCount) throw new ProjectError("Member not found.",404);
+    await client.query(`UPDATE project SET manager_id=NULL WHERE id=$1 AND manager_id=$2`,[valid,userId]);
     await log(client,valid,actor,"member.removed",{userId});
   });
 }

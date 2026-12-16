@@ -1,13 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { adminSession, EMAIL_RE } from "@/lib/admins";
+import { EMAIL_RE } from "@/lib/admins";
+import { requireDemo } from "@/lib/demo-access";
 import { addGuest } from "@/lib/demos";
-import { failure, idParam, noStore, str, unauthorized } from "../../../http";
-import { assertSameOrigin } from "@/lib/permissions";
+import { failure, idParam, noStore, str } from "../../../http";
 
 /** POST {name, email, startsAt, endsAt}: a guest for this demo, with a random password (in the response, once). */
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/admin/demos/[id]/guests">) {
-  if (!(await adminSession(req.headers))) return unauthorized();
-  try { assertSameOrigin(req); } catch (err) { return failure(err, "api/admin/demos/[id]/guests", "Invalid request."); }
+  try { await requireDemo(req, (await ctx.params).id, { write: true }); } catch (err) { return failure(err, "api/admin/demos/[id]/guests", "Invalid request."); }
   const demoId = idParam((await ctx.params).id);
   if (!demoId) return NextResponse.json({ error: "Bad demo id." }, { status: 400 });
   const body = await req.json().catch(() => null);

@@ -1,5 +1,6 @@
+import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
-import { ProjectError } from "@/lib/projects";
+import { ProjectError, transaction } from "@/lib/projects";
 import { revokeContactAccess } from "@/lib/client-portal";
 
 /**
@@ -31,15 +32,18 @@ export async function listContacts(projectId: string): Promise<ClientContact[]> 
 
 const duplicate = (e: unknown) => (e as { code?: string })?.code === "23505";
 
-export async function addContact(projectId: string, actorId: string, input: Record<string, unknown>) {
+export const addContact = (projectId: string, actorId: string, input: Record<string, unknown>) => transaction((client) => addContactIn(client, projectId, actorId, input));
+
+/** The same, inside the caller's transaction (a demo being converted). */
+export async function addContactIn(client: PoolClient, projectId: string, actorId: string, input: Record<string, unknown>) {
   const c = fields(input);
   try {
-    const { rows } = await pool.query<{ id: string }>(
+    const { rows } = await client.query<{ id: string }>(
       `INSERT INTO project_contact(project_id,kind,value,name,phone,title,company,created_by)
        SELECT id,'ADDRESS',$2,$3,$4,$5,$6,$7 FROM project WHERE id=$1 AND archived=false RETURNING id`,
       [projectId, c.email, c.name, c.phone, c.title, c.company, actorId]);
     if (!rows[0]) throw new ProjectError("Project not found.", 404);
-    await pool.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'contact.added',$3)`, [projectId, actorId, JSON.stringify({ name: c.name })]);
+    await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'contact.added',$3)`, [projectId, actorId, JSON.stringify({ name: c.name })]);
     return String(rows[0].id);
   } catch (e) {
     if (duplicate(e)) throw new ProjectError("That email is already a contact on this project.", 409);

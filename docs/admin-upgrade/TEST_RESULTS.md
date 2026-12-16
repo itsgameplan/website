@@ -81,3 +81,77 @@ Script size per admin page rose from 256 to 265 KB (gzip). Local page times are 
 ## Not tested
 
 Real Gmail, real Anthropic answers, real object storage, the worker process end to end, screen readers, Safari and Firefox.
+
+# Wave 2 (16 Dec 2026)
+
+Local PostgreSQL 18 and PGlite, mock AI, no object storage. No production data was touched.
+
+| Check | Before (`416d1a8`) | After |
+| --- | --- | --- |
+| TypeScript | Pass | Pass |
+| ESLint | 0 errors, 6 warnings | 0 errors, 6 warnings |
+| `prisma validate` | Not run | Valid |
+| `npm test` | 400 pass | **435 pass, 0 fail** (4 + 431) |
+| Production build | Not run | Pass |
+| End-to-end | Not run | 10 of 10, against that build |
+| `scripts/race-conversion.ts`, real PostgreSQL | – | 20 requests at once: 1 project, 1 activity entry, 1 folder |
+| Upgrade of an old database, `db:migrate` twice | – | 60 projects and 2,360 tasks; 11 tables identical; the old build could still create, update and archive projects and save finance |
+| Rollback statements | – | Run inside a transaction that was undone |
+
+One old end-to-end expectation changed: a signed-in project manager now gets 403 instead of 401 on the Demos list.
+
+## Acceptance tests
+
+| Test | Where | Result |
+| --- | --- | --- |
+| 01 to 04, 04b | `wave2-conversion`, e2e, 02 and 03 also raced on PostgreSQL | Pass |
+| 05 to 08 | `wave2-conversion`, 05 and 07 also e2e | Pass |
+| 09, 10 | `wave2-contract`, 10 also e2e | Pass with stored rows; no real file was uploaded |
+| 11 | `wave2-migration`, and the PostgreSQL rehearsal | Pass |
+| 12 to 14 | `wave2-contract`, 12 also e2e | Pass |
+| 15, 20 | `wave2-conversion` | Pass |
+| 16, 18, 19 | `wave2-lifecycle` | Pass; 18 with mock AI |
+| 17 | `wave2-lifecycle`, and a reload in the browser | Pass |
+
+## Browser
+
+As sales and as admin: own demos only, conversion drawer (focus, Escape, double click makes one project), status change, finance card, Review colour in all four themes. No sideways scrolling at 375 px on the project overview, Financials and the conversion form, or at 768 px on the project overview. Not checked: screen readers, Safari and Firefox.
+
+## Bugs found by the QA tests, all fixed
+
+1. Saving the team and the same manager together lost the manager.
+2. A manager whose role was lowered stayed the manager.
+3. An admin could not approve an AI suggestion to reopen a cancelled project.
+4. A demo whose link contains a login could not be converted.
+
+## Independent review
+
+9 findings: none high, 4 medium, 5 low.
+
+| # | Finding | Outcome |
+| --- | --- | --- |
+| 1 | Sales staff could read every project folder name | Fixed, tested |
+| 2 | A login in a converted demo's link reached the project team | Fixed, tested |
+| 3 | Going back to the old build would show contracts to the whole team | Rollback steps added to DATABASE_PLAN |
+| 4 | AI suggestions refused Review and offered impossible moves | Fixed, tested; the prompt is unchanged (D-39) |
+| 5 | Activity shows that a contract changed | Kept, no names or figures (D-38) |
+| 6 | An old assignee could acknowledge a finance-only document | Fixed, tested |
+| 7 | Sales staff got no intelligence digest | Fixed, no test |
+| 8 | Arrow keys added team members; focus was lost after a status change | Fixed, checked in the browser |
+| 9 | Duplicated role checks | Fixed |
+
+## Performance
+
+Same script and kind of seed as Wave 1, so compare with care: this database also holds the records made by the tests.
+
+| Page | Queries, Wave 1 → 2 | Median ms, Wave 1 → 2 |
+| --- | --- | --- |
+| /admin/dashboard | 19 → 19 | 29.2 → 30 |
+| /admin/projects | 7 → 7 | 30.1 → 29.5 |
+| /admin/projects/1 | 10 → 11 | 16 → 16.1 (25.2 in one earlier run) |
+| /admin/finance | 9 → 9 | 16.1 → 17.4 |
+| /admin/demos | 10 → 14 | 15.3 → 15.5 |
+| /api/admin/dashboard | 11 → 11 | 7.5 → 7.2 |
+| /api/admin/projects/1 | 8 → 9 | 4.2 → 4 |
+
+Scripts per admin page: 265 → 275 KB (gzip).

@@ -49,3 +49,24 @@ Agents: **Lead** (orchestrator), **Projects**, **Finance** (dashboard, finance, 
 | GP-W1-090 | Independent security and quality review | High | Review | All | Done: 12 findings, all fixed | `lib/client-portal.ts`, `lib/workspace-read.ts`, `lib/rate-limit.ts`, `lib/finance.ts`, finance and project forms | [TEST_RESULTS.md](TEST_RESULTS.md) |
 
 Blockers: none for Wave 1. Wave 4 is blocked on `Gameplan-Initial-Plan.json`, which was not found anywhere.
+
+## Wave 2
+
+Design: [DATABASE_PLAN.md](DATABASE_PLAN.md). Report: [WAVE_2_REPORT.md](WAVE_2_REPORT.md).
+
+| ID | Task and acceptance | Agent | Status | Main files |
+| --- | --- | --- | --- | --- |
+| GP-W2-001 | Verify Waves 0 and 1: types, lint, 400 tests pass on `416d1a8` | Lead | Done | – |
+| GP-W2-002 | Lifecycle and database design | Lead | Done | `lib/project-lifecycle.ts`, DATABASE_PLAN |
+| GP-W2-003 | Additive schema, safe to repeat | Lead | Done: old database of 60 projects upgraded twice, 11 tables identical; the old build still writes | `lib/*-schema.ts`, `prisma/schema.prisma` |
+| GP-W2-004 | Demo conversion: one transaction, one project per demo | Lead | Done: 20 simultaneous requests, one project (`scripts/race-conversion.ts`) | `lib/demo-conversion.ts`, `api/admin/demos/[id]/convert` |
+| GP-W2-005 | Sales role limited to own demos | Lead | Done: unit and end-to-end tests | `lib/demo-access.ts`, demo routes |
+| GP-W2-006 | Status moves, manager, service status, activity | Lead | Done: unit, end-to-end and browser | `lib/projects.ts` |
+| GP-W2-007 | Signed contract as a finance-only document | Lead | Done; a real upload needs storage | `lib/finance.ts`, `lib/collaboration.ts` |
+| GP-W2-008 | Conversion form, demo cards, project workspace, contract form | Frontend | Done: checked in the browser, phone width included | `components/admin/*` |
+| GP-W2-009 | Acceptance tests 01–20 | QA | Done: 435 of 435 pass, 4 bugs found and fixed | `tests/wave2-*.test.ts` |
+| GP-W2-010 | End-to-end and browser checks on local PostgreSQL | Lead | Done: 10 of 10 | `tests/e2e` |
+| GP-W2-011 | Independent security and performance review | Review | Done: 9 findings, see TEST_RESULTS | – |
+| GP-W2-012 | Documents and WAVE_2_REPORT | Lead | Done | – |
+
+The four bugs the QA tests found and the review findings are listed, with their fixes, in [TEST_RESULTS.md](TEST_RESULTS.md).

@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, Check, ExternalLink, ImagePlus, FolderKanban, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, UserPlus, X } from "lucide-react";
+import { CalendarClock, Check, ExternalLink, ImagePlus, FolderKanban, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, Trophy, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
+import type { AppRole, AppUser } from "@/lib/permissions";
+import { isAdminRole } from "@/lib/roles";
+import { ConvertDemo } from "@/components/admin/convert-demo";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { CountUp, rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
@@ -30,8 +33,11 @@ type Filing = { folders: FolderItem[]; onMove: (demoId: number, folderId: number
 /**
  * Demos: links (with a cover image) shown as cards, each with its own guests and their access windows.
  * Folders group the cards: pick one to filter, drag a card's cover onto a folder, or use the folder menu on a card.
+ * Admins see every demo and say who looks after it; salespeople see their own, and use the folders without changing them.
  */
-export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; initialFolders?: Folders }) {
+export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; initial?: Demo[]; initialFolders?: Folders }) {
+  const admin = isAdminRole(user.role);
+  const [converting, setConverting] = useState<Demo | null>(null);
   const [demos, setDemos] = useState<Demo[] | null>(initial ?? null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!initial);
@@ -114,9 +120,10 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
       )}
 
       <div ref={formRef}>
-        {adding && <DemoForm folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
-        {editing && <DemoForm key={editing.id} demo={editing} folders={folders?.folders ?? []} defaultFolder="" onCancel={() => setEditingId(null)} onSaved={() => { setEditingId(null); load(); }} />}
+        {adding && <DemoForm admin={admin} folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+        {editing && <DemoForm key={editing.id} admin={admin} demo={editing} folders={folders?.folders ?? []} defaultFolder="" onCancel={() => setEditingId(null)} onSaved={() => { setEditingId(null); load(); }} />}
       </div>
+      {converting && <ConvertDemo key={converting.id} demoId={converting.id} title={converting.title} onClose={() => setConverting(null)} />}
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
 
@@ -134,27 +141,51 @@ export function DemosPanel({ initial, initialFolders }: { initial?: Demo[]; init
         </div>
       )}
       {demos && demos.length > 0 && (
-        <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage
+        <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage={admin}
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} hint="Drag a demo by its cover onto a folder, or use the folder menu on a demo." />
       )}
       {grouped && folders && demos && (
-        <FolderCards folders={folders.folders} itemsOf={(id) => demos.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage
+        <FolderCards folders={folders.folders} itemsOf={(id) => demos.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage={admin}
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} />
       )}
       {grouped && shown && shown.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
-      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : activeFolder === "none" ? "Every demo is in a folder." : "No demos in this folder yet. Drag one here, or use the folder menu on a demo."}</p>}
+      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : activeFolder === "none" ? "Every demo is in a folder." : `No demos in this folder yet. ${admin ? "Drag one here, or use" : "Use"} the folder menu on a demo.`}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
-        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} filing={filing} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} admin={admin} filing={filing} onConvert={() => setConverting(d)} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
 }
 
+const DEMO_OWNER_ROLES: AppRole[] = ["OWNER", "ADMIN", "SALES"];
+
+/** Who looks after the demo (admins choose). The current owner stays listed even when they can no longer be chosen. */
+function OwnerSelect({ owner, value, onChange }: { owner: Demo["owner"]; value: string; onChange: (id: string) => void }) {
+  const [staff, setStaff] = useState<{ id: string; name: string; role: AppRole }[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    api<{ members: typeof staff }>("/api/admin/staff").then((b) => { if (live) setStaff(b.members.filter((m) => DEMO_OWNER_ROLES.includes(m.role))); }).catch((e: Error) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, []);
+  return (
+    <label><span>Owner <em className="ga-muted">{error || "can see and manage this demo"}</em></span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Admins only</option>
+        {owner && !staff.some((s) => s.id === owner.id) && <option value={owner.id}>{owner.name}</option>}
+        {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 /** The form for a new demo, or (with `demo`) for editing one: details, cover image and folder. */
-function DemoForm({ demo, folders, defaultFolder, onCancel, onSaved }: { demo?: Demo; folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
+function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { demo?: Demo; admin: boolean; folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
   // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id
   const [folderChoice, setFolderChoice] = useState(demo ? (demo.folderId == null ? "" : String(demo.folderId)) : defaultFolder);
+  const savedOwner = demo?.owner?.id ?? "";
+  const [ownerId, setOwnerId] = useState(savedOwner);
   const [preview, setPreview] = useState<string | null>(null);
   // editing: the current cover stays unless a new file is picked or it is removed
   const [removeImage, setRemoveImage] = useState(false);
@@ -184,6 +215,7 @@ function DemoForm({ demo, folders, defaultFolder, onCancel, onSaved }: { demo?: 
       const form = new FormData(e.currentTarget);
       const newName = String(form.get("newFolderName") ?? "").trim();
       form.delete("newFolderName"); form.delete("folderChoice");
+      if (admin && ownerId !== savedOwner) form.set("ownerId", ownerId); // sent only when changed
       let folderId = folderChoice === "new" ? "" : folderChoice;
       if (folderChoice === "new") {
         const existing = folders.find((f) => f.name.toLowerCase() === newName.toLowerCase());
@@ -230,10 +262,11 @@ function DemoForm({ demo, folders, defaultFolder, onCancel, onSaved }: { demo?: 
               <option value="">No folder</option>
               {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               {folderChoice && folderChoice !== "new" && !folders.some((f) => String(f.id) === folderChoice) && <option value={folderChoice}>New folder</option>}
-              <option value="new">+ New folder…</option>
+              {admin && <option value="new">+ New folder…</option>}
             </select>
           </label>
           {folderChoice === "new" && <label><span>New folder name</span><input name="newFolderName" required maxLength={80} placeholder="e.g. Client demos" /></label>}
+          {admin && <OwnerSelect owner={demo?.owner ?? null} value={ownerId} onChange={setOwnerId} />}
         </div>
       </div>
       {error && <p className="ga-error" role="alert">{error}</p>}
@@ -245,16 +278,19 @@ function DemoForm({ demo, folders, defaultFolder, onCancel, onSaved }: { demo?: 
   );
 }
 
-function DemoCard({ demo, index = 0, filing, onEdit, onRemove, onChanged, onCredentials, onError }: {
-  demo: Demo; index?: number; filing?: Filing; onEdit: () => void; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove, onChanged, onCredentials, onError }: {
+  demo: Demo; admin: boolean; index?: number; filing?: Filing; onConvert: () => void; onEdit: () => void; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
   const [addingGuest, setAddingGuest] = useState(false);
   // the cover is the drag handle, so the guest forms below stay ordinary inputs
-  const drag = filing ? { draggable: true, title: "Drag onto a folder", onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(DEMO_DRAG, String(demo.id)); e.dataTransfer.setData("text/plain", demo.title); e.dataTransfer.effectAllowed = "move"; } } : {};
+  const draggable = Boolean(filing) && admin;
+  const drag = draggable ? { draggable: true, title: "Drag onto a folder", onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(DEMO_DRAG, String(demo.id)); e.dataTransfer.setData("text/plain", demo.title); e.dataTransfer.effectAllowed = "move"; } } : {};
   const active = demo.guests.filter((g) => guestStatus(g).key === "active").length;
+  const won = demo.converted;
+  const shownOn = demo.projects.filter((p) => p.id !== won?.projectId); // the won project has its own line
   return (
     <article className="ga-demo gx-glass gx-rise gx-shine" style={rise(index)}>
-      <div className={`ga-demo-cover ${filing ? "gx-draggable" : ""}`} {...drag}>
+      <div className={`ga-demo-cover ${draggable ? "gx-draggable" : ""}`} {...drag}>
         {demo.imageUrl
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={demo.imageUrl} alt="" draggable={false} />
@@ -265,13 +301,17 @@ function DemoCard({ demo, index = 0, filing, onEdit, onRemove, onChanged, onCred
           <h2>{demo.title}</h2>
           <span className="ga-demo-tools">
             <button type="button" className="ga-icon-btn" onClick={onEdit} aria-label={`Edit ${demo.title}`} title="Edit demo"><Pencil size={15} /></button>
-            <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Delete ${demo.title}`} title="Delete demo"><Trash2 size={15} /></button>
+            {!won && <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Delete ${demo.title}`} title="Delete demo"><Trash2 size={15} /></button>}
           </span>
         </div>
         <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
         {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}
-        {demo.projects.length > 0 && (
-          <p className="ga-muted ga-small gx-demo-projects"><FolderKanban size={13} aria-hidden="true" />Shown on {demo.projects.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/admin/projects/${p.id}?tab=demos`}>{p.title}</Link>{p.via === "folder" && " (via folder)"}</span>)}</p>
+        {admin && demo.owner && <p className="ga-muted ga-small">Owner: {demo.owner.name}</p>}
+        {won
+          ? <p className="ga-small gx-demo-won"><span className="gx-won"><Trophy size={12} aria-hidden="true" />Won</span><span>{won.title}</span>{won.archived ? <span className="ga-muted">archived</span> : won.canOpen && <Link className="gx-link" href={`/admin/projects/${won.projectId}`} aria-label={`Open project ${won.title}`}>Open project</Link>}</p>
+          : <button type="button" className="ga-btn ga-btn-ghost gx-demo-convert" onClick={onConvert} aria-haspopup="dialog" aria-label={`Convert ${demo.title} to a project`}><FolderKanban size={14} aria-hidden="true" />Convert to project</button>}
+        {shownOn.length > 0 && (
+          <p className="ga-muted ga-small gx-demo-projects"><FolderKanban size={13} aria-hidden="true" />Shown on {shownOn.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/admin/projects/${p.id}?tab=demos`}>{p.title}</Link>{p.via === "folder" && " (via folder)"}</span>)}</p>
         )}
         {filing && <FolderSelect projectId={demo.id} title={demo.title} value={demo.folderId} folders={filing.folders} onMove={filing.onMove} />}
 

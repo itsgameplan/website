@@ -1,18 +1,19 @@
 # Handover
 
-**Current wave:** Wave 1 finished on 15 Dec 2026. Waves 2 to 7 are not started.
-**Current task:** none. Nothing is committed or deployed; all work is in the working copy on `main`.
+**Current wave:** Wave 2 finished on 16 Dec 2026. Waves 3 to 7 are not started.
+**Current task:** none. Wave 1 is committed on `main`. Wave 2 is neither committed nor deployed; it is in the working copy on `main`, on top of `416d1a8`.
 
 ## Exact next action
 
-1. Owner reviews and commits Wave 1 on a branch.
-2. Rehearse `npm run db:migrate` on a Neon branch of production, then run it on production **before** deploying the app. Without it, discussions fail and AI calls are refused.
-3. Start Wave 2 from [MASTER_PLAN.md](MASTER_PLAN.md).
+1. Owner reviews and commits Wave 2 on a branch.
+2. Follow the migration steps in [WAVE_2_REPORT.md](WAVE_2_REPORT.md), section 6: migrate **before** deploying the app.
+3. Start Wave 3 from [MASTER_PLAN.md](MASTER_PLAN.md).
 
 ## Read these
 
 | Document | For |
 | --- | --- |
+| [WAVE_2_REPORT.md](WAVE_2_REPORT.md) | What Wave 2 built, migration, rollback, what is left |
 | [TASK_TRACKER.md](TASK_TRACKER.md) | What was done, by whom, files and evidence |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | Tests run, measurements, review findings |
 | [DECISION_LOG.md](DECISION_LOG.md) | Why |
@@ -35,9 +36,21 @@ INTELLIGENCE_AI_PROVIDER=mock   ANTHROPIC_API_KEY=                      (empty)
 AWS_ENDPOINT_URL_S3=http://127.0.0.1:9                                  (no real storage)
 ```
 
-Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `npm run build`, `npx next start -p 3100`, `node --test tests/e2e/workspace.e2e.mjs`. Sign in as `admin@gameplan.example` with the seed password. The Wave 1 cluster was temporary and has been stopped.
+Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `npm run build`, `npx next start -p 3100`, `node --test tests/e2e/workspace.e2e.mjs`. Sign in as `admin@gameplan.example` with the seed password. `sales@gameplan.example` owns some demos. The test clusters were temporary and have been stopped. Conversion under load: `node --import tsx --import ./tests/helpers/register.mjs scripts/race-conversion.ts`.
+
+## Where Wave 3 plugs in
+
+- `project_conversion.accepted_commit` and `accepted_deployment_id`: empty, to be written by `lib/demo-conversion.ts`.
+- `deploymentState` in `lib/project-lifecycle.ts`: worked out from the staging and production links today.
+- `lib/demo-access.ts`: every demo route goes through it, so new demo routes should too.
+- A converted demo can't be deleted; "delete hosting" and "delete the local record" must respect that.
+- A demo's link can contain a login; use `withoutLogin` in `lib/demos.ts` for copies a team sees.
 
 ## Behaviour the team will notice
+
+- Existing demos have no owner, so sales staff see none until an admin sets one.
+- Completed projects must go back to Active or Review before any other status. Only admins reopen a cancelled project.
+- A converted demo can't be deleted.
 
 - A contract with no start date has nothing due or overdue; the due day itself is not overdue.
 - The contract value can't go below what was collected unless collected is lowered too. Changing currency reverses the old amount in the history.
@@ -46,6 +59,9 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 - Making a shared email private again removes its quotes and summaries from the project.
 
 ## Remaining limits and risks
+
+- Before going back to an older build, run the rollback statements in [DATABASE_PLAN.md](DATABASE_PLAN.md); otherwise whole teams can open signed contracts.
+- The AI prompt does not know the Review status (D-39).
 
 - Not exercised for real: Gmail, Anthropic, object storage, the worker process end to end.
 - Local timings only. The gain against Neon is not measured.
@@ -58,8 +74,8 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 ## External dependencies
 
 - `Gameplan-Initial-Plan.json` was not found anywhere; Wave 4 can't be accepted without it. `docs/Gameplan-Platform-Audit.pdf` is not in the repository either.
-- No new environment variables.
+- No new environment variables so far. Wave 3 needs a GitHub App and Cloudflare credentials from the owner to be tested for real.
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Wave 1 is complete. Use the isolated setup, confirm that types, lint, tests and build pass, then implement Wave 2 from MASTER_PLAN.md. Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 and 2 are complete. Use the isolated setup, confirm that types, lint, tests and build pass, then implement Wave 3 from MASTER_PLAN.md. Never use the production database.

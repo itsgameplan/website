@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { randomPassword } from "@/lib/passwords";
 import { requireAdmin, type AppRole } from "@/lib/permissions";
-import { canAssignRole, canManageRole } from "@/lib/roles";
+import { canAssignRole, canManageRole, MANAGER_ROLES } from "@/lib/roles";
 
 export type AdminMember = { id: string; name: string; email: string; role: AppRole; createdAt: string };
 
@@ -93,6 +93,7 @@ export async function removeAdmin(id: string, actor: { id: string; role: AppRole
     if (admins.rows.length <= 1 && admins.rows.some((r) => r.user_id === id)) throw new AdminError("You can't remove the last admin.", 400);
     const removed = await client.query(`UPDATE app_user_role SET disabled_at = now(), updated_at = now() WHERE user_id = $1 AND disabled_at IS NULL`, [id]);
     if (!removed.rowCount) throw new AdminError("Member not found.", 404);
+    await client.query(`UPDATE project SET manager_id = NULL WHERE manager_id = $1`, [id]);
     await client.query("COMMIT");
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
   await ctx.internalAdapter.deleteUserSessions(id);
@@ -106,7 +107,7 @@ export async function removeAdmin(id: string, actor: { id: string; role: AppRole
   }
 }
 
-export const ROLES: AppRole[] = ["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE"];
+export const ROLES: AppRole[] = ["OWNER", "ADMIN", "PROJECT_MANAGER", "MEMBER", "FINANCE", "SALES"];
 
 /**
  * Changes another member's role. You can change only people below you, only to a role below your own (an owner may
@@ -130,6 +131,7 @@ export async function changeRole(actor: { id: string; role: AppRole }, id: strin
     const isAdminRole = (r: AppRole) => r === "OWNER" || r === "ADMIN";
     if (isAdminRole(from) && !isAdminRole(role) && admins.rows.length <= 1) throw new AdminError("You can't remove the last admin.", 400);
     if (from !== role) await client.query(`UPDATE app_user_role SET role = $2, updated_at = now() WHERE user_id = $1`, [id, role]);
+    if (!MANAGER_ROLES.includes(role)) await client.query(`UPDATE project SET manager_id = NULL WHERE manager_id = $1`, [id]);
     await client.query("COMMIT");
     return { id, role, previous: from };
   } catch (error) {

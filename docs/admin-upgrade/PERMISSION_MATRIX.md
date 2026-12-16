@@ -2,32 +2,39 @@
 
 Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.ts` (email and AI) and `lib/client-portal.ts` (clients). Roles are read from the database on every request, so a role change or removal applies to the next request.
 
-| Capability | Owner / Admin | Project manager | Finance | Member | Portal client | Demo guest |
-| --- | --- | --- | --- | --- | --- | --- |
-| See projects | All | Assigned | Assigned | Assigned | Linked | – |
-| Create projects | Yes | Yes | – | – | – | – |
-| Edit project, team, tasks, milestones; archive | Yes | Assigned with `can_edit` | – | – | – | – |
-| Change a task's status | Yes | With `can_edit`, or own tasks | Own tasks | Own tasks | – | – |
-| List and restore archived projects | Yes | – | – | – | – | – |
-| Edit a discussion message | Own | Own | Own | Own | – | – |
-| Delete a discussion message | Any | Own, or any with `can_edit` | Own | Own | – | – |
-| Give or revoke portal access | Yes | With `can_edit` | – | – | – | – |
-| Reset a portal password | Yes | With `can_edit` on every project of that client | – | – | – | – |
-| Project folders | Manage | Manage | See used | See used | – | – |
-| Discussion | Yes | Assigned | Assigned | Assigned | Linked projects | – |
-| Documents | Yes | Assigned | Assigned | Assigned | – | – |
-| Project finance | Read, edit | Read with `can_view_finance` | Read, edit (assigned) | – | – | – |
-| Finance page and CSV | All | – | Assigned | – | – | – |
-| Demos page, guests, linking demos | Yes | – | – | – | – | – |
-| See a project's linked demos | Yes | Assigned | Assigned | Assigned | Only demos opened for their email | Own demos, in their window |
-| Website messages | Yes | – | – | – | – | – |
-| Private mailbox content | Own only | Own only | Own only | Own only | – | – |
-| Email shared with a project | Yes | Assigned | Assigned | Assigned | – | – |
-| AI suggestions marked financial or contractual | Yes | With `can_view_finance` | Assigned | – | – | – |
-| Members and settings | Below own rank | – | – | – | – | – |
+| Capability | Owner / Admin | Project manager | Finance | Sales | Member | Portal client | Demo guest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| See projects | All | Assigned | Assigned | Assigned | Assigned | Linked | – |
+| Create projects | Yes | Yes | – | – | – | – | – |
+| Edit project, team, tasks, milestones; archive | Yes | Assigned with `can_edit` | – | – | – | – | – |
+| Change delivery status, manager, ongoing service | Yes | With `can_edit` | – | – | – | – | – |
+| Reopen a cancelled project | Yes | – | – | – | – | – | – |
+| Change a task's status | Yes | With `can_edit`, or own tasks | Own tasks | Own tasks | Own tasks | – | – |
+| List and restore archived projects | Yes | – | – | – | – | – | – |
+| Edit a discussion message | Own | Own | Own | Own | Own | – | – |
+| Delete a discussion message | Any | Own, or any with `can_edit` | Own | Own | Own | – | – |
+| Give or revoke portal access | Yes | With `can_edit` | – | – | – | – | – |
+| Reset a portal password | Yes | With `can_edit` on every project of that client | – | – | – | – | – |
+| Project folders | Manage | Manage | See used | See used | See used | – | – |
+| Discussion | Yes | Assigned | Assigned | Assigned | Assigned | Linked projects | – |
+| Documents | Yes | Assigned | Assigned | Assigned | Assigned | – | – |
+| Finance-only documents (signed contracts) | Yes | Read with `can_view_finance` | Assigned | – | – | – | – |
+| Project finance | Read, edit | Read with `can_view_finance` | Read, edit (assigned) | – | – | – | – |
+| Finance page and CSV | All | – | Assigned | – | – | – | – |
+| Demos page and guests | Yes | – | – | Own demos only | – | – | – |
+| Set a demo's owner, manage demo folders, link demos to a project | Yes | – | – | – | – | – | – |
+| Convert a demo into a project | Yes | – | – | Own demos only | – | – | – |
+| See a project's linked demos | Yes | Assigned | Assigned | Assigned | Assigned | Only demos opened for their email | Own demos, in their window |
+| Website messages | Yes | – | – | – | – | – | – |
+| Private mailbox content | Own only | Own only | Own only | Own only | Own only | – | – |
+| Email shared with a project | Yes | Assigned | Assigned | Assigned | Assigned | – | – |
+| AI suggestions marked financial or contractual | Yes | With `can_view_finance` | Assigned | – | – | – | – |
+| Members and settings | Below own rank | – | – | – | – | – | – |
 
 ## Boundaries
 
+- **Sales staff** get 404 for a demo, guest or folder that is not theirs, so its existence isn't given away (`lib/demo-access.ts`).
+- **Finance-only documents** are missing from the list, downloads, comments and assignments for anyone without finance access, the uploader included.
 - **Contract figures** never appear in project activity; only the client's name is sent from an entry's details.
 - **Clients never see** notes taken from emails, documents, finance, team-only comments or staff email addresses.
 - **Archived projects** answer 404 on every project route, for admins too (`requireProjectAccess`, `requireProjectEdit`, `requireFinanceAccess`); only the archived list and restore reach them.

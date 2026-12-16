@@ -36,9 +36,10 @@ test("edits sent together do not overwrite each other, and only changed fields a
   const row = (await db.pool.query(`SELECT title,description,status,due_date::text AS due FROM project WHERE id=$1`, [id])).rows[0];
   assert.deepEqual(row, { title: "Race renamed", description: "new text", status: "ACTIVE", due: "2027-01-10" });
   const logs = await activity(id, "project.updated");
-  assert.deepEqual(logs.map((l) => l.fields).sort(), [["description"], ["status"], ["title"]]);
+  assert.deepEqual(logs.map((l) => l.fields).sort(), [["description"], ["title"]]);
+  assert.deepEqual(await activity(id, "project.status_changed"), [{ from: "PLANNED", to: "ACTIVE" }]); // a status change has its own entry
   await updateProject(id, { title: "Race renamed" }, "pm"); // nothing changed: no entry
-  assert.equal((await activity(id, "project.updated")).length, 3);
+  assert.equal((await activity(id, "project.updated")).length, 2);
   await updateProject(id, { dueDate: "" }, "pm"); // clearing a date works
   assert.equal((await db.pool.query(`SELECT due_date FROM project WHERE id=$1`, [id])).rows[0].due_date, null);
   await assert.rejects(updateProject(id, { startDate: "2027-02-01", dueDate: "2027-01-01" }, "pm"), /follow start/);
@@ -50,6 +51,7 @@ test("completing a project stamps completed_at and reopening clears it", async (
   const done = async () => (await db.pool.query(`SELECT completed_at FROM project WHERE id=$1`, [id])).rows[0].completed_at;
   await updateProject(id, { status: "COMPLETED" }, "pm");
   assert.ok(await done());
+  assert.deepEqual(await activity(id, "project.completed"), [{ from: "PLANNED", to: "COMPLETED" }]);
   await updateProject(id, { status: "ACTIVE" }, "pm");
   assert.equal(await done(), null);
 });

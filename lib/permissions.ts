@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
-export type AppRole = "OWNER" | "ADMIN" | "PROJECT_MANAGER" | "MEMBER" | "FINANCE";
+export type AppRole = "OWNER" | "ADMIN" | "PROJECT_MANAGER" | "MEMBER" | "FINANCE" | "SALES";
 export type AppUser = { id: string; name: string; email: string; role: AppRole };
 
 export class PermissionError extends Error {
@@ -10,6 +10,8 @@ export class PermissionError extends Error {
 }
 
 export const isAdmin = (user: AppUser) => user.role === "OWNER" || user.role === "ADMIN";
+/** Who can open the Demos page. Sales staff see only the demos they own (lib/demo-access.ts). */
+export const canUseDemos = (user: AppUser) => isAdmin(user) || user.role === "SALES";
 export const canSeeFinance = (user: AppUser) => isAdmin(user) || user.role === "FINANCE";
 
 export async function requireUser(reqHeaders?: Headers): Promise<AppUser> {

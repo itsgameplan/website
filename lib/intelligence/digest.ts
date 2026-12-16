@@ -29,7 +29,7 @@ export async function buildDigest(userId: string, role: string, kind: DigestKind
 
 export async function sendDigests(kind: DigestKind) {
   if (!intelligenceFlags().summaries) return { sent: 0 };
-  const roles = kind === "MANAGEMENT" ? ["OWNER", "ADMIN"] : ["OWNER", "ADMIN", "PROJECT_MANAGER", "FINANCE", "MEMBER"];
+  const roles = kind === "MANAGEMENT" ? ["OWNER", "ADMIN"] : ["OWNER", "ADMIN", "PROJECT_MANAGER", "FINANCE", "SALES", "MEMBER"];
   const { rows } = await pool.query<{ user_id: string; role: string }>(`SELECT user_id, role FROM app_user_role WHERE disabled_at IS NULL AND role = ANY($1::text[])`, [roles]);
   let sent = 0;
   for (const u of rows) {

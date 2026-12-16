@@ -29,3 +29,12 @@ Classes: Working and complete · Working with limitations · Partially implement
 | AI providers and budget | Broken (untracked calls, budget overspend) | Working with limitations | U, race on Postgres | Real Anthropic calls not made; a timed-out call may be billed but is not recorded |
 | Background worker | Working with limitations | Requires further verification | U | Worker process not run end to end |
 | Settings | Working with limitations | Working and complete | B R | – |
+
+## Added in Wave 2 (16 Dec 2026)
+
+| Area | State | Evidence | What is limited |
+| --- | --- | --- | --- |
+| Demo to project conversion | Working and complete | U E B, race on Postgres | The accepted commit and deployment stay empty until Wave 3 |
+| Sales role | Working and complete | U E B | – |
+| Delivery status, manager, ongoing service | Working and complete | U E B | – |
+| Signed contract | Requires further verification | U E | Real upload and download need storage credentials |

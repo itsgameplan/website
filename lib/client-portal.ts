@@ -5,6 +5,7 @@ import { pool } from "@/lib/db";
 import { hashPassword, randomPassword, verifyPassword } from "@/lib/passwords";
 import { ProjectError } from "@/lib/projects";
 import { CollaborationError, commentPage } from "@/lib/collaboration";
+import { progressPercent } from "@/lib/progress";
 
 /**
  * The client portal (/[lang]/client). Staff give a project's client contact portal access; that creates (or
@@ -205,7 +206,7 @@ const toCard = (r: Record<string, unknown>): ClientProjectCard => ({
   id: String(r.id), title: String(r.title), client_name: String(r.client_name), status: String(r.status),
   start_date: dateStr(r.start_date as Date | null), due_date: dateStr(r.due_date as Date | null),
   staging_url: (r.staging_url as string) || null, production_url: (r.production_url as string) || null,
-  progress: Number(r.total_weight) ? Math.round((100 * Number(r.done_weight)) / Number(r.total_weight)) : null,
+  progress: progressPercent(Number(r.done_weight), Number(r.total_weight)),
   tasks: Number(r.tasks), done: Number(r.done),
   next_milestone: r.next_milestone ? { title: (r.next_milestone as { title: string }).title, due_date: dateStr((r.next_milestone as { due_date: string | null }).due_date) } : null,
 });
@@ -238,7 +239,7 @@ export type ClientCommentPage = { comments: ClientComment[]; hasMore: boolean; n
 export type ClientActivity = { id: string; action: string; who: string | null; detail: string | null; created_at: string };
 
 /** Activity a client may see: progress on the work itself, never finance, team, documents, email or access changes. */
-const CLIENT_ACTIONS = ["project.created", "project.updated", "milestone.created", "milestone.updated", "milestone.deleted", "task.created", "task.updated", "task.deleted", "COMMENT_ADDED"];
+const CLIENT_ACTIONS = ["project.created", "project.updated", "project.status_changed", "project.completed", "milestone.created", "milestone.updated", "milestone.deleted", "task.created", "task.updated", "task.deleted", "COMMENT_ADDED"];
 
 /**
  * A page of the discussion as a client sees it: newest page by default, or the page just older than `before`.
@@ -284,7 +285,7 @@ export async function clientProject(client: ClientSession, projectId: string) {
   return {
     project,
     milestones: milestones.rows.map((m) => ({ id: String(m.id), title: m.title, due_date: dateStr(m.due_date), tasks: m.tasks, done: m.done,
-      progress: Number(m.total_weight) ? Math.round((100 * Number(m.done_weight)) / Number(m.total_weight)) : null })) as ClientMilestone[],
+      progress: progressPercent(Number(m.done_weight), Number(m.total_weight)) })) as ClientMilestone[],
     statusCounts: Object.fromEntries(statuses.rows.map((r) => [r.status, r.n])) as Record<string, number>,
     comments: discussion.comments, commentsHasMore: discussion.hasMore, commentsCursor: discussion.nextCursor,
     activity: activity.rows.map((a) => {

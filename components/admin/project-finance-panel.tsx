@@ -5,10 +5,11 @@ import { CalendarDays, Check, CircleDollarSign, Repeat, Trash2, Wallet } from "l
 import { minorToMajor, parseMoneyInput, percentOf } from "@/lib/money-input";
 import { Ring, rise } from "@/components/admin/motion";
 import { money } from "@/components/admin/workspace-shared";
+import { SignedContractCard } from "@/components/admin/signed-contract-card";
 import { ADMIN_TIME_ZONE, formatDate, formatStamp } from "@/lib/format";
 
 type Plan = "UPFRONT" | "INSTALMENTS";
-type Contract = { value_minor: string; currency: string; plan: Plan; instalments: number; start_date: string | null; collected_minor: string; monthly_minor: string; subscription_start: string | null; updated_at: string };
+type Contract = { value_minor: string; currency: string; plan: Plan; instalments: number; start_date: string | null; collected_minor: string; monthly_minor: string; subscription_start: string | null; signature_date: string | null; document: { id: string; name: string } | null; updated_at: string };
 type ScheduleItem = { index: number; due_on: string | null; amount_minor: string; paid_minor: string; state: "paid" | "partial" | "overdue" | "due" | "upcoming" | "undated" };
 type FinanceData = {
   today: string;
@@ -44,6 +45,7 @@ export function ProjectFinancePanel({ id, readOnly }: { id: string; readOnly: bo
   const [data, setData] = useState<FinanceData | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const load = () => request(base).then((v) => { setData(v); setError(""); }).catch((e: Error) => setError(e.message));
   useEffect(() => {
@@ -71,8 +73,10 @@ export function ProjectFinancePanel({ id, readOnly }: { id: string; readOnly: bo
   const hasSubscription = Boolean(data.contract && big(data.contract.monthly_minor) > ZERO);
   // each card is remounted only when its own saved values change, so saving one keeps unsaved edits in the other
   const c = data.contract;
-  const contractKey = [c?.value_minor, currency, c?.plan, c?.instalments, c?.start_date, c?.collected_minor].join("|");
-  const subscriptionKey = [c?.monthly_minor, currency, c?.subscription_start].join("|");
+  // (no contract row yet counts as an empty one, so the first save in one card doesn't reset the others)
+  const contractKey = [c?.value_minor ?? "0", currency, c?.plan ?? "UPFRONT", c?.instalments ?? 1, c?.start_date, c?.collected_minor ?? "0"].join("|");
+  const subscriptionKey = [c?.monthly_minor ?? "0", currency, c?.subscription_start].join("|");
+  const busy = pending || uploading; // a file on its way ends in a save, so nothing else is saved meanwhile
   const conflict = error.includes("changed by someone else");
 
   return (
@@ -82,9 +86,10 @@ export function ProjectFinancePanel({ id, readOnly }: { id: string; readOnly: bo
         {pending ? <span className="ga-muted ga-small">Saving…</span> : savedAt && !error ? <span className="ga-muted ga-small"><Check size={12} aria-hidden="true" /> Saved at {savedAt}</span> : null}
         {readOnly && <span className="ga-muted ga-small">View only: you can see this project&apos;s finances but not change them.</span>}
       </div>
-      <ContractCard key={`c-${contractKey}`} data={data} currency={currency} exists={hasContract} readOnly={readOnly} pending={pending} onSave={patch}
-        onDelete={() => { if (confirm("Delete this contract? Its value, plan and collected amount are cleared, and the collected amount is reversed in the history.")) void fetchDelete("contract"); }} />
-      <SubscriptionCard key={`s-${subscriptionKey}`} data={data} currency={currency} exists={hasSubscription} readOnly={readOnly} pending={pending} onSave={patch}
+      <ContractCard key={`c-${contractKey}`} data={data} currency={currency} exists={hasContract} readOnly={readOnly} pending={busy} onSave={patch}
+        onDelete={() => { if (confirm("Delete this contract? Its value, plan, collected amount and signing date are cleared, the collected amount is reversed in the history, and the signed document is detached.")) void fetchDelete("contract"); }} />
+      <SignedContractCard key={`d-${c?.signature_date ?? ""}`} projectId={id} signatureDate={c?.signature_date ?? null} document={c?.document ?? null} readOnly={readOnly} pending={busy} onUploading={setUploading} onSave={patch} />
+      <SubscriptionCard key={`s-${subscriptionKey}`} data={data} currency={currency} exists={hasSubscription} readOnly={readOnly} pending={busy} onSave={patch}
         onDelete={() => { if (confirm("Delete this subscription?")) void fetchDelete("subscription"); }} />
       {data.events.length > 0 && (
         <section className="gx-card gx-glass gx-rise" style={rise(3)}>
@@ -165,7 +170,7 @@ function ContractCard({ data, currency, exists, readOnly, pending, onSave, onDel
               </div>
             </fieldset>
             {plan === "INSTALMENTS" && <label>Number of instalments<input type="number" min={2} max={120} value={count} onChange={(e) => setCount(e.target.value)} /></label>}
-            <label>{plan === "INSTALMENTS" ? "First payment" : "Due date"}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            <label>{plan === "INSTALMENTS" ? "First payment date" : "Payment due date"}<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>
             {!start && <p className="ga-muted ga-small">Without a date nothing is due or overdue yet.</p>}
             {plan === "INSTALMENTS" && total > ZERO && <p className="ga-muted ga-small gx-pf-hint">{n} monthly payments of about {money((total / BigInt(n)).toString(), cur)}</p>}
             {currencyChanged && <p className="ga-muted ga-small" role="status">The {money(savedCollected.toString(), currency)} collected is reversed in {currency} and booked again in {cur.toUpperCase()}.</p>}
@@ -175,7 +180,7 @@ function ContractCard({ data, currency, exists, readOnly, pending, onSave, onDel
           <div className="gx-pf-facts">
             <div><span>Value</span><strong>{money(c?.value_minor, currency)}</strong></div>
             <div><span>Payment</span><strong>{c?.plan === "INSTALMENTS" ? `${c.instalments} instalments` : "Upfront"}</strong></div>
-            <div><span>{c?.plan === "INSTALMENTS" ? "First payment" : "Due"}</span><strong>{c?.start_date ? formatDate(c.start_date) : "No date set"}</strong></div>
+            <div><span>{c?.plan === "INSTALMENTS" ? "First payment" : "Payment due"}</span><strong>{c?.start_date ? formatDate(c.start_date) : "No date set"}</strong></div>
           </div>
         )}
 

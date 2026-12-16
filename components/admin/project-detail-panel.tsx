@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Archive, ExternalLink, Pencil } from "lucide-react";
@@ -10,7 +10,7 @@ import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
 import { ProjectIcon, ProjectIconPicker } from "@/components/admin/project-icon";
 import { TaskBoard } from "@/components/admin/task-board";
 import { MilestonePanel } from "@/components/admin/milestone-panel";
-import { CountUp, Ring, rise } from "@/components/admin/motion";
+import { Ring, rise } from "@/components/admin/motion";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
 import { CommunicationsTab } from "@/components/admin/intelligence/communications-tab";
 import { ProjectDemos } from "@/components/admin/project-demos";
@@ -20,13 +20,14 @@ import type { Folders } from "@/components/admin/project-folders";
 import { nextUrl } from "@/components/admin/url-state";
 import { dueDay } from "@/components/admin/task-board-logic";
 import { changedFields } from "@/components/admin/task-board-logic";
-import { ErrorLine, Due, STATUSES, Status, api, canFinance, initials, json, site, statusLabel, useLoad, type Detail, type Project } from "@/components/admin/workspace-shared";
-import { formatDate, humanize } from "@/lib/format";
+import { ActivityList, Fact, FinanceSummary, TabLink } from "@/components/admin/project-overview-cards";
+import { ErrorLine, Due, Status, api, canFinance, initials, json, statusLabel, useLoad, type Detail } from "@/components/admin/workspace-shared";
+import { formatDate } from "@/lib/format";
+import { deploymentState, nextStatuses, SERVICE_STATUSES, type ServiceStatus } from "@/lib/project-lifecycle";
+import { MANAGER_ROLES } from "@/lib/roles";
 
 type Tab = "overview" | "tasks" | "discussion" | "documents" | "financials" | "activity" | "communications" | "demos";
 
-/** the client who did something (client-portal activity has no staff actor) */
-const clientName = (meta: unknown) => (meta && typeof meta === "object" && typeof (meta as { client?: unknown }).client === "string" ? (meta as { client: string }).client : null);
 const TAB_LABELS: Record<Tab, string> = { overview: "Overview", tasks: "Tasks & Milestones", discussion: "Discussion", documents: "Documents", financials: "Financials", activity: "Activity", communications: "Communications", demos: "Demos" };
 const isTab = (value: string | null): value is Tab => value !== null && Object.hasOwn(TAB_LABELS, value);
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -51,8 +52,9 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
   const projectFinanceAccess = canFinance(user) || (user.role === "PROJECT_MANAGER" && Boolean(data.members.find((m) => m.id === user.id)?.can_view_finance));
   const canEditProject = user.role === "OWNER" || user.role === "ADMIN" || (user.role === "PROJECT_MANAGER" && Boolean(data.members.find((m) => m.id === user.id)?.can_edit));
   const admin = user.role === "OWNER" || user.role === "ADMIN";
-  const done = data.tasks.filter((t) => t.status === "DONE").length;
-  const open = data.tasks.length - done;
+  const open = data.tasks.filter((t) => t.status !== "DONE").length;
+  const finished = p.status === "COMPLETED" || p.status === "CANCELLED";
+  const changeStatus = async (status: string) => { if (!(await mutate(`/api/admin/projects/${id}`, "PATCH", { status, expectedStatus: p.status }))) reload(); };
   const tabs = (Object.keys(TAB_LABELS) as Tab[]).filter((t) => (t !== "financials" || projectFinanceAccess) && (t !== "communications" || intelOn) && (t !== "demos" || data.demo_links > 0 || requested === "demos"));
   const tab = visibleTab(requested, tabs);
   // a tab change is a new history entry (Back returns to the previous tab); the old #hash belongs to the old tab
@@ -75,12 +77,14 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
         <div className="gx-project-hero-main">
           <p className="ga-label"><Link href="/admin/projects" className="gx-crumb">Projects</Link> / {p.slug}</p>
           <h1>{p.title}</h1>
-          <p className="ga-muted">{p.client_name} · <Status value={p.status} /> {p.due_date && <> · Due {formatDate(p.due_date)} {p.status !== "COMPLETED" && p.status !== "CANCELLED" && <Due value={p.due_date} />}</>}</p>
+          <p className="ga-muted">{p.client_name} · {data.manager ? <>Managed by {data.manager.name}</> : "No project manager"}</p>
+          <div className="gx-hero-line">
+            {canEditProject ? <StatusControl status={p.status} admin={admin} openTasks={open} onSave={changeStatus} /> : <Status value={p.status} />}
+            {p.due_date && !finished && <span className="ga-muted ga-small">Delivery <Due value={p.due_date} /></span>}
+          </div>
         </div>
         <div className="gx-project-hero-side">
           <Ring value={p.progress} size={92} stroke={8} />
-          <div className="gx-mini-stats"><span><strong><CountUp value={open} /></strong>open</span><span><strong><CountUp value={done} /></strong>done</span><span><strong><CountUp value={data.milestones.length} /></strong>milestones</span></div>
-          <div className="ga-actions">{site(p.staging_url, "Staging")}{site(p.production_url, "Production")}</div>
         </div>
       </header>
       <nav className="gp-tabs gx-segment gx-rise" style={rise(1)} aria-label="Project sections">
@@ -88,7 +92,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
       </nav>
       <div aria-live="polite"><ErrorLine message={message} /></div>
       <div className="gx-tab-panel" key={tab}>
-        {tab === "overview" && <Overview id={id} project={p} data={data} user={user} canEdit={canEditProject} admin={admin} reload={reload} onSave={(values) => mutate(`/api/admin/projects/${id}`, "PATCH", values)} onError={setMessage} />}
+        {tab === "overview" && <Overview id={id} data={data} user={user} canEdit={canEditProject} admin={admin} finance={projectFinanceAccess} reload={reload} openTab={openTab} onSave={(values) => mutate(`/api/admin/projects/${id}`, "PATCH", values)} onError={setMessage} />}
         {tab === "tasks" && <>
           <TaskBoard projectId={id} tasks={data.tasks} members={data.members} milestones={data.milestones} userId={user.id} canEdit={canEditProject} onChange={reload} />
           <MilestonePanel projectId={id} milestones={data.milestones} tasks={data.tasks} canEdit={canEditProject} onChange={reload} />
@@ -98,47 +102,102 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
         {tab === "financials" && projectFinanceAccess && <ProjectFinancePanel id={id} readOnly={user.role === "PROJECT_MANAGER"} />}
         {tab === "communications" && <CommunicationsTab projectId={id} />}
         {tab === "demos" && <ProjectDemos id={id} canLink={admin} cards onChanged={reload} />}
-        {tab === "activity" && <div className="gp-section gx-glass"><ol className="gx-timeline">{data.activity.map((a) => <li key={a.id}><div><strong>{humanize(a.action)}</strong><small>{a.actor_name || (clientName(a.metadata) ? `${clientName(a.metadata)} (client)` : "Former member")} · {formatDate(a.created_at)}</small></div></li>)}</ol>{!data.activity.length && <p className="gx-empty-line">No activity yet.</p>}</div>}
+        {tab === "activity" && <div className="gp-section gx-glass"><ActivityList items={data.activity} /></div>}
       </div>
     </section>
   );
 }
 
+/* ───────────── header ───────────── */
+
+/**
+ * The delivery status, with the moves the server allows from here. Choosing one does nothing until "Update", so moving
+ * through the list with the keyboard is safe. A failed save (someone else changed it) reloads the project.
+ */
+function StatusControl({ status, admin, openTasks, onSave }: { status: string; admin: boolean; openTasks: number; onSave: (next: string) => Promise<void> }) {
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const select = useRef<HTMLSelectElement>(null);
+  const next = nextStatuses(status, admin);
+  const picked = next.find((s) => s === choice) ?? status; // a choice that is no longer possible after a reload is dropped
+  if (!next.length) return <Status value={status} />;
+  const save = async () => {
+    const tasks = openTasks ? ` ${openTasks} ${openTasks === 1 ? "task is" : "tasks are"} still open.` : "";
+    if (picked === "COMPLETED" && !confirm(`Mark this project as completed?${tasks}`)) return;
+    if (picked === "CANCELLED" && !confirm(`Cancel this project?${tasks} Only an admin can reopen it.`)) return;
+    setBusy(true);
+    try { await onSave(picked); } finally {
+      setBusy(false); setChoice("");
+      setTimeout(() => select.current?.focus()); // the button that was pressed is gone
+    }
+  };
+  return <span className="gx-status-edit">
+    <Status value={status} />
+    <select ref={select} aria-label="Project status" value={picked} disabled={busy} onChange={(e) => setChoice(e.target.value)}>
+      <option value={status}>Change status…</option>
+      {next.map((s) => <option key={s} value={s}>{titleCase(statusLabel(s))}</option>)}
+    </select>
+    {picked !== status && <button type="button" className="ga-btn ga-btn-primary" disabled={busy} onClick={save}>{busy ? "Saving…" : "Update"}</button>}
+  </span>;
+}
+
 /* ───────────── overview ───────────── */
 
-function Fact({ label, children }: { label: string; children: ReactNode }) { return <div><dt>{label}</dt><dd>{children}</dd></div>; }
+const DEPLOYMENT_LABELS = { LIVE: "Live", STAGING: "On staging", NONE: "Not deployed" } as const;
+const SERVICE_LABELS: Record<ServiceStatus, string> = { NONE: "None", ACTIVE: "Active", ENDED: "Ended" };
 
-function Overview({ id, project: p, data, user, canEdit, admin, reload, onSave, onError }: {
-  id: string; project: Project; data: Detail; user: AppUser; canEdit: boolean; admin: boolean; reload: () => void;
+/** The first milestone that still has work, by date; the ones without a date come last. */
+const nextMilestone = (milestones: Detail["milestones"]) => milestones
+  .filter((m) => !m.task_count || m.done_count < m.task_count)
+  .sort((a, b) => (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"))[0];
+
+function Overview({ id, data, user, canEdit, admin, finance, reload, openTab, onSave, onError }: {
+  id: string; data: Detail; user: AppUser; canEdit: boolean; admin: boolean; finance: boolean; reload: () => void; openTab: (tab: Tab) => void;
   onSave: (values: Record<string, string>) => Promise<boolean>; onError: (message: string) => void;
 }) {
+  const p = data.project;
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false); // what is inside loads when it is first opened
   const editButton = useRef<HTMLButtonElement>(null);
   const stop = () => { setEditing(false); queueMicrotask(() => editButton.current?.focus()); };
-  const link = (url: string | null) => url ? <a href={url} target="_blank" rel="noopener noreferrer">{url.replace(/^https?:\/\//, "")} <ExternalLink size={12} aria-hidden="true" /></a> : "—";
+  const count = (status: string) => data.tasks.filter((t) => t.status === status).length;
+  const done = count("DONE"), blocked = count("BLOCKED");
+  const milestone = nextMilestone(data.milestones);
+  const demo = data.accepted_demo;
+  const link = (url: string | null, label: string) => url && <a href={url} target="_blank" rel="noopener noreferrer">{label} <ExternalLink size={12} aria-hidden="true" /></a>;
   return <div className="gp-overview">
     <section className="gp-section gx-glass" aria-labelledby="gp-about">
       <header className="gp-section-head"><h2 id="gp-about">About</h2>{canEdit && !editing && <button ref={editButton} type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditing(true)}><Pencil size={14} aria-hidden="true" /> Edit project</button>}</header>
       {editing
-        ? <ProjectEditForm project={p} onCancel={stop} onSave={async (values) => { if (await onSave(values)) stop(); }} />
+        ? <ProjectEditForm data={data} onCancel={stop} onSave={async (values) => { if (await onSave(values)) stop(); }} />
         : <>
           <p className="gp-description">{p.description || <span className="ga-muted">No description yet.</span>}</p>
           <dl className="gp-facts">
-            <Fact label="Client">{p.client_name}</Fact>
-            <Fact label="Status"><Status value={p.status} /></Fact>
-            <Fact label="Priority">{titleCase(p.priority.toLowerCase())}</Fact>
             <Fact label="Start">{formatDate(p.start_date ?? null)}</Fact>
-            <Fact label="Due">{formatDate(p.due_date)} {p.due_date && p.status !== "COMPLETED" && p.status !== "CANCELLED" && <Due value={p.due_date} />}</Fact>
-            <Fact label="Tasks">{data.tasks.length - data.tasks.filter((t) => t.status === "DONE").length} open · {data.tasks.filter((t) => t.status === "DONE").length} done</Fact>
-            <Fact label="Staging">{link(p.staging_url)}</Fact>
-            <Fact label="Production">{link(p.production_url)}</Fact>
+            <Fact label="Target delivery">{formatDate(p.due_date)}{data.completed_at && <small>Completed {formatDate(data.completed_at)}</small>}</Fact>
+            <Fact label="Tasks">{data.tasks.length ? <>{done} done · {data.tasks.length - done} open{blocked > 0 && <small className="gx-neg">{blocked} of the open ones blocked</small>}</> : "None yet"}</Fact>
+            <Fact label="Next milestone">{milestone ? <>{milestone.title}<small>{milestone.due_date ? formatDate(milestone.due_date) : "No date"}</small></> : "None"}</Fact>
+            <Fact label="Priority">{titleCase(p.priority.toLowerCase())}</Fact>
+            <Fact label="Ongoing service">{SERVICE_LABELS[data.service_status as ServiceStatus] ?? data.service_status}</Fact>
+            <Fact label="Deployment">{DEPLOYMENT_LABELS[deploymentState(p)]}{(p.staging_url || p.production_url) && <span className="gp-fact-links">{link(p.staging_url, "Staging")}{link(p.production_url, "Production")}</span>}</Fact>
+            {demo && <Fact label="Accepted demo">{link(demo.url, demo.title)}<small>{formatDate(demo.accepted_at)}</small></Fact>}
           </dl>
         </>}
     </section>
     <TeamSection id={id} data={data} user={user} canEdit={canEdit} reload={reload} onError={onError} />
-    {admin && <ProjectDemos id={id} canLink onChanged={reload} />}
-    <ClientContacts id={id} canEdit={canEdit} />
-    {canEdit && <ArchiveZone id={id} title={p.title} onError={onError} />}
+    {finance && <FinanceSummary key={p.status} id={id} onOpen={() => openTab("financials")} />}
+    <section className="gp-section gx-glass" aria-labelledby="gp-recent">
+      <header className="gp-section-head"><h2 id="gp-recent">Recent activity</h2><TabLink id={id} tab="activity" onOpen={() => openTab("activity")}>All activity</TabLink></header>
+      <ActivityList items={data.activity.slice(0, 5)} />
+    </section>
+    <details className="gx-overview-more" onToggle={(e) => { if (e.currentTarget.open) setMore(true); }}>
+      <summary>{["Client contacts", ...(admin ? ["linked demos"] : []), ...(canEdit ? ["archive"] : [])].join(", ")}</summary>
+      {more && <div>
+        <ClientContacts id={id} canEdit={canEdit} />
+        {admin && <ProjectDemos id={id} canLink onChanged={reload} />}
+        {canEdit && <ArchiveZone id={id} title={p.title} onError={onError} />}
+      </div>}
+    </details>
   </div>;
 }
 
@@ -166,7 +225,7 @@ function TeamForm({ id, user, current, onDone }: { id: string; user: AppUser; cu
   const pm = data?.members.find((m) => m.id === picked)?.role === "PROJECT_MANAGER";
   // someone already on the team: the boxes show what they have now, so changing one right keeps the other
   const existing = current.find((m) => m.id === picked);
-  const roleNote: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", PROJECT_MANAGER: "Project manager", FINANCE: "Finance", MEMBER: "Member" };
+  const roleNote: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", PROJECT_MANAGER: "Project manager", FINANCE: "Finance", SALES: "Sales", MEMBER: "Member" };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget; const fields = Object.fromEntries(new FormData(form));
@@ -185,11 +244,14 @@ function TeamForm({ id, user, current, onDone }: { id: string; user: AppUser; cu
   </form>;
 }
 
-/** One form for everything about the project, including its status; what was typed stays when a save fails. */
-function ProjectEditForm({ project, onSave, onCancel }: { project: Project; onSave: (values: Record<string, string>) => Promise<void>; onCancel: () => void }) {
+/** One form for everything about the project except its status (changed in the header); what was typed stays when a save fails. */
+function ProjectEditForm({ data, onSave, onCancel }: { data: Detail; onSave: (values: Record<string, string>) => Promise<void>; onCancel: () => void }) {
+  const { project, manager } = data;
   const folders = useLoad<Folders>("/api/admin/folders");
+  const staff = useLoad<{ members: { id: string; name: string; role: string }[] }>("/api/admin/staff");
+  const managers = staff.data?.members.filter((m) => MANAGER_ROLES.includes(m.role)) ?? [];
   const [opened] = useState({
-    title: project.title, clientName: project.client_name, description: project.description ?? "", status: project.status, priority: project.priority,
+    title: project.title, clientName: project.client_name, description: project.description ?? "", managerId: manager?.id ?? "", serviceStatus: data.service_status, priority: project.priority,
     startDate: dueDay(project.start_date) ?? "", dueDate: dueDay(project.due_date) ?? "", folderId: project.folder_id ? String(project.folder_id) : "",
     stagingUrl: project.staging_url ?? "", productionUrl: project.production_url ?? "",
   });
@@ -199,7 +261,7 @@ function ProjectEditForm({ project, onSave, onCancel }: { project: Project; onSa
   const set = (name: keyof typeof form) => (event: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: event.target.value }));
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (form.startDate && form.dueDate && form.dueDate < form.startDate) return setError("The due date can't be before the start date.");
+    if (form.startDate && form.dueDate && form.dueDate < form.startDate) return setError("The target delivery can't be before the start date.");
     const icon = new FormData(e.currentTarget).get("icon");
     const changes = { ...changedFields(opened, form), ...(icon && String(icon) !== project.icon ? { icon: String(icon) } : {}) };
     if (!Object.keys(changes).length) return onCancel();
@@ -212,10 +274,11 @@ function ProjectEditForm({ project, onSave, onCancel }: { project: Project; onSa
     <label>Client<input value={form.clientName} onChange={set("clientName")} required maxLength={160} /></label>
     <label className="gp-wide">Description<textarea value={form.description} onChange={set("description")} rows={4} maxLength={5000} /></label>
     <div className="gp-form-pair">
-      <label>Status<select value={form.status} onChange={set("status")}>{STATUSES.map((s) => <option key={s} value={s}>{titleCase(statusLabel(s))}</option>)}</select></label>
+      <label>Project manager<select value={form.managerId} onChange={set("managerId")}><option value="">No project manager</option>{manager && !managers.some((m) => m.id === manager.id) && <option value={manager.id}>{manager.name}</option>}{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      <label>Ongoing service<select value={form.serviceStatus} onChange={set("serviceStatus")}>{SERVICE_STATUSES.map((s) => <option key={s} value={s}>{SERVICE_LABELS[s]}</option>)}</select></label>
       <label>Priority<select value={form.priority} onChange={set("priority")}>{PRIORITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Start date<input type="date" value={form.startDate} onChange={set("startDate")} max={form.dueDate || undefined} /></label>
-      <label>Due date<input type="date" value={form.dueDate} onChange={set("dueDate")} min={form.startDate || undefined} /></label>
+      <label>Target delivery<input type="date" value={form.dueDate} onChange={set("dueDate")} min={form.startDate || undefined} /></label>
     </div>
     <label>Folder<select value={form.folderId} onChange={set("folderId")}><option value="">No folder</option>{folders.data?.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
     <div className="gp-form-pair">

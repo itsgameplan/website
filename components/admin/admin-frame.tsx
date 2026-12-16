@@ -16,7 +16,7 @@ const SECTIONS = [
   { href: "/admin/notifications", label: "Notifications", Icon: Bell, admin: false, finance: false },
   { href: "/admin/intelligence", label: "Intelligence", Icon: Sparkles, admin: false, finance: false },
   { href: "/admin", label: "Messages", Icon: Inbox, admin: true, finance: false },
-  { href: "/admin/demos", label: "Demos", Icon: MonitorPlay, admin: true, finance: false },
+  { href: "/admin/demos", label: "Demos", Icon: MonitorPlay, admin: true, finance: false, sales: true },
   { href: "/admin/settings", label: "Settings", Icon: Settings, admin: true, finance: false },
 ];
 
@@ -40,6 +40,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
   }, []);
   const admin = user.role === "OWNER" || user.role === "ADMIN";
   const finance = admin || user.role === "FINANCE";
+  const sales = user.role === "SALES";
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
   return (
     <div className="ga-shell">
@@ -76,7 +77,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
       </header>
       <div className="ga-frame">
         <nav className="ga-side" aria-label="Admin sections">
-          {SECTIONS.filter((section) => (!section.admin || admin) && (!section.finance || finance)).map(({ href, label, Icon }, i) => {
+          {SECTIONS.filter((section) => (!section.admin || admin || (sales && section.sales)) && (!section.finance || finance)).map(({ href, label, Icon }, i) => {
             const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
             return (
               <Link key={href} href={href} prefetch className={`ga-side-link ${on ? "is-on" : ""}`} aria-current={on ? "page" : undefined} style={{ ["--i" as string]: i }}>

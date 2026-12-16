@@ -65,6 +65,7 @@ The Demos page has the same folders for demos (`demo_folder`, `demo.folder_id`):
 | OWNER, ADMIN | All | Manage all | Read and edit all | Manage |
 | PROJECT_MANAGER | Assigned; may create | Edit where `can_edit` is granted | Read only where `can_view_finance` is granted | No |
 | MEMBER | Assigned | Comment, upload and assign documents, update own task status | No | No |
+| SALES | Assigned | Comment, update own task status | No | Own demos and their guests; may convert them |
 | FINANCE | Assigned | Comment and document access | Read and edit assigned; report covers assigned | No |
 
 Server routes enforce project membership and finance permission. Legacy admin and message routes require an admin role. Removing a member disables access and retains historical user attribution.

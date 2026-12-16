@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { canUseDemos } from "@/lib/permissions";
 import type { Metadata } from "next";
 import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
 import { DemosView } from "@/components/admin/views";
@@ -6,5 +8,5 @@ import { DemosView } from "@/components/admin/views";
 export const metadata: Metadata = { title: "Demos" };
 
 export default function DemosPage() {
-  return <Suspense fallback={<AdminLoading />}><AdminGate adminOnly>{() => <DemosView />}</AdminGate></Suspense>;
+  return <Suspense fallback={<AdminLoading />}><AdminGate>{(user) => { if (!canUseDemos(user)) redirect("/admin/dashboard"); return <DemosView user={user} />; }}</AdminGate></Suspense>;
 }
