@@ -155,3 +155,47 @@ Same script and kind of seed as Wave 1, so compare with care: this database also
 | /api/admin/projects/1 | 8 → 9 | 4.2 → 4 |
 
 Scripts per admin page: 265 → 275 KB (gzip).
+
+# Wave 3 (16 Dec 2026)
+
+**No real GitHub or Cloudflare account was used.** The real clients, services, routes and worker ran against an in-memory simulator (`tests/helpers/fake-providers.ts`) that fails on any address it doesn't know. It behaves as the documentation says; that is not proof of how the live services behave.
+
+| Check | Result on the final code |
+| --- | --- |
+| `npx tsc --noEmit` | Clean |
+| `npm run lint` | 0 errors, the same 6 old warnings |
+| `npx prisma validate` | Valid |
+| `npm test` | 4 + 505 pass, 0 fail (435 before this wave) |
+| `npm run build` without any GitHub or Cloudflare variable | Exit 0; no credential name in the browser files |
+| End-to-end over HTTP, feature off | 10 of 10. Run before the last small change (a demo found open is checked again after 5 minutes), which unit tests cover |
+| Migration | Twice over a seeded Wave 2 database: users, demos, projects, tasks, contracts, collections and conversions identical. Also twice on a fresh one |
+| Rollback SQL | Ran inside a transaction that was rolled back |
+
+## Acceptance tests
+
+| # | Where | # | Where |
+| --- | --- | --- | --- |
+| 01–04, 08, 09 | `wave3-create` | 05–07 | `wave3-detect` |
+| 10–16, 27 | `wave3-deploy` | 17–20, 22, 23 | `wave3-lifecycle` |
+| 21, 24 | `wave3-safety` | 25 | `wave3-privacy` |
+| 26 | The build above | 28 | `wave3-worker` and the whole suite |
+
+Race on real PostgreSQL 18: 20 simultaneous creates made 1 demo; 12 workers at once made 1 site, 1 Access rule and 1 build; 20 redeploy clicks started 1 build; deleting while workers ran left nothing behind.
+
+## Browser
+
+With the simulator, as salesperson and admin: connect GitHub, approve repositories, check Cloudflare, create, build, live, failed update with the old version online, details, convert, unpublish, publish, archive, restore, delete hosting. At 375 px: card, menu, details and form, no sideways scrolling. One other theme looked at. Server apps were not walked through in the browser.
+
+## Found and fixed
+
+The QA agent's tests found 13 bugs. High: a `[[routes]]` table in wrangler.toml was missed, the client portal still listed closed demos, and a site made again under another address was open. The others: late guest expiry after an error, old settings built or never built, a vanished site reported as online, a path trick in branch names, bindings to other Workers, an endless "Queued", a forgotten Access rule, a second build from a queue, and a wrong output folder.
+
+The independent review found 9. High: a public demo switched to private was called private while Cloudflare had not confirmed it. Medium: a lost Access rule was not repaired, withdrawing a repository did not stop its updates, and demos could hold up intelligence jobs. Low: five, around crossing requests, two wrangler files, the intelligence switch and the webhook's size limit. Regression tests: `wave3-review.test.ts`.
+
+## Performance
+
+Same method as above, 12 demos, of which one is hosted. /admin/demos: 15 queries (10 after Wave 1), median 16.8 ms. /admin/projects/1: 11 queries, 19.5 ms. The worker ran at the same time and its queries are counted too.
+
+## Not tested
+
+Anything live; cover image uploads; repository lists over 100; the 30-day clean-up at Cloudflare; the standalone worker process (the tick endpoint was used).

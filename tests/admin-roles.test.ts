@@ -1,11 +1,11 @@
 import { strict as assert } from "node:assert";
 import { after, before, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 import { addUser } from "./helpers/seed";
 
 /** Settings → Members role changes (lib/admins.ts changeRole) on an in-process Postgres. */
 let db: Awaited<ReturnType<typeof installTestDatabase>>;
-before(async () => { db = await installTestDatabase(); });
+before(async () => { db = await installTestDatabase(); await addDemoTables(db.db); });
 after(async () => { await db.db.close(); });
 
 const roleOf = async (id: string) => (await db.pool.query(`SELECT role FROM app_user_role WHERE user_id=$1`, [id])).rows[0].role;

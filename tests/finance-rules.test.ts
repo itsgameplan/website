@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, describe, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 import { addProject, addUser } from "./helpers/seed";
 import type { ContractRow } from "@/lib/finance";
 
@@ -219,8 +219,7 @@ test("the first save of a contract and a delete also refuse to overwrite someone
 });
 
 test("project activity never carries contract figures or other details to the page", async () => {
-  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
-  await db.db.exec(DEMOS_SCHEMA); await db.db.exec(PROJECT_DEMO_SCHEMA);
+  await addDemoTables(db.db);
   const id = await newProject();
   await fin.saveFinance(id, "fin", { valueMinor: "987654", currency: "EGP" });
   await q(`INSERT INTO project_activity(project_id,action,metadata) VALUES($1,'comment.client_added','{"client":"Nour","body":"private"}')`, [id]);

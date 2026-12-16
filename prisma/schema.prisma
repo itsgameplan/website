@@ -63,6 +63,7 @@ model demo {
   owner_id           String?
   owner              user?               @relation("demo_owner", fields: [owner_id], references: [id], onUpdate: NoAction)
   project_conversion project_conversion?
+  archived_at        DateTime?           @db.Timestamptz(6)
 
   @@index([folder_id], map: "demo_folder_id_idx")
 }
@@ -142,18 +143,21 @@ model project_folder {
 
 /// a won demo and the project made from it (lib/demos-schema.ts); written by lib/demo-conversion.ts
 model project_conversion {
-  project_id             BigInt   @id
-  demo_id                BigInt   @unique
-  accepted_title         String
-  accepted_url           String
-  accepted_description   String?
-  accepted_image_key     String?
-  accepted_commit        String?
-  accepted_deployment_id String?
-  converted_by           String?
-  converted_at           DateTime @default(now()) @db.Timestamptz(6)
-  project                project  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  demo                   demo     @relation(fields: [demo_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  project_id              BigInt   @id
+  demo_id                 BigInt   @unique
+  accepted_title          String
+  accepted_url            String
+  accepted_description    String?
+  accepted_image_key      String?
+  accepted_commit         String?
+  accepted_deployment_id  String?
+  accepted_repository_id  BigInt?
+  accepted_repository     String?
+  accepted_deployment_url String?
+  converted_by            String?
+  converted_at            DateTime @default(now()) @db.Timestamptz(6)
+  project                 project  @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  demo                    demo     @relation(fields: [demo_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
 }
 
 model project {

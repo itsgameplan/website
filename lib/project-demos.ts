@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
 import { DemoError, demoImageUrl, withoutLogin } from "@/lib/demos";
 import { folderHue } from "@/lib/folder-color";
+import { HOSTING_CLOSED } from "@/lib/hosting/read";
 
 /**
  * Demos linked to a project: single demos and/or whole demo folders. A linked folder is live, so a demo filed in it
@@ -72,7 +73,7 @@ export async function projectDemos(projectId: string): Promise<{ links: DemoLink
        FROM project_demo_link l LEFT JOIN demo d ON d.id=l.demo_id LEFT JOIN demo_folder f ON f.id=l.folder_id
        WHERE l.project_id=$1 ORDER BY (l.folder_id IS NULL), lower(COALESCE(d.title, f.name)), l.id`, [projectId]),
     pool.query<{ id: string; title: string; url: string; description: string | null; image_key: string | null; folder: string | null; converted: boolean }>(
-      `SELECT d.id, d.title, d.url, d.description, d.image_key, f.name AS folder, EXISTS (SELECT 1 FROM project_conversion c WHERE c.project_id=$1 AND c.demo_id=d.id) AS converted FROM demo d LEFT JOIN demo_folder f ON f.id=d.folder_id
+      `SELECT d.id, d.title, CASE WHEN ${HOSTING_CLOSED} THEN '' ELSE d.url END AS url, d.description, d.image_key, f.name AS folder, EXISTS (SELECT 1 FROM project_conversion c WHERE c.project_id=$1 AND c.demo_id=d.id) AS converted FROM demo d LEFT JOIN demo_folder f ON f.id=d.folder_id
        WHERE EXISTS (SELECT 1 FROM project_demo_link l WHERE l.project_id=$1 AND (l.demo_id=d.id OR l.folder_id=d.folder_id))
        ORDER BY d.created_at DESC, d.id DESC`, [projectId]),
   ]);

@@ -3,7 +3,7 @@
  * demo/guest/document builders. Only the session lookup and the few Prisma reads behind lib/permissions.ts (and the guest
  * sign-in) are replaced, each by the same question in SQL, so the routes' own authorisation code runs for real.
  */
-import { installTestDatabase } from "./pglite-pool";
+import { addDemoTables, installTestDatabase } from "./pglite-pool";
 import type { AppUser } from "@/lib/permissions";
 
 export type Db = Awaited<ReturnType<typeof installTestDatabase>>;
@@ -13,8 +13,7 @@ export const signInAs = (user: AppUser | null) => { signedIn = user; };
 
 export async function installWave2(): Promise<Db> {
   const db = await installTestDatabase();
-  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
-  await db.db.exec(DEMOS_SCHEMA); await db.db.exec(PROJECT_DEMO_SCHEMA);
+  await addDemoTables(db.db);
   const one = async (sql: string, params: unknown[]) => (await db.pool.query(sql, params)).rows[0] ?? null;
   type Where = { where: Record<string, unknown> };
   Object.assign((globalThis as unknown as { __gpPrisma: object }).__gpPrisma, {

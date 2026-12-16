@@ -43,3 +43,13 @@ Newest last. Each entry: what was decided, and why.
 | D-37 | A salesperson who converts a demo joins the project without edit rights | They follow the work; the delivery team runs it |
 | D-38 | Activity says that contract finance or a document changed, without names or figures, also to people without finance access | Same as the existing `finance.updated` entry. Found in review and kept |
 | D-39 | The AI prompt does not mention `REVIEW` yet; a person can choose it when editing a suggestion. Impossible moves are dropped | A prompt change makes every thread eligible for paid analysis again. Do it with the next prompt version |
+| D-40 | Cloudflare builds demos straight from GitHub; Gameplan never builds and never reacts to a push with a build | One pipeline, no untrusted code on our server ([DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md)) |
+| D-41 | Pages for static sites, Workers Builds for server apps that already carry a Cloudflare adapter | The documented route for each; repositories are never rewritten |
+| D-42 | Our own GitHub App is read only; a repository is offered only after an admin approved it | Sales staff see nothing they weren't given, the company site included |
+| D-43 | Privacy by Cloudflare Access, confirmed before the first build and tested from outside afterwards | A guest password on our page doesn't protect a public address |
+| D-44 | Public demos, build settings and branches: admins only. Deleting the hosting of a won demo: admins only, with the title typed | Hard to undo, or visible to everyone |
+| D-45 | Each `demo_hosting` row is its own job instead of an `intelligence_job` | One demo is never handled twice at once, and a change made meanwhile isn't lost |
+| D-46 | "Live" is the newest success by Cloudflare's creation time | Late or failed builds can't replace it |
+| D-47 | Publish, Reconnect and Restore build the newest version again | Pushes and settings from the time in between were not built |
+| D-48 | A separate Cloudflare account for demos | The only full separation from production |
+| D-49 | Build logs are not copied into Gameplan | They can contain secrets; the failed step is shown |

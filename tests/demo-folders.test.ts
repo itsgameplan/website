@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 
 /** Demo folders: create / rename / delete, filing a demo, counts, and what deleting a folder leaves behind. */
 let db: Awaited<ReturnType<typeof installTestDatabase>>;
@@ -12,10 +12,7 @@ const folderOf = async (id: number) => (await db.pool.query(`SELECT folder_id FR
 
 before(async () => {
   db = await installTestDatabase();
-  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
-  await db.db.exec(DEMOS_SCHEMA);
-  await db.db.exec(PROJECT_DEMO_SCHEMA);
-  await db.db.exec(DEMOS_SCHEMA); // re-runnable
+  for (let i = 0; i < 2; i++) await addDemoTables(db.db); // re-runnable
 });
 after(async () => { await db.db.close(); });
 

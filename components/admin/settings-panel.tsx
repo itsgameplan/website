@@ -7,7 +7,7 @@ import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
-import { canAssignRole, canManageRole } from "@/lib/roles";
+import { canAssignRole, canManageRole, isAdminRole } from "@/lib/roles";
 import { setUrlParams } from "@/components/admin/url-state";
 import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
@@ -41,7 +41,7 @@ export function SettingsPanel({ me }: { me: Me }) {
         <button type="button" role="tab" aria-selected={tab === "password"} className={`ga-tab ${tab === "password" ? "is-on" : ""}`} onClick={() => setTab("password")}><KeyRound size={14} />Change password</button>
         <button type="button" role="tab" aria-selected={tab === "integrations"} className={`ga-tab ${tab === "integrations" ? "is-on" : ""}`} onClick={() => setTab("integrations")}><Plug size={14} />Integrations</button>
       </div>
-      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : <IntegrationsSettings />}
+      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : <IntegrationsSettings admin={isAdminRole(me.role ?? "MEMBER")} />}
     </section>
   );
 }

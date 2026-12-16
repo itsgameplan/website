@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { after, before, test } from "node:test";
-import { installTestDatabase } from "./helpers/pglite-pool";
+import { addDemoTables, installTestDatabase } from "./helpers/pglite-pool";
 import { addProject, addUser } from "./helpers/seed";
 
 /** Demos linked to a project: single demos, whole folders, at creation or later, and what deletion leaves behind. */
@@ -14,8 +14,7 @@ const titles = async (id = project) => (await (await lib()).projectDemos(id)).de
 
 before(async () => {
   db = await installTestDatabase();
-  const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
-  for (let i = 0; i < 2; i++) { await db.db.exec(DEMOS_SCHEMA); await db.db.exec(PROJECT_DEMO_SCHEMA); } // re-runnable
+  for (let i = 0; i < 2; i++) await addDemoTables(db.db); // re-runnable
   await addUser(db.pool, "boss", "ADMIN", "Bo Boss");
   project = String(await addProject(db.pool, "linked-2026", "Linked", "Acme", []));
   folder = Number((await db.pool.query(`INSERT INTO demo_folder(name) VALUES('Acme demos') RETURNING id`)).rows[0].id);

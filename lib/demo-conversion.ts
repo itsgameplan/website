@@ -16,7 +16,9 @@ import { insertProject, parseNewProject, ProjectError, transaction } from "@/lib
  */
 
 export type ConversionResult = { projectId: number; created: boolean };
-type DemoRow = { id: string; title: string; url: string; description: string | null; image_key: string | null; owner_id: string | null };
+/** The deployed version behind the demo's link; state is null for a plain link. */
+type Deployed = { state: string | null; deployment: string | null; commit_sha: string | null; deployment_url: string | null; repository_id: string | null; repository: string | null };
+type DemoRow = Deployed & { id: string; title: string; url: string; description: string | null; image_key: string | null; owner_id: string | null };
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "");
 
@@ -42,15 +44,18 @@ export async function convertDemo(demoId: string, input: Record<string, unknown>
   if (!/^[1-9]\d{0,17}$/.test(demoId)) throw new DemoError("Demo not found.", 404);
   try {
     return await transaction(async (client) => {
-      const demo = (await client.query<DemoRow>(`SELECT id,title,url,description,image_key,owner_id FROM demo WHERE id=$1 FOR UPDATE`, [demoId])).rows[0];
+      const demo = (await client.query<DemoRow>(`SELECT d.id,d.title,d.url,d.description,d.image_key,d.owner_id,h.state,x.provider_id AS deployment,x.commit_sha,x.url AS deployment_url,h.repository_id,r.owner||'/'||r.name AS repository
+        FROM demo d LEFT JOIN demo_hosting h ON h.demo_id=d.id LEFT JOIN github_repository r ON r.id=h.repository_id LEFT JOIN demo_deployment x ON x.id=h.live_deployment_id WHERE d.id=$1 FOR UPDATE OF d`, [demoId])).rows[0];
       if (!demo || !ownsDemo(user, demo.owner_id)) throw new DemoError("Demo not found.", 404);
       const before = (await client.query<{ project_id: string }>(`SELECT project_id FROM project_conversion WHERE demo_id=$1`, [demoId])).rows[0];
       if (before) return { projectId: Number(before.project_id), created: false };
+      // what was accepted has to be a version that exists
+      if (demo.state && (!demo.deployment || demo.state === "DELETING" || demo.state === "DELETED")) throw new DemoError("This demo has no working version to accept. Deploy it first.", 409);
 
       // only these fields are taken from the form: status, production link and the like are not the salesperson's to set
       const project = parseNewProject({
         title: input.title, clientName: input.clientName, description: input.description ?? demo.description, startDate: input.startDate, dueDate: input.dueDate,
-        memberIds: input.memberIds, managerId: input.managerId, folderId: input.folderId, stagingUrl: withoutLogin(demo.url),
+        memberIds: input.memberIds, managerId: input.managerId, folderId: input.folderId, stagingUrl: demo.state ? null : withoutLogin(demo.url), // a deployed demo keeps following its branch, so it is not the project's staging site
         slug: await freeSlug(client, text(input.title), demoId),
       });
       const newFolder = text(input.newFolderName);
@@ -58,8 +63,8 @@ export async function convertDemo(demoId: string, input: Record<string, unknown>
       else if (project.folder && !(await client.query(`SELECT 1 FROM project_folder f WHERE ${FOLDER_VISIBLE} AND f.id=$3`, [isAdminRole(user.role), user.id, project.folder])).rowCount) throw new ProjectError("Folder not found.", 404);
 
       const id = await insertProject(client, project, user.id);
-      await client.query(`INSERT INTO project_conversion(project_id,demo_id,accepted_title,accepted_url,accepted_description,accepted_image_key,converted_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [id, demoId, demo.title, withoutLogin(demo.url), demo.description, demo.image_key, user.id]);
+      await client.query(`INSERT INTO project_conversion(project_id,demo_id,accepted_title,accepted_url,accepted_description,accepted_image_key,converted_by,accepted_commit,accepted_deployment_id,accepted_deployment_url,accepted_repository_id,accepted_repository) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [id, demoId, demo.title, withoutLogin(demo.url), demo.description, demo.image_key, user.id, demo.commit_sha, demo.deployment, demo.deployment_url, demo.repository_id, demo.repository]);
       await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'demo.converted',$3)`, [id, user.id, JSON.stringify({ demoId: Number(demoId), title: demo.title })]);
       await addDemoLinks(client, id, [{ kind: "demo", id: Number(demoId) }], user.id);
       if (text(input.contactName) || text(input.contactEmail)) await addContactIn(client, id, user.id, { name: input.contactName, email: input.contactEmail, company: project.clientName });

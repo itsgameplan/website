@@ -9,7 +9,7 @@ Read [HANDOVER.md](HANDOVER.md) first when resuming. Status per task is in [TASK
 | 0 | Baseline, audit, documentation | Done, 15 Dec 2026 |
 | 1 | Improve the existing admin panel | Done, 15 Dec 2026 |
 | 2 | Won-deal conversion (demo → project), project lifecycle | Done, 16 Dec 2026 ([report](WAVE_2_REPORT.md)) |
-| 3 | GitHub + Cloudflare demo publishing | Not started |
+| 3 | GitHub + Cloudflare demo publishing | Built 16 Dec 2026; a live test with real accounts is open ([report](WAVE_3_REPORT.md)) |
 | 4 | AI project plan importer | Not started |
 | 5 | Communication → tasks | Not started |
 | 6 | AI classification and production usage tracker | Not started |

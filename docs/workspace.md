@@ -117,3 +117,7 @@ A folder's colour is a hue (0–359, column `hue` on `project_folder` / `demo_fo
 An admin can link single demos and whole demo folders to a project: in the **Demos** section of the New project form, or later under **Linked demos** on the project's Overview tab. Once something is linked, the project has a **Demos** tab where everyone with access to the project can open those demos. Guests and their passwords are never shown there. A linked folder is live: demos filed in it later appear on the project too. Unlinking never deletes a demo.
 
 Links are stored in `project_demo_link` (one row per demo or folder, `lib/project-demos.ts`). `GET /api/admin/projects/[id]/demos` lists them; `POST {targets: [{kind: "demo" | "folder", id}]}` and `DELETE {kind, id}` are for admins only, because choosing from the list means seeing every demo.
+
+## Demos deployed from GitHub
+
+The New demo form can deploy an approved GitHub repository to Cloudflare instead of taking a link. It is off until `DEMO_HOSTING_ENABLED` is `true` and both accounts are connected under Settings → Integrations. How to use it: [DEMO_DEPLOYMENT_GUIDE.md](admin-upgrade/DEMO_DEPLOYMENT_GUIDE.md); how it works: [DEPLOYMENT_ARCHITECTURE.md](admin-upgrade/DEPLOYMENT_ARCHITECTURE.md). Code: `lib/hosting/` and `components/admin/hosting/`. The background worker must run.

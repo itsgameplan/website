@@ -1,18 +1,20 @@
 # Handover
 
-**Current wave:** Wave 2 finished on 16 Dec 2026. Waves 3 to 7 are not started.
-**Current task:** none. Wave 1 is committed on `main`. Wave 2 is neither committed nor deployed; it is in the working copy on `main`, on top of `416d1a8`.
+**Current wave:** Wave 3 is built on branch `wave-3-demo-deployments` (from `main` at `36debf4`, which contains Wave 2). Not committed, not deployed.
+**State, 16 Dec 2026:** types, lint, 505 tests, build without credentials, end-to-end tests and a browser check pass ([TEST_RESULTS.md](TEST_RESULTS.md)). GitHub and Cloudflare were simulated; nothing has run on a real account.
 
 ## Exact next action
 
-1. Owner reviews and commits Wave 2 on a branch.
-2. Follow the migration steps in [WAVE_2_REPORT.md](WAVE_2_REPORT.md), section 6: migrate **before** deploying the app.
-3. Start Wave 3 from [MASTER_PLAN.md](MASTER_PLAN.md).
+1. The owner sets up the accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).
+2. Run `npm run db:migrate`, deploy, then do the live test in CLOUDFLARE_SETUP, step 7. Fix what differs from the simulator in `lib/hosting/cloudflare.ts` and in `tests/helpers/fake-providers.ts`.
+3. Wave 4 waits for `Gameplan-Initial-Plan.json`.
 
 ## Read these
 
 | Document | For |
 | --- | --- |
+| [WAVE_3_REPORT.md](WAVE_3_REPORT.md) | What Wave 3 built, what is proven, what is left |
+| [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md) | How demo hosting works |
 | [WAVE_2_REPORT.md](WAVE_2_REPORT.md) | What Wave 2 built, migration, rollback, what is left |
 | [TASK_TRACKER.md](TASK_TRACKER.md) | What was done, by whom, files and evidence |
 | [TEST_RESULTS.md](TEST_RESULTS.md) | Tests run, measurements, review findings |
@@ -38,16 +40,18 @@ AWS_ENDPOINT_URL_S3=http://127.0.0.1:9                                  (no real
 
 Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `npm run build`, `npx next start -p 3100`, `node --test tests/e2e/workspace.e2e.mjs`. Sign in as `admin@gameplan.example` with the seed password. `sales@gameplan.example` owns some demos. The test clusters were temporary and have been stopped. Conversion under load: `node --import tsx --import ./tests/helpers/register.mjs scripts/race-conversion.ts`.
 
-## Where Wave 3 plugs in
+## Where demo hosting lives
 
-- `project_conversion.accepted_commit` and `accepted_deployment_id`: empty, to be written by `lib/demo-conversion.ts`.
-- `deploymentState` in `lib/project-lifecycle.ts`: worked out from the staging and production links today.
-- `lib/demo-access.ts`: every demo route goes through it, so new demo routes should too.
-- A converted demo can't be deleted; "delete hosting" and "delete the local record" must respect that.
-- A demo's link can contain a login; use `withoutLogin` in `lib/demos.ts` for copies a team sees.
+- `lib/hosting/demo-hosting.ts` records what people want; `reconcile.ts` (the worker) makes Cloudflare match; `read.ts` and `view.ts` feed the pages.
+- Anything that changes who may open a demo must call `wakeDemo` (`wake.ts`).
+- Anything that shows a demo's link to others must respect `HOSTING_CLOSED` (`read.ts`).
+- Every demo route goes through `lib/demo-access.ts`.
+- To see it without accounts: start the server with `tests/helpers/fake-providers.ts` in place of `fetch`, as `tests/helpers/wave3.ts` does.
 
 ## Behaviour the team will notice
 
+- Archived demos leave the Demos page and close to their guests, plain links included. They are under Archived.
+- Deleting a demo moved from the bin icon to the More menu.
 - Existing demos have no owner, so sales staff see none until an admin sets one.
 - Completed projects must go back to Active or Review before any other status. Only admins reopen a cancelled project.
 - A converted demo can't be deleted.
@@ -74,8 +78,8 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 ## External dependencies
 
 - `Gameplan-Initial-Plan.json` was not found anywhere; Wave 4 can't be accepted without it. `docs/Gameplan-Platform-Audit.pdf` is not in the repository either.
-- No new environment variables so far. Wave 3 needs a GitHub App and Cloudflare credentials from the owner to be tested for real.
+- Wave 3 needs the owner's GitHub App and Cloudflare account; the variables are in `.env.example`.
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 and 2 are complete. Use the isolated setup, confirm that types, lint, tests and build pass, then implement Wave 3 from MASTER_PLAN.md. Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 3 are built; Wave 3 awaits its live test. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.

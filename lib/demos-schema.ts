@@ -55,7 +55,7 @@ export const PROJECT_DEMO_SCHEMA = `
   CREATE INDEX IF NOT EXISTS project_demo_link_folder_idx ON project_demo_link (folder_id);
   -- a won demo and the project made from it, with the demo as the client accepted it (later edits to the demo don't
   -- change these). One project per demo: the unique demo_id is what stops a second conversion.
-  -- accepted_commit and accepted_deployment_id are for Wave 3; nothing writes them yet.
+  -- accepted_commit and accepted_deployment_id are filled for demos deployed from GitHub (more columns: lib/hosting-schema.ts).
   CREATE TABLE IF NOT EXISTS project_conversion (
     project_id              BIGINT PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
     demo_id                 BIGINT NOT NULL UNIQUE REFERENCES demo(id) ON DELETE RESTRICT,

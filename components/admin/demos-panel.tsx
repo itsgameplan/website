@@ -3,12 +3,21 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, Check, ExternalLink, ImagePlus, FolderKanban, MonitorPlay, Pencil, Plus, RefreshCw, RotateCcw, Search, Trash2, Trophy, UserPlus, X } from "lucide-react";
+import { Archive, CalendarClock, Check, GitBranch, ImagePlus, FolderKanban, Link2, MonitorPlay, Pencil, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2, Trophy, UserPlus, X } from "lucide-react";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import type { AppRole, AppUser } from "@/lib/permissions";
+import type { HostingOptions } from "@/lib/hosting/read";
 import { isAdminRole } from "@/lib/roles";
 import { ConvertDemo } from "@/components/admin/convert-demo";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
+import { DeleteHosting } from "@/components/admin/hosting/delete-hosting";
+import { DemoDrawer } from "@/components/admin/hosting/demo-drawer";
+import { DemoMenu } from "@/components/admin/hosting/demo-menu";
+import { HostedSummary } from "@/components/admin/hosting/hosted-summary";
+import { CopyLink, DemoAddress, hostingGone, openAddress } from "@/components/admin/hosting/parts";
+import { RepositoryFields } from "@/components/admin/hosting/repository-fields";
+import { useDemoChange } from "@/components/admin/hosting/use-demo-change";
+import { useLiveHosting, type LiveStatus } from "@/components/admin/hosting/use-live-hosting";
 import { CountUp, rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
 import { setUrlParams } from "@/components/admin/url-state";
@@ -33,11 +42,15 @@ type Filing = { folders: FolderItem[]; onMove: (demoId: number, folderId: number
 /**
  * Demos: links (with a cover image) shown as cards, each with its own guests and their access windows.
  * Folders group the cards: pick one to filter, drag a card's cover onto a folder, or use the folder menu on a card.
+ * A demo is a plain link, or a site deployed from a GitHub repository (components/admin/hosting). Archived ones have their own view.
  * Admins see every demo and say who looks after it; salespeople see their own, and use the folders without changing them.
  */
 export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; initial?: Demo[]; initialFolders?: Folders }) {
   const admin = isAdminRole(user.role);
   const [converting, setConverting] = useState<Demo | null>(null);
+  const [unhosting, setUnhosting] = useState<Demo | null>(null); // whose hosting is about to be deleted
+  const [drawerSettings, setDrawerSettings] = useState(false);
+  const [note, setNote] = useState("");
   const [demos, setDemos] = useState<Demo[] | null>(initial ?? null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!initial);
@@ -53,6 +66,8 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   const setFolder = (f: FolderFilter) => setUrlParams({ folder: f }, "push");
   const search = params.get("search") ?? "";
   const term = search.trim().toLowerCase();
+  const archivedView = params.get("show") === "archived";
+  const openId = params.get("demo"); // whose details are open; notifications link here
 
   const load = useCallback(() => {
     api<{ demos: Demo[] }>("/api/admin/demos")
@@ -61,6 +76,8 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
       .finally(() => setLoading(false));
     api<Folders>("/api/admin/demo-folders").then(setFolders).catch((e) => setError(e.message));
   }, []);
+  const changed = (text: string) => { setNote(text); load(); };
+  const openDetails = (id: number, settings: boolean) => { setDrawerSettings(settings); setUrlParams({ demo: id }, "push"); };
   // file a demo under a folder (drag and drop, or the folder menu on its card)
   const move = async (demoId: number, folderId: number | null) => {
     setError("");
@@ -72,14 +89,19 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   const activeFolder: FolderFilter = folder && folder !== "none" && !folders?.folders.some((f) => String(f.id) === folder) ? "" : folder;
   // "All demos": folders that hold something show as cards, and the grid below holds only the unfiled demos.
   // A search goes back to one flat list, so nothing inside a folder is hidden from it.
-  const grouped = activeFolder === "" && !term && Boolean(folders?.folders.some((f) => f.count > 0));
-  const matches = (d: Demo) => !term || [d.title, d.url, d.description ?? "", ...d.guests.flatMap((g) => [g.name, g.email])].some((v) => v.toLowerCase().includes(term));
-  const shown = demos?.filter((d) => matches(d) && (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder)) ?? null;
+  const grouped = !archivedView && activeFolder === "" && !term && Boolean(folders?.folders.some((f) => f.count > 0));
+  const matches = (d: Demo) => !term || [d.title, d.url, d.description ?? "", d.hosting?.repository ?? "", ...d.guests.flatMap((g) => [g.name, g.email])].some((v) => v.toLowerCase().includes(term));
+  const current = demos?.filter((d) => !d.archivedAt) ?? [];
+  const archivedCount = (demos?.length ?? 0) - current.length;
+  const shown = demos?.filter((d) => matches(d) && Boolean(d.archivedAt) === archivedView && (archivedView || (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder))) ?? null;
+  const opened = openId ? demos?.find((d) => String(d.id) === openId) ?? null : null;
+  const onStatus = useCallback((list: LiveStatus[]) => setDemos((all) => all?.map((d) => ({ ...d, ...list.find((s) => s.id === d.id) })) ?? null), []);
+  useLiveHosting([...(archivedView ? shown ?? [] : current), ...(opened?.archivedAt && !archivedView ? [opened] : [])], onStatus, load);
   // the server rendered the list; only fetch on mount when it did not
   const skipFirst = useRef(Boolean(initial));
   useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
   const [now] = useState(() => Date.now());
-  const guests = demos?.flatMap((d) => d.guests) ?? [];
+  const guests = current.flatMap((d) => d.guests);
   const activeGuests = guests.filter((g) => guestStatus(g, now).key === "active").length;
   const scheduledGuests = guests.filter((g) => guestStatus(g, now).key === "scheduled").length;
 
@@ -111,21 +133,25 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
         </div>
       </div>
 
-      {demos && demos.length > 0 && (
+      {current.length > 0 && !archivedView && (
         <div className="gx-kpis gx-kpis-3">
-          <div className="gx-kpi gx-glass gx-rise" style={rise(1)}><span className="gx-kpi-label">Demos</span><strong className="gx-kpi-value"><CountUp value={demos.length} /></strong><small>links shared with guests</small></div>
+          <div className="gx-kpi gx-glass gx-rise" style={rise(1)}><span className="gx-kpi-label">Demos</span><strong className="gx-kpi-value"><CountUp value={current.length} /></strong><small>links shared with guests</small></div>
           <div className="gx-kpi gx-glass gx-rise gx-tone-green" style={rise(2)}><span className="gx-kpi-label">Active guests</span><strong className="gx-kpi-value"><CountUp value={activeGuests} /></strong><small>can sign in right now</small></div>
           <div className="gx-kpi gx-glass gx-rise gx-tone-blue" style={rise(3)}><span className="gx-kpi-label">Scheduled</span><strong className="gx-kpi-value"><CountUp value={scheduledGuests} /></strong><small>access starts later</small></div>
         </div>
       )}
 
       <div ref={formRef}>
-        {adding && <DemoForm admin={admin} folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
+        {adding && <DemoForm admin={admin} folders={folders?.folders ?? []} defaultFolder={activeFolder && activeFolder !== "none" ? activeFolder : ""} onCancel={() => setAdding(false)} onSaved={() => { setAdding(false); setUrlParams({ show: null }); load(); }} />}
         {editing && <DemoForm key={editing.id} admin={admin} demo={editing} folders={folders?.folders ?? []} defaultFolder="" onCancel={() => setEditingId(null)} onSaved={() => { setEditingId(null); load(); }} />}
       </div>
       {converting && <ConvertDemo key={converting.id} demoId={converting.id} title={converting.title} onClose={() => setConverting(null)} />}
+      {unhosting && <DeleteHosting key={unhosting.id} demo={unhosting} onClose={() => setUnhosting(null)} onDone={changed} />}
+      {opened && <DemoDrawer key={opened.id} demo={opened} admin={admin} settings={drawerSettings} onClose={() => setUrlParams({ demo: null })} onChanged={changed} />}
+      {openId && demos && !opened && <p className="ga-muted" role="status">That demo was deleted, or you can&apos;t see it.</p>}
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
+      {note && <p className="ga-note" role="status">{note}</p>}
 
       {demos && demos.length === 0 && !adding && (
         <div className="ga-empty">
@@ -138,21 +164,22 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
       {demos && demos.length > 0 && (
         <div className="gx-toolbar gx-glass">
           <label className="ga-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search demos" placeholder="Search demo, link or guest" defaultValue={search} onChange={(e) => setUrlParams({ search: e.target.value })} /></label>
+          {(archivedCount > 0 || archivedView) && <button type="button" className="ga-btn ga-btn-ghost gx-toggle" aria-pressed={archivedView} onClick={() => setUrlParams({ show: archivedView ? null : "archived" }, "push")}><Archive size={14} aria-hidden="true" />Archived ({archivedCount})</button>}
         </div>
       )}
-      {demos && demos.length > 0 && (
+      {current.length > 0 && !archivedView && (
         <FolderBar data={folders} active={activeFolder} onPick={setFolder} onMove={move} onChanged={load} canManage={admin}
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} hint="Drag a demo by its cover onto a folder, or use the folder menu on a demo." />
       )}
-      {grouped && folders && demos && (
-        <FolderCards folders={folders.folders} itemsOf={(id) => demos.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage={admin}
+      {grouped && folders && (
+        <FolderCards folders={folders.folders} itemsOf={(id) => current.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage={admin}
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} />
       )}
       {grouped && shown && shown.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
-      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : activeFolder === "none" ? "Every demo is in a folder." : `No demos in this folder yet. ${admin ? "Drag one here, or use" : "Use"} the folder menu on a demo.`}</p>}
+      {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : archivedView ? "No archived demos." : activeFolder === "none" ? "Every demo is in a folder." : `No demos in this folder yet. ${admin ? "Drag one here, or use" : "Use"} the folder menu on a demo.`}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
-        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} admin={admin} filing={filing} onConvert={() => setConverting(d)} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} admin={admin} filing={filing} onConvert={() => setConverting(d)} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onDetails={(settings) => openDetails(d.id, settings)} onDeleteHosting={() => setUnhosting(d)} onDone={changed} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
@@ -180,7 +207,10 @@ function OwnerSelect({ owner, value, onChange }: { owner: Demo["owner"]; value: 
   );
 }
 
-/** The form for a new demo, or (with `demo`) for editing one: details, cover image and folder. */
+/**
+ * The form for a new demo, or (with `demo`) for editing one: details, cover image and folder. A new demo is an existing
+ * link or, when hosting is turned on, a GitHub repository. Both parts stay in place, so changing your mind keeps what you typed.
+ */
 function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { demo?: Demo; admin: boolean; folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
   // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id
   const [folderChoice, setFolderChoice] = useState(demo ? (demo.folderId == null ? "" : String(demo.folderId)) : defaultFolder);
@@ -192,6 +222,17 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [options, setOptions] = useState<HostingOptions | null>(null);
+  const [github, setGithub] = useState(false);
+  const [deployable, setDeployable] = useState(false);
+  const [requestKey] = useState(() => crypto.randomUUID()); // one form makes one demo, however often it is sent
+  const isNew = !demo;
+  useEffect(() => {
+    if (!isNew) return;
+    let live = true;
+    api<HostingOptions>("/api/admin/demo-hosting").then((o) => { if (live) setOptions(o); }).catch(() => {}); // the link form works without it
+    return () => { live = false; };
+  }, [isNew]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const shownImage = preview ?? (removeImage ? null : demo?.imageUrl ?? null);
 
@@ -237,6 +278,15 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
   return (
     <form className="ga-card ga-form ga-new-demo" onSubmit={submit} aria-label={demo ? `Edit ${demo.title}` : "New demo"}>
       <h2>{demo ? "Edit demo" : "New demo"}</h2>
+      {options?.enabled && (
+        <div className="gx-method">
+          <div className="gx-seg" role="group" aria-label="Where the demo comes from">
+            <button type="button" className={github ? "" : "is-on"} aria-pressed={!github} disabled={busy} onClick={() => setGithub(false)}><Link2 size={14} aria-hidden="true" />Existing link</button>
+            <button type="button" className={github ? "is-on" : ""} aria-pressed={github} disabled={busy || !options.ready} onClick={() => setGithub(true)}><GitBranch size={14} aria-hidden="true" />GitHub repository</button>
+          </div>
+          {!options.ready && <p className="ga-muted ga-small">{options.reason} {admin ? <Link className="gx-link" href="/admin/settings?tab=integrations">Open the integrations</Link> : "An admin can do this in Settings."}</p>}
+        </div>
+      )}
       <div className="ga-new-demo-grid">
         <div className="ga-drop-wrap">
           <label className="ga-drop">
@@ -255,7 +305,7 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
         </div>
         <div className="ga-form">
           <label><span>Title</span><input name="title" required maxLength={160} defaultValue={demo?.title} placeholder="Stadium ticketing prototype" /></label>
-          <label><span>Demo link</span><input name="url" type="url" required defaultValue={demo?.url} placeholder="https://demo.example.com" /></label>
+          {!demo?.hosting && <div hidden={github}><label><span>Demo link</span><input name="url" type="url" required disabled={github} defaultValue={demo?.url} placeholder="https://demo.example.com" /></label></div>}
           <label><span>Description <em className="ga-muted">optional, shown to guests</em></span><textarea name="description" rows={3} maxLength={600} defaultValue={demo?.description ?? ""} /></label>
           <label><span>Folder <em className="ga-muted">optional</em></span>
             <select name="folderChoice" value={folderChoice} onChange={(e) => setFolderChoice(e.target.value)}>
@@ -269,18 +319,26 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
           {admin && <OwnerSelect owner={demo?.owner ?? null} value={ownerId} onChange={setOwnerId} />}
         </div>
       </div>
+      {options?.ready && <RepositoryFields active={github} admin={admin} privateReady={options.privateReady} requestKey={requestKey} onReady={setDeployable} />}
       {error && <p className="ga-error" role="alert">{error}</p>}
       <div className="ga-actions">
-        <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}>{demo ? <Check size={15} /> : <Plus size={15} />}{busy ? "Saving…" : demo ? "Save changes" : "Save demo"}</button>
+        {github
+          ? <button type="submit" className="ga-btn ga-btn-primary" disabled={busy || !deployable}><Rocket size={15} aria-hidden="true" />{busy ? "Starting…" : "Deploy"}</button>
+          : <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}>{demo ? <Check size={15} /> : <Plus size={15} />}{busy ? "Saving…" : demo ? "Save changes" : "Save demo"}</button>}
         <button type="button" className="ga-btn ga-btn-ghost" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
     </form>
   );
 }
 
-function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove, onChanged, onCredentials, onError }: {
-  demo: Demo; admin: boolean; index?: number; filing?: Filing; onConvert: () => void; onEdit: () => void; onRemove: () => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
+function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove, onDetails, onDeleteHosting, onDone, onChanged, onCredentials, onError }: {
+  demo: Demo; admin: boolean; index?: number; filing?: Filing; onConvert: () => void; onEdit: () => void; onRemove: () => void; onDetails: (settings: boolean) => void; onDeleteHosting: () => void;
+  onDone: (note: string) => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
+  const { busy, error, change } = useDemoChange(demo, onDone);
+  const url = openAddress(demo);
+  // a project starts from a version the client could see
+  const convertible = !demo.archivedAt && (!demo.hosting || (demo.hosting.live && !hostingGone(demo.hosting)));
   const [addingGuest, setAddingGuest] = useState(false);
   // the cover is the drag handle, so the guest forms below stay ordinary inputs
   const draggable = Boolean(filing) && admin;
@@ -301,15 +359,17 @@ function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove,
           <h2>{demo.title}</h2>
           <span className="ga-demo-tools">
             <button type="button" className="ga-icon-btn" onClick={onEdit} aria-label={`Edit ${demo.title}`} title="Edit demo"><Pencil size={15} /></button>
-            {!won && <button type="button" className="ga-icon-btn ga-icon-danger" onClick={onRemove} aria-label={`Delete ${demo.title}`} title="Delete demo"><Trash2 size={15} /></button>}
+            <DemoMenu demo={demo} admin={admin} on={{ change, details: onDetails, deleteHosting: onDeleteHosting, deleteDemo: onRemove }} />
           </span>
         </div>
-        <a className="ga-demo-link" href={demo.url} target="_blank" rel="noreferrer">{demo.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}<ExternalLink size={13} /></a>
+        {url && <div className="gx-demo-address"><DemoAddress url={url} /><CopyLink url={url} title={demo.title} /></div>}
+        <HostedSummary demo={demo} busy={busy} onRetry={() => change("deploy")} />
+        {error && <p className="ga-error" role="alert">{error}</p>}
         {demo.description && <p className="ga-muted ga-small">{demo.description}</p>}
         {admin && demo.owner && <p className="ga-muted ga-small">Owner: {demo.owner.name}</p>}
         {won
           ? <p className="ga-small gx-demo-won"><span className="gx-won"><Trophy size={12} aria-hidden="true" />Won</span><span>{won.title}</span>{won.archived ? <span className="ga-muted">archived</span> : won.canOpen && <Link className="gx-link" href={`/admin/projects/${won.projectId}`} aria-label={`Open project ${won.title}`}>Open project</Link>}</p>
-          : <button type="button" className="ga-btn ga-btn-ghost gx-demo-convert" onClick={onConvert} aria-haspopup="dialog" aria-label={`Convert ${demo.title} to a project`}><FolderKanban size={14} aria-hidden="true" />Convert to project</button>}
+          : convertible && <button type="button" className="ga-btn ga-btn-ghost gx-demo-convert" onClick={onConvert} aria-haspopup="dialog" aria-label={`Convert ${demo.title} to a project`}><FolderKanban size={14} aria-hidden="true" />Convert to project</button>}
         {shownOn.length > 0 && (
           <p className="ga-muted ga-small gx-demo-projects"><FolderKanban size={13} aria-hidden="true" />Shown on {shownOn.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/admin/projects/${p.id}?tab=demos`}>{p.title}</Link>{p.via === "folder" && " (via folder)"}</span>)}</p>
         )}
@@ -318,7 +378,7 @@ function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove,
         <div className="ga-guests">
           <div className="ga-guests-head">
             <span className="ga-label">Guests</span>
-            <span className="ga-muted ga-small">{demo.guests.length ? `${active} of ${demo.guests.length} active now` : "None yet"}</span>
+            <span className="ga-muted ga-small">{demo.archivedAt && demo.guests.length ? "No access while archived" : demo.guests.length ? `${active} of ${demo.guests.length} active now` : "None yet"}</span>
           </div>
           <ul className="ga-guest-list">
             {demo.guests.map((g) => <GuestRow key={g.id} guest={g} onChanged={onChanged} onCredentials={onCredentials} onError={onError} />)}

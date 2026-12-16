@@ -98,13 +98,18 @@ export async function runWorker(opts: { budgetMs?: number; maxJobs?: number; wor
   const deadline = Date.now() + (opts.budgetMs ?? 25_000);
   const stats: Record<string, number> = { succeeded: 0, retry: 0, dead: 0, deferred: 0 };
   let processed = 0;
+  const { projectIntelligence } = intelligenceFlags();
+  const { runDueHosting } = await import("@/lib/hosting/reconcile");
   await scheduleRecurring();
   await (await import("@/lib/intelligence/sync")).closeStalledBackfills();
   // one at a time: a job claimed early would sit locked behind a slow one, and could be handed to a second worker
   while (Date.now() < deadline && processed < (opts.maxJobs ?? 50)) {
-    const [job] = await claim(workerId, 1);
-    if (!job) break;
-    stats[await runJob(job)]++; processed++;
+    // in turns, so many demos (or a slow Cloudflare) never hold up the mail, nor the other way round
+    const demo = await runDueHosting(workerId);
+    const [job] = projectIntelligence ? await claim(workerId, 1) : [];
+    if (job) stats[await runJob(job)]++;
+    if (!demo && !job) break;
+    processed += Number(demo) + Number(Boolean(job));
   }
   return { processed, ...stats };
 }
