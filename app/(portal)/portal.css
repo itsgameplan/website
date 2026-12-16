@@ -43,26 +43,30 @@
 .cp-fold svg { transition: transform .5s var(--gx-ease); }
 [dir="rtl"] .cp-fold svg { transform: rotate(180deg); }
 
-.cp-tabs { --row: 54px; --gap: 8px; --sheet: rgb(var(--c-text)); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); margin-inline-end: -14px; padding-inline-end: 14px; }
+.cp-tabs { --row: 54px; --gap: 8px; --sheet: rgb(var(--c-accent) / .5); position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); margin-inline-end: -14px; padding-inline-end: 14px; }
 .cp-body .cp-tab { position: relative; z-index: 1; display: flex; align-items: center; gap: 13px; height: var(--row); padding: 0 17px; border-radius: 27px; font-size: 14.5px; font-weight: 500; white-space: nowrap; color: rgb(var(--c-text) / .8);
   background: rgba(255, 255, 255, .055); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); transition: color .35s, background .35s; }
 .cp-tab > svg { flex: none; }
 .cp-tab > span { overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
 .cp-body .cp-tab:hover { color: var(--ga-text); background: rgba(255, 255, 255, .12); }
-.cp-body .cp-tab.is-on { color: rgb(var(--c-ink)); font-weight: 600; background: transparent; box-shadow: none; }
+.cp-body .cp-tab.is-on { color: var(--ga-text); font-weight: 600; background: transparent; box-shadow: none; }
 .cp-tab:focus-visible, .cp-fold:focus-visible, .cp-logo:focus-visible, .cp-seg a:focus-visible, .cp-demo:focus-visible, .cp-tile:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 3px; }
 .cp-body .cp-tab.is-locked { gap: 10px; color: rgb(var(--c-text) / .42); cursor: not-allowed; background: rgba(255, 255, 255, .025); box-shadow: none; }
 .cp-tab.is-locked .cp-lock { margin-inline-start: auto; }
 
-/* the marker: a light drop that pours out of the bar's edge and flows from one section to the next */
-.cp-blob { position: absolute; inset-inline: 0; top: 0; height: var(--row); border-start-start-radius: 27px; border-end-start-radius: 27px; background: var(--sheet); box-shadow: 0 10px 30px rgb(var(--c-text) / .16);
+.cp-tab.is-on > svg { color: rgb(var(--c-accent-pale)); }
+
+/* the marker: a drop of tinted glass in the theme's colour that pours out of the bar's edge and flows from one section to the next */
+.cp-blob { position: absolute; inset-inline: 0; top: 0; height: var(--row); border-start-start-radius: 27px; border-end-start-radius: 27px; box-shadow: 0 10px 30px rgb(var(--c-accent) / .22);
+  /* the shine fades out before the bar's edge, where the glass must match its curved corners */
+  background: radial-gradient(58% 75% at 32% 0, rgba(255, 255, 255, .3), transparent), linear-gradient(var(--side, 90deg), rgb(var(--c-accent) / .26), var(--sheet) 88%);
   transform: translateY(calc(var(--at) * (var(--row) + var(--gap)))); transition: transform .75s cubic-bezier(.5, 1.35, .45, 1); }
 .cp-blob::before, .cp-blob::after { content: ""; position: absolute; inset-inline-end: 0; width: 22px; height: 22px; background: radial-gradient(circle at var(--cx, 0%) var(--cy), transparent 21.5px, var(--sheet) 22px); }
 .cp-blob::before { --cy: 0%; bottom: 100%; }
 .cp-blob::after { --cy: 100%; top: 100%; }
-[dir="rtl"] .cp-blob { --cx: 100%; }
+[dir="rtl"] .cp-blob { --cx: 100%; --side: 270deg; }
 /* the thin edge it pours from */
-.cp-blob i { position: absolute; inset-inline-end: -1px; top: -54px; bottom: -54px; width: 3px; border-radius: 3px; background: linear-gradient(transparent, var(--sheet) 28%, var(--sheet) 72%, transparent); }
+.cp-blob i { position: absolute; inset-inline-end: -1px; top: -54px; bottom: -54px; width: 3px; border-radius: 3px; background: linear-gradient(transparent, rgb(var(--c-accent-hi) / .9) 30%, rgb(var(--c-accent-hi) / .9) 70%, transparent); }
 .cp-bar { display: none; }
 
 .cp-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding: 14px 4px 0; border-top: 1px solid var(--gx-glass-line); }
@@ -112,7 +116,8 @@
   [dir="rtl"] .cp-tabs { --dir: -1; }
   .cp-body :is(.cp-tab, .cp-tab.is-locked) { height: 72px; justify-content: center; padding: 0; border-radius: 0; background: none !important; box-shadow: none; transition: transform .6s cubic-bezier(.5, 1.35, .45, 1), color .3s; }
   .cp-tab > span { display: none; }
-  .cp-tab.is-on { transform: translateY(-22px); }
+  .cp-body .cp-tab.is-on { color: rgb(var(--c-ink)); transform: translateY(-22px); }
+  .cp-tab.is-on > svg { color: inherit; }
   .cp-tab .cp-lock { position: absolute; inset-inline-start: calc(50% + 8px); top: 18px; margin: 0; }
   .cp-tab::after { inset-inline: auto; left: 50%; top: auto; bottom: calc(100% + 18px); max-width: 60vw; transform: translateX(-50%) scale(.95); }
   .cp-tab:last-child::after { left: auto; right: 0; transform: none; }
@@ -176,7 +181,7 @@
 .cp-seg { display: flex; gap: 4px; padding: 5px; border-radius: 99px; max-width: 100%; overflow-x: auto; background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); }
 .cp-body .cp-seg a { padding: 10px 18px; border-radius: 99px; font-size: 14px; white-space: nowrap; color: var(--ga-muted); transition: background .25s, color .25s; }
 .cp-body .cp-seg a:hover { color: var(--ga-text); }
-.cp-body .cp-seg a.is-on { color: rgb(var(--c-ink)); font-weight: 600; background: rgb(var(--c-text)); }
+.cp-body .cp-seg a.is-on { color: var(--ga-text); font-weight: 600; background: linear-gradient(rgba(255, 255, 255, .16), transparent 60%), rgb(var(--c-accent) / .4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 0 0 1px rgb(var(--c-accent) / .4); }
 .gp-portal-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
 .gp-portal-panel { display: grid; gap: 14px; padding: 22px; }
 .gp-portal-h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
@@ -258,6 +263,26 @@
 @keyframes cp-welcome-out { to { opacity: 0; transform: scale(1.06); } }
 /* the portal holds its breath until the welcome lifts */
 [data-cp-welcome="in"] :is(.cp-page .gx-rise, .cp-rail) { animation-play-state: paused; }
+
+/* ── buttons keep their look ──
+   Browser extensions sometimes add a blanket "button { … }" style to every page. Size, fill and text of the portal's buttons are
+   therefore set here once, with !important; each kind of button only gives the values. */
+.cp-body button { width: var(--bw, auto) !important; min-width: 0 !important; max-width: none !important; height: var(--bh, auto) !important; min-height: 0 !important; padding: var(--bp, 0) !important;
+  border: var(--bb, 0) !important; border-radius: var(--br, 0) !important; background: var(--bg, none) !important; color: var(--bc, var(--ga-text)) !important; font-family: inherit !important; font-size: var(--bf, 14px) !important; text-transform: none !important; }
+.cp-body button.gx-icon-round { --bw: 40px; --bh: 40px; --br: 11px; --bb: 1px solid var(--gx-glass-line); --bg: rgba(255, 255, 255, .05); }
+.cp-body button.gx-icon-round:hover { --bg: rgba(255, 255, 255, .1); }
+.cp-body button.cp-fold { --bw: 32px; --bh: 32px; --br: 50%; --bb: 1px solid var(--gx-glass-hi); --bg: rgb(var(--c-raised)); }
+.cp-body button.cp-fold:hover { --bg: rgb(var(--c-edge)); }
+.cp-body button.ga-btn { --bp: 9px 14px; --br: 11px; --bb: 1px solid var(--gx-glass-line); --bg: rgba(255, 255, 255, .04); --bf: 13px; }
+.cp-body button.ga-btn:hover:not(:disabled) { --bg: rgba(255, 255, 255, .09); }
+.cp-body button.ga-btn-primary { --bb: 1px solid transparent; --bc: rgb(var(--c-ink)); --bg: linear-gradient(135deg, rgb(var(--c-accent-hi)), rgb(var(--c-accent)) 55%, rgb(var(--c-accent-lo))); }
+.cp-body button.ga-btn-primary:hover:not(:disabled) { --bg: linear-gradient(135deg, rgb(var(--c-accent-pale)), rgb(var(--c-accent)) 55%, rgb(var(--c-accent-lo))); }
+.cp-body .ga-login-form button.ga-btn { --bw: 100%; --bp: 13px; --bf: 14.5px; }
+.cp-body .gx-theme-pop button { --bw: 100%; --bp: 9px 10px; --br: 10px; text-align: start !important; }
+.cp-body .gx-theme-pop button:is(:hover, .is-on) { --bg: rgba(255, 255, 255, .08); }
+.cp-body .gx-theme-pop h2 { text-align: start; }
+.cp-body .gx-theme-pop button > :is(i, span, svg) { flex: none; }
+.cp-body .cp-welcome button { --bp: 10px 20px; --bc: var(--ga-muted); --bf: 13.5px; }
 
 /* ── quality and reduced motion ── */
 :is([data-gx-quality="medium"], [data-gx-quality="low"]) .cp-rail { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgb(var(--c-raised) / .92); }
