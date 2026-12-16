@@ -73,3 +73,14 @@ Newest last. Each entry: what was decided, and why.
 | D-67 | A repeated request waits, also after the task was done or taken back; only a rejected one is left out for 30 days | Silence would lose a client's reminder |
 | D-68 | Unread, cut off or held-back messages end in "Read this message yourself" | Nothing a client writes may vanish |
 | D-69 | Website messages belong to a project only after an administrator adds them | The address in a form proves nothing |
+| D-70 | Clients' AI usage has its own tables, apart from `ai_usage_record` | Gameplan's own AI budget adds that table up; a client must not use it up |
+| D-71 | The key decides project and environment; the event can't name them | A leaked or wrong setting can't write into another project |
+| D-72 | Daily totals are always remade from their events | Duplicates, late events and two workers then can't make them wrong |
+| D-73 | An amount once recorded never changes; only calls without a price are filled in later | Past months must not move when a price does |
+| D-74 | A money budget is per project, month and production, untouched by filters | A budget that shrinks with a filter would mislead |
+| D-75 | Comparisons use whole days, and none appears when the earlier days weren't fully measured | Otherwise every start of monitoring looks like a jump |
+| D-76 | Unknown use is "No data", also in budgets, and sorts last | Silence must not look like thrift |
+| D-77 | No completion rate unless the application reports endings | An answer from the AI is not a satisfied user |
+| D-78 | Response times are stored per day in steps of 2% | Median and P95 over any period without reading events, within 1% |
+| D-79 | Budget warnings go only to people with finance access; the others go to editors | A title with "158% of budget" is financial information |
+| D-80 | Nested loops are switched off while totals are made | Right after a burst PostgreSQL expects few rows and needed over a minute for 100,000 calls; now about 1 second |

@@ -7,6 +7,7 @@ import "./admin-panels.css";
 import "./workspace.css";
 import "./glass.css";
 import "./intelligence.css";
+import "./production.css";
 import "./backgrounds.css";
 import "./plans.css";
 import "./quality.css";

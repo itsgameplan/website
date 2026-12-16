@@ -112,3 +112,15 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Independent review, 14 findings | All fixed | `communication-losses.test.ts` |
 | Evaluation with Claude | **Open**: needs a key and a budget | `INTELLIGENCE_EVAL_LIVE=1` |
 | Pilot on one real project | **Open**: after deployment and the live evaluation | – |
+
+## Wave 6A and 6B
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Intake, keys, prices, daily totals, SDK | Done | `tests/telemetry`, `scripts/telemetry-bench.ts` |
+| Formulas, budgets, forecast, warnings | Done | `tests/telemetry/{metrics,reporting}.test.ts` |
+| Portfolio and project screens | Done | Browser, 1440 to 375 px |
+| Security review (12) and final review (11 findings) | Fixed, or listed as limits | `tests/telemetry` |
+| Twelve guides | Done | `docs/production-intelligence` |
+| First real application | **Open**: after deployment | – |
+| Wave 6C | **Open** | – |

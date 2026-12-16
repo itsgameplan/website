@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
+import { Coins, KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
 import { api, CredentialsBox, jsonInit } from "@/components/admin/credentials-box";
 import { canAssignRole, canManageRole, isAdminRole } from "@/lib/roles";
 import { setUrlParams } from "@/components/admin/url-state";
+import { PricesSettings } from "@/components/admin/ai/prices-settings";
 import { IntegrationsSettings } from "@/components/admin/intelligence/integrations-settings";
 
 type Me = { id: string; name: string; email: string; role?: AppRole };
-type Tab = "members" | "password" | "integrations";
-const TABS: Tab[] = ["members", "password", "integrations"];
+type Tab = "members" | "password" | "integrations" | "prices";
+const TABS: Tab[] = ["members", "password", "integrations", "prices"];
 
 const ROLE_OPTIONS: { value: AppRole; label: string }[] = [
   { value: "MEMBER", label: "Member" }, { value: "PROJECT_MANAGER", label: "Project manager" }, { value: "FINANCE", label: "Finance" }, { value: "SALES", label: "Sales" },
@@ -40,8 +41,9 @@ export function SettingsPanel({ me }: { me: Me }) {
         <button type="button" role="tab" aria-selected={tab === "members"} className={`ga-tab ${tab === "members" ? "is-on" : ""}`} onClick={() => setTab("members")}><Users size={14} />Members</button>
         <button type="button" role="tab" aria-selected={tab === "password"} className={`ga-tab ${tab === "password" ? "is-on" : ""}`} onClick={() => setTab("password")}><KeyRound size={14} />Change password</button>
         <button type="button" role="tab" aria-selected={tab === "integrations"} className={`ga-tab ${tab === "integrations" ? "is-on" : ""}`} onClick={() => setTab("integrations")}><Plug size={14} />Integrations</button>
+        <button type="button" role="tab" aria-selected={tab === "prices"} className={`ga-tab ${tab === "prices" ? "is-on" : ""}`} onClick={() => setTab("prices")}><Coins size={14} />AI prices</button>
       </div>
-      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : <IntegrationsSettings admin={isAdminRole(me.role ?? "MEMBER")} />}
+      {tab === "members" ? <Members me={me} /> : tab === "password" ? <ChangePassword /> : tab === "prices" ? <PricesSettings /> : <IntegrationsSettings admin={isAdminRole(me.role ?? "MEMBER")} />}
     </section>
   );
 }

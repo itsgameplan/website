@@ -18,7 +18,9 @@ export function TabLink({ id, tab, onOpen, children }: { id: string; tab: string
 type Activity = Detail["activity"][number];
 const metaOf = (a: Activity) => (a.metadata && typeof a.metadata === "object" ? a.metadata : {}) as { client?: unknown; automatic?: unknown; from?: unknown; to?: unknown };
 
-const ACTION_TEXT: Record<string, string> = { "task.evidence_added": "Message linked to a task", "automation.updated": "AI settings for messages changed", "enquiry.added": "Website message filed here" };
+const ACTION_TEXT: Record<string, string> = { "task.evidence_added": "Message linked to a task", "automation.updated": "AI settings for messages changed", "enquiry.added": "Website message filed here",
+  "ai.classified": "AI use of the product recorded", "ai.settings_changed": "AI monitoring settings changed", "ai.deployment_added": "Application added to AI monitoring", "ai.deployment_updated": "Monitored application changed", "ai.monitoring_changed": "AI monitoring turned on, paused or ended",
+  "ai.key_created": "Monitoring key created", "ai.key_rotated": "Monitoring key replaced", "ai.key_revoked": "Monitoring key revoked", "ai.invoice_recorded": "AI provider invoice recorded" };
 
 /** An activity entry in words; a status change says where it came from and went to. */
 function activityText(a: Activity) {

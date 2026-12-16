@@ -2,6 +2,7 @@ import { HOSTING_CLOSED } from "@/lib/hosting/read";
 import { pool } from "@/lib/db";
 import { addDays, adminToday, ADMIN_TIME_ZONE } from "@/lib/format";
 import { folderHue } from "@/lib/folder-color";
+import type { AiStatus, Complexity } from "@/lib/telemetry/classification";
 import { countDemoLinks } from "@/lib/project-demos";
 import { milestoneState, portfolioProgress, progressPercent, taskWeights, type MilestoneState } from "@/lib/progress";
 import { CLOSED_STATUSES, Params, QueryError, STATUSES, overdueSql, validDay, visibleSql, type Scope } from "@/lib/read-sql";
@@ -151,8 +152,8 @@ export async function getProject(id: string) {
     pool.query(`SELECT m.id, m.project_id, m.title, m.description, to_char(m.due_date, 'YYYY-MM-DD') AS due_date, m.position, m.created_at, m.updated_at FROM project_milestone m WHERE m.project_id = $1 ORDER BY m.position ASC, m.id ASC`, [id]),
     pool.query(`SELECT a.id, a.project_id, a.actor_id, a.action, a.metadata, a.created_at, u.name AS actor_name FROM project_activity a LEFT JOIN "user" u ON u.id = a.actor_id WHERE a.project_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT 50`, [id]),
     countDemoLinks(id),
-    pool.query(`SELECT p.service_status, p.completed_at, p.manager_id, mu.name AS manager_name, c.demo_id, c.accepted_title, CASE WHEN ${HOSTING_CLOSED} THEN '' ELSE c.accepted_url END AS accepted_url, c.accepted_commit, c.accepted_repository, c.converted_at, cu.name AS converted_by
-      FROM project p LEFT JOIN "user" mu ON mu.id = p.manager_id LEFT JOIN project_conversion c ON c.project_id = p.id LEFT JOIN demo d ON d.id = c.demo_id LEFT JOIN "user" cu ON cu.id = c.converted_by WHERE p.id = $1`, [id]),
+    pool.query(`SELECT p.service_status, p.completed_at, p.manager_id, ai.uses_ai, ai.complexity AS ai_complexity, ai.status AS ai_status, mu.name AS manager_name, c.demo_id, c.accepted_title, CASE WHEN ${HOSTING_CLOSED} THEN '' ELSE c.accepted_url END AS accepted_url, c.accepted_commit, c.accepted_repository, c.converted_at, cu.name AS converted_by
+      FROM project p LEFT JOIN project_ai_config ai ON ai.project_id = p.id LEFT JOIN "user" mu ON mu.id = p.manager_id LEFT JOIN project_conversion c ON c.project_id = p.id LEFT JOIN demo d ON d.id = c.demo_id LEFT JOIN "user" cu ON cu.id = c.converted_by WHERE p.id = $1`, [id]),
   ]);
   if (!project.rows[0]) throw new QueryError("Project not found.", 404);
   const byMilestone = new Map<string, { status: string; weight: number }[]>();
@@ -162,6 +163,8 @@ export async function getProject(id: string) {
     project: toCard(project.rows[0]),
     service_status: String(l.service_status), completed_at: iso(l.completed_at as Date | null),
     manager: l.manager_id == null ? null : { id: String(l.manager_id), name: String(l.manager_name) },
+    // null: nobody has said yet whether the product uses AI
+    ai: l.uses_ai == null ? null : { uses_ai: Boolean(l.uses_ai), complexity: (l.ai_complexity as Complexity | null) ?? null, status: l.ai_status as AiStatus },
     // the demo this project was sold with, as the client accepted it
     accepted_demo: l.demo_id == null ? null : { demo_id: n(l.demo_id), title: String(l.accepted_title), url: String(l.accepted_url), commit: (l.accepted_commit as string | null) ?? null, repository: (l.accepted_repository as string | null) ?? null, accepted_at: iso(l.converted_at as Date)!, converted_by: (l.converted_by as string | null) ?? null },
     members: members.rows.map((m) => ({ id: String(m.id), name: String(m.name), email: String(m.email), can_edit: Boolean(m.can_edit), can_view_finance: Boolean(m.can_view_finance), joined_at: iso(m.joined_at as Date)! })),

@@ -104,6 +104,7 @@ export async function runWorker(opts: { budgetMs?: number; maxJobs?: number; wor
   let processed = 0;
   const { projectIntelligence } = intelligenceFlags();
   const { runDueHosting } = await import("@/lib/hosting/reconcile");
+  const { runDueTelemetry } = await import("@/lib/telemetry/aggregate"); // clients' products: runs whatever the AI switches say
   await scheduleRecurring();
   await (await import("@/lib/intelligence/sync")).closeStalledBackfills();
   // one at a time: a job claimed early would sit locked behind a slow one, and could be handed to a second worker
@@ -112,8 +113,9 @@ export async function runWorker(opts: { budgetMs?: number; maxJobs?: number; wor
     const demo = await runDueHosting(workerId);
     const [job] = projectIntelligence ? await claim(workerId, 1) : [];
     if (job) stats[await runJob(job)]++;
-    if (!demo && !job) break;
-    processed += Number(demo) + Number(Boolean(job));
+    const telemetry = await runDueTelemetry();
+    if (!demo && !job && !telemetry) break;
+    processed += Number(demo) + Number(Boolean(job)); // telemetry doesn't use up the number of jobs
   }
   return { processed, ...stats };
 }

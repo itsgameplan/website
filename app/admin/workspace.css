@@ -72,3 +72,7 @@
 .gp-tabs{overflow-x:auto;flex-wrap:nowrap}.gp-tabs .ga-tab{flex:none}
 .gp-archived{margin-top:20px;border-top:1px solid #ffffff1a;padding-top:14px}.gp-archived summary{cursor:pointer;width:max-content;color:var(--ga-muted)}.gp-archived summary:focus-visible{outline:2px solid var(--ga-amber);outline-offset:3px}
 .gp-archived ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.gp-archived li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* AI tab and Settings > AI prices */
+.ai-app{display:grid;gap:12px;padding:16px 0;border-top:1px solid var(--ga-line)}.ai-app h3{margin:0;font-size:15px}.ai-app code,.ai-keys code{font-size:13px;overflow-wrap:anywhere}
+.ai-keys{display:grid;gap:8px;margin:0;padding:0;list-style:none}.ai-keys li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.ai-keys li button{margin-left:auto}
+.ai-prices{overflow:auto;max-height:560px}.ai-prices table{width:100%;min-width:820px;border-collapse:collapse;font-size:13px}.ai-prices th,.ai-prices td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--ga-line)}.ai-prices th{color:var(--ga-muted);font-weight:500}.ai-prices small{display:block;color:var(--ga-muted)}

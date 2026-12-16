@@ -12,7 +12,7 @@ async function main() {
   const { pool } = await import("@/lib/db");
   let stopping = false;
   for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => { stopping = true; });
-  if (!intelligenceFlags().projectIntelligence) console.log("[worker] PROJECT_INTELLIGENCE_ENABLED is not true; only demo hosting runs, if it is set up.");
+  if (!intelligenceFlags().projectIntelligence) console.log("[worker] PROJECT_INTELLIGENCE_ENABLED is not true; only demo hosting (if it is set up) and the totals of production telemetry run.");
   do {
     const stats = await runWorker({ budgetMs: 55_000, maxJobs: 200 }).catch((error) => { console.error("[worker] tick failed:", error instanceof Error ? error.name : "error"); return null; });
     if (stats?.processed) console.log(`[worker] ${new Date().toISOString()}`, stats);

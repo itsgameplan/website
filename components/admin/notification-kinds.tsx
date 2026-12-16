@@ -1,4 +1,4 @@
-import { AtSign, Bell, Bot, BriefcaseBusiness, FileText, Inbox, ListTodo, Mail, MonitorPlay, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, Bot, BriefcaseBusiness, FileText, Gauge, Inbox, ListTodo, Mail, MonitorPlay, type LucideIcon } from "lucide-react";
 
 export type NotificationGroup = { kind: string; count: number; href: string; latest: string | null };
 export type NotificationItem = { id: string; kind: string; title: string; href: string; created_at: string };
@@ -16,6 +16,7 @@ const AI: KindInfo = { key: "ai", Icon: Bot, one: "intelligence update", many: "
 const GMAIL: KindInfo = { key: "gmail", Icon: Mail, one: "Gmail alert", many: "Gmail alerts", tone: "red" };
 const EMAIL: KindInfo = { key: "email", Icon: Mail, one: "new email", many: "new emails", tone: "blue" };
 const DEMO: KindInfo = { key: "demos", Icon: MonitorPlay, one: "demo update", many: "demo updates", tone: "green" };
+const PRODUCTION: KindInfo = { key: "production", Icon: Gauge, one: "AI product alert", many: "AI product alerts", tone: "amber" };
 const OTHER: KindInfo = { key: "other", Icon: Bell, one: "update", many: "updates", tone: "blue" };
 
 export function kindInfo(kind: string): KindInfo {
@@ -24,6 +25,7 @@ export function kindInfo(kind: string): KindInfo {
   if (kind.startsWith("EMAIL_")) return EMAIL;
   if (kind.startsWith("AI_")) return AI;
   if (kind.startsWith("DEMO_")) return DEMO;
+  if (kind.startsWith("PRODUCTION_")) return PRODUCTION;
   return OTHER;
 }
 
