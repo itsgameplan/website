@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Archive, CalendarClock, Check, GitBranch, ImagePlus, FolderKanban, Link2, MonitorPlay, Pencil, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2, Trophy, UserPlus, X } from "lucide-react";
+import { Archive, CalendarClock, Check, Folder, GitBranch, ImagePlus, FolderKanban, Link2, MonitorPlay, Pencil, Plus, RefreshCw, Rocket, RotateCcw, Search, Trash2, Trophy, UserPlus, X } from "lucide-react";
+import type { FolderGuest } from "@/lib/demo-folder-guests";
 import type { Demo, DemoGuest } from "@/lib/demos";
 import type { AppRole, AppUser } from "@/lib/permissions";
 import type { HostingOptions } from "@/lib/hosting/read";
@@ -29,7 +30,10 @@ const toLocalInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() *
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : "");
 const DAY = 24 * 60 * 60 * 1000;
 
-function guestStatus(g: DemoGuest, now = Date.now()) {
+/** a guest of one demo, or of a whole folder */
+type Guest = DemoGuest | FolderGuest;
+
+function guestStatus(g: Guest, now = Date.now()) {
   if (now < new Date(g.startsAt).getTime()) return { key: "scheduled", label: "Scheduled" };
   if (now >= new Date(g.endsAt).getTime()) return { key: "expired", label: "Expired" };
   return { key: "active", label: "Active" };
@@ -41,6 +45,7 @@ type Filing = { folders: FolderItem[]; onMove: (demoId: number, folderId: number
 
 /**
  * Demos: links (with a cover image) shown as cards, each with its own guests and their access windows.
+ * A folder can also have guests, shown above its demos: one login for everything in it.
  * Folders group the cards: pick one to filter, drag a card's cover onto a folder, or use the folder menu on a card.
  * A demo is a plain link, or a site deployed from a GitHub repository (components/admin/hosting). Archived ones have their own view.
  * Admins see every demo and say who looks after it; salespeople see their own, and use the folders without changing them.
@@ -79,7 +84,11 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   const changed = (text: string) => { setNote(text); load(); };
   const openDetails = (id: number, settings: boolean) => { setDrawerSettings(settings); setUrlParams({ demo: id }, "push"); };
   // file a demo under a folder (drag and drop, or the folder menu on its card)
+  const folderById = (id: number | null) => (id == null ? undefined : folders?.folders.find((f) => f.id === id));
+  const folderGuests = (d: Demo) => folderById(d.folderId)?.guestCount ?? 0;
   const move = async (demoId: number, folderId: number | null) => {
+    const target = folderById(folderId), demo = demos?.find((d) => d.id === demoId);
+    if (target?.guestCount && demo?.folderId !== folderId && !window.confirm(`Move "${demo?.title ?? "this demo"}" to "${target.name}"? ${target.guestCount === 1 ? "The folder's guest" : `The folder's ${target.guestCount} guests`} will be able to open it.`)) return;
     setError("");
     try { await api(`/api/admin/demos/${demoId}`, jsonInit("PATCH", { folderId })); load(); }
     catch (err) { setError(err instanceof Error ? err.message : "Could not move the demo."); }
@@ -90,7 +99,7 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   // "All demos": folders that hold something show as cards, and the grid below holds only the unfiled demos.
   // A search goes back to one flat list, so nothing inside a folder is hidden from it.
   const grouped = !archivedView && activeFolder === "" && !term && Boolean(folders?.folders.some((f) => f.count > 0));
-  const matches = (d: Demo) => !term || [d.title, d.url, d.description ?? "", d.hosting?.repository ?? "", ...d.guests.flatMap((g) => [g.name, g.email])].some((v) => v.toLowerCase().includes(term));
+  const matches = (d: Demo) => !term || [d.title, d.url, d.description ?? "", d.hosting?.repository ?? "", ...[...d.guests, ...(folderById(d.folderId)?.guests ?? [])].flatMap((g) => [g.name, g.email])].some((v) => v.toLowerCase().includes(term));
   const current = demos?.filter((d) => !d.archivedAt) ?? [];
   const archivedCount = (demos?.length ?? 0) - current.length;
   const shown = demos?.filter((d) => matches(d) && Boolean(d.archivedAt) === archivedView && (archivedView || (grouped || activeFolder === "none" ? d.folderId == null : activeFolder === "" || String(d.folderId) === activeFolder))) ?? null;
@@ -101,13 +110,14 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   const skipFirst = useRef(Boolean(initial));
   useEffect(() => { if (skipFirst.current) { skipFirst.current = false; return; } load(); }, [load]);
   const [now] = useState(() => Date.now());
-  const guests = current.flatMap((d) => d.guests);
+  const guests: Guest[] = [...current.flatMap((d) => d.guests), ...(folders?.folders.flatMap((f) => f.guests ?? []) ?? [])];
   const activeGuests = guests.filter((g) => guestStatus(g, now).key === "active").length;
   const scheduledGuests = guests.filter((g) => guestStatus(g, now).key === "scheduled").length;
 
   const removeDemo = async (d: Demo) => {
+    const losing = d.guests.length + folderGuests(d);
     const effects = [
-      d.guests.length ? `${d.guests.length} guest${d.guests.length === 1 ? " loses" : "s lose"} access.` : "",
+      losing ? `${losing} guest${losing === 1 ? " loses" : "s lose"} access to it.` : "",
       d.projects.length ? `It disappears from ${d.projects.map((p) => p.title).join(", ")}.` : "",
       "The demo website itself is not touched. This can't be undone.",
     ].filter(Boolean);
@@ -119,6 +129,7 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
   const editing = editingId == null ? null : demos?.find((d) => d.id === editingId) ?? null;
   const editDemo = (d: Demo) => { setAdding(false); setEditingId(d.id); window.requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })); };
 
+  const openFolder = !archivedView && activeFolder && activeFolder !== "none" ? folderById(Number(activeFolder)) : undefined;
   const guestLoginUrl = typeof window === "undefined" ? "/en/demo" : `${window.location.origin}/en/demo`;
 
   return (
@@ -146,7 +157,7 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
         {editing && <DemoForm key={editing.id} admin={admin} demo={editing} folders={folders?.folders ?? []} defaultFolder="" onCancel={() => setEditingId(null)} onSaved={() => { setEditingId(null); load(); }} />}
       </div>
       {converting && <ConvertDemo key={converting.id} demoId={converting.id} title={converting.title} onClose={() => setConverting(null)} />}
-      {unhosting && <DeleteHosting key={unhosting.id} demo={unhosting} onClose={() => setUnhosting(null)} onDone={changed} />}
+      {unhosting && <DeleteHosting key={unhosting.id} demo={unhosting} folderGuests={folderGuests(unhosting)} onClose={() => setUnhosting(null)} onDone={changed} />}
       {opened && <DemoDrawer key={opened.id} demo={opened} admin={admin} settings={drawerSettings} onClose={() => setUrlParams({ demo: null })} onChanged={changed} />}
       {openId && demos && !opened && <p className="ga-muted" role="status">That demo was deleted, or you can&apos;t see it.</p>}
       {cred && <CredentialsBox {...cred} loginUrl={guestLoginUrl} onClose={() => setCred(null)} />}
@@ -175,11 +186,12 @@ export function DemosPanel({ user, initial, initialFolders }: { user: AppUser; i
         <FolderCards folders={folders.folders} itemsOf={(id) => current.filter((d) => d.folderId === id)} onOpen={setFolder} onMove={move} onChanged={load} canManage={admin}
           api="/api/admin/demo-folders" noun="demo" dragType={DEMO_DRAG} />
       )}
+      {admin && openFolder && <FolderGuests key={openFolder.id} folder={openFolder} onChanged={load} onCredentials={setCred} onError={setError} />}
       {grouped && shown && shown.length > 0 && <h2 className="gx-fcards-rest">Not in a folder</h2>}
       {demos && demos.length > 0 && shown?.length === 0 && !grouped && <p className="ga-empty">{term ? "No demos match this search." : archivedView ? "No archived demos." : activeFolder === "none" ? "Every demo is in a folder." : `No demos in this folder yet. ${admin ? "Drag one here, or use" : "Use"} the folder menu on a demo.`}</p>}
 
       <div className="ga-demo-grid" aria-busy={loading}>
-        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} admin={admin} filing={filing} onConvert={() => setConverting(d)} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onDetails={(settings) => openDetails(d.id, settings)} onDeleteHosting={() => setUnhosting(d)} onDone={changed} onChanged={load} onCredentials={setCred} onError={setError} />)}
+        {shown?.map((d, i) => <DemoCard key={d.id} index={i} demo={d} admin={admin} folderGuests={folderGuests(d)} filing={filing} onConvert={() => setConverting(d)} onEdit={() => editDemo(d)} onRemove={() => removeDemo(d)} onDetails={(settings) => openDetails(d.id, settings)} onDeleteHosting={() => setUnhosting(d)} onDone={changed} onChanged={load} onCredentials={setCred} onError={setError} />)}
       </div>
     </section>
   );
@@ -214,6 +226,7 @@ function OwnerSelect({ owner, value, onChange }: { owner: Demo["owner"]; value: 
 function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { demo?: Demo; admin: boolean; folders: FolderItem[]; defaultFolder: string; onCancel: () => void; onSaved: () => void }) {
   // "" = no folder, "new" = create one with the typed name, otherwise an existing folder id
   const [folderChoice, setFolderChoice] = useState(demo ? (demo.folderId == null ? "" : String(demo.folderId)) : defaultFolder);
+  const chosenFolder = folders.find((f) => String(f.id) === folderChoice);
   const savedOwner = demo?.owner?.id ?? "";
   const [ownerId, setOwnerId] = useState(savedOwner);
   const [preview, setPreview] = useState<string | null>(null);
@@ -315,6 +328,7 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
               {admin && <option value="new">+ New folder…</option>}
             </select>
           </label>
+          {chosenFolder?.guestCount ? <p className="ga-muted ga-small">{chosenFolder.guestCount === 1 ? "This folder's guest" : `This folder's ${chosenFolder.guestCount} guests`} can open the demo.</p> : null}
           {folderChoice === "new" && <label><span>New folder name</span><input name="newFolderName" required maxLength={80} placeholder="e.g. Client demos" /></label>}
           {admin && <OwnerSelect owner={demo?.owner ?? null} value={ownerId} onChange={setOwnerId} />}
         </div>
@@ -331,8 +345,8 @@ function DemoForm({ demo, admin, folders, defaultFolder, onCancel, onSaved }: { 
   );
 }
 
-function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove, onDetails, onDeleteHosting, onDone, onChanged, onCredentials, onError }: {
-  demo: Demo; admin: boolean; index?: number; filing?: Filing; onConvert: () => void; onEdit: () => void; onRemove: () => void; onDetails: (settings: boolean) => void; onDeleteHosting: () => void;
+function DemoCard({ demo, admin, index = 0, folderGuests, filing, onConvert, onEdit, onRemove, onDetails, onDeleteHosting, onDone, onChanged, onCredentials, onError }: {
+  demo: Demo; admin: boolean; index?: number; /** guests of the folder it is in */ folderGuests: number; filing?: Filing; onConvert: () => void; onEdit: () => void; onRemove: () => void; onDetails: (settings: boolean) => void; onDeleteHosting: () => void;
   onDone: (note: string) => void; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void;
 }) {
   const { busy, error, change } = useDemoChange(demo, onDone);
@@ -378,17 +392,40 @@ function DemoCard({ demo, admin, index = 0, filing, onConvert, onEdit, onRemove,
         <div className="ga-guests">
           <div className="ga-guests-head">
             <span className="ga-label">Guests</span>
-            <span className="ga-muted ga-small">{demo.archivedAt && demo.guests.length ? "No access while archived" : demo.guests.length ? `${active} of ${demo.guests.length} active now` : "None yet"}</span>
+            <span className="ga-muted ga-small">{demo.archivedAt && demo.guests.length ? "No access while archived" : demo.guests.length ? `${active} of ${demo.guests.length} active now` : folderGuests ? "None of its own" : "None yet"}</span>
           </div>
+          {folderGuests > 0 && <p className="ga-muted ga-small ga-folder-note"><Folder size={13} aria-hidden="true" />Also open to {folderGuests === 1 ? "1 guest" : `${folderGuests} guests`} of its folder</p>}
           <ul className="ga-guest-list">
-            {demo.guests.map((g) => <GuestRow key={g.id} guest={g} onChanged={onChanged} onCredentials={onCredentials} onError={onError} />)}
+            {demo.guests.map((g) => <GuestRow key={g.id} guest={g} path={`/api/admin/guests/${g.id}`} place="this demo" onChanged={onChanged} onCredentials={onCredentials} onError={onError} />)}
           </ul>
           {addingGuest
-            ? <GuestForm demoId={demo.id} onCancel={() => setAddingGuest(false)} onSaved={(c) => { setAddingGuest(false); onCredentials(c); onChanged(); }} />
+            ? <GuestForm path={`/api/admin/demos/${demo.id}/guests`} place="this demo" onCancel={() => setAddingGuest(false)} onSaved={(c) => { setAddingGuest(false); onCredentials(c); onChanged(); }} />
             : <button type="button" className="ga-btn ga-btn-ghost ga-add-guest" onClick={() => setAddingGuest(true)}><UserPlus size={14} />Add guest</button>}
         </div>
       </div>
     </article>
+  );
+}
+
+/** The guests of the open folder: one login each, for every demo in it now or filed in it later. Admins only. */
+function FolderGuests({ folder, onChanged, onCredentials, onError }: { folder: FolderItem; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void }) {
+  const [adding, setAdding] = useState(false);
+  const guests = folder.guests ?? [];
+  const place = `every demo in "${folder.name}"`;
+  return (
+    <section className="ga-card ga-folder-guests" aria-labelledby="folder-guests-title">
+      <div className="ga-guests-head">
+        <h2 id="folder-guests-title">Folder guests</h2>
+        <span className="ga-muted ga-small">{guests.length ? `${guests.filter((g) => guestStatus(g).key === "active").length} of ${guests.length} active now` : "None yet"}</span>
+      </div>
+      <p className="ga-muted ga-small">One login opens every demo in this folder, including demos you add to it later.</p>
+      <ul className="ga-guest-list">
+        {guests.map((g) => <GuestRow key={g.id} guest={g} path={`/api/admin/demo-folder-guests/${g.id}`} place={place} onChanged={onChanged} onCredentials={onCredentials} onError={onError} />)}
+      </ul>
+      {adding
+        ? <GuestForm path={`/api/admin/demo-folders/${folder.id}/guests`} place={place} onCancel={() => setAdding(false)} onSaved={(c) => { setAdding(false); onCredentials(c); onChanged(); }} />
+        : <button type="button" className="ga-btn ga-btn-ghost ga-add-guest" onClick={() => setAdding(true)}><UserPlus size={14} />Add folder guest</button>}
+    </section>
   );
 }
 
@@ -401,7 +438,8 @@ function WindowInputs({ start, end, setStart, setEnd }: { start: string; end: st
   );
 }
 
-function GuestForm({ demoId, onCancel, onSaved }: { demoId: number; onCancel: () => void; onSaved: (c: Cred) => void }) {
+/** `path`: where guests of this demo or folder are added. `place`: what they can open, in words. */
+function GuestForm({ path, place, onCancel, onSaved }: { path: string; place: string; onCancel: () => void; onSaved: (c: Cred) => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [start, setStart] = useState(() => toLocalInput(new Date()));
@@ -413,9 +451,9 @@ function GuestForm({ demoId, onCancel, onSaved }: { demoId: number; onCancel: ()
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const b = await api<{ guest: DemoGuest; password: string }>(`/api/admin/demos/${demoId}/guests`,
+      const b = await api<{ guest: Guest; password: string }>(path,
         jsonInit("POST", { name, email, startsAt: fromLocalInput(start), endsAt: fromLocalInput(end) }));
-      onSaved({ title: `${b.guest.name} can open this demo from ${fmt(b.guest.startsAt)} to ${fmt(b.guest.endsAt)}`, email: b.guest.email, password: b.password });
+      onSaved({ title: `${b.guest.name} can open ${place} from ${fmt(b.guest.startsAt)} to ${fmt(b.guest.endsAt)}`, email: b.guest.email, password: b.password });
     } catch (err) { setError(err instanceof Error ? err.message : "Could not add the guest."); setBusy(false); }
   };
 
@@ -435,7 +473,7 @@ function GuestForm({ demoId, onCancel, onSaved }: { demoId: number; onCancel: ()
   );
 }
 
-function GuestRow({ guest, onChanged, onCredentials, onError }: { guest: DemoGuest; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void }) {
+function GuestRow({ guest, path, place, onChanged, onCredentials, onError }: { guest: Guest; path: string; place: string; onChanged: () => void; onCredentials: (c: Cred) => void; onError: (m: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [start, setStart] = useState(() => toLocalInput(new Date(guest.startsAt)));
   const [end, setEnd] = useState(() => toLocalInput(new Date(guest.endsAt)));
@@ -445,20 +483,20 @@ function GuestRow({ guest, onChanged, onCredentials, onError }: { guest: DemoGue
   const saveWindow = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    try { await api(`/api/admin/guests/${guest.id}`, jsonInit("PATCH", { startsAt: fromLocalInput(start), endsAt: fromLocalInput(end) })); setEditing(false); onChanged(); }
+    try { await api(path, jsonInit("PATCH", { startsAt: fromLocalInput(start), endsAt: fromLocalInput(end) })); setEditing(false); onChanged(); }
     catch (err) { onError(err instanceof Error ? err.message : "Could not update the guest."); }
     setBusy(false);
   };
   const newPassword = async () => {
     if (!window.confirm(`Give ${guest.name} a new password? The old one stops working.`)) return;
     try {
-      const b = await api<{ password: string }>(`/api/admin/guests/${guest.id}`, jsonInit("PATCH", { resetPassword: true }));
+      const b = await api<{ password: string }>(path, jsonInit("PATCH", { resetPassword: true }));
       onCredentials({ title: `New password for ${guest.name}`, email: guest.email, password: b.password! });
     } catch (err) { onError(err instanceof Error ? err.message : "Could not reset the password."); }
   };
   const remove = async () => {
-    if (!window.confirm(`Remove ${guest.name} (${guest.email}) from this demo? They lose access straight away.`)) return;
-    try { await api(`/api/admin/guests/${guest.id}`, { method: "DELETE" }); onChanged(); }
+    if (!window.confirm(`Remove ${guest.name} (${guest.email}) from ${place}? They lose access straight away.`)) return;
+    try { await api(path, { method: "DELETE" }); onChanged(); }
     catch (err) { onError(err instanceof Error ? err.message : "Could not remove the guest."); }
   };
 

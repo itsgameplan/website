@@ -10,6 +10,7 @@ import { assets, storageConfigured } from "@/lib/storage";
 /**
  * Demos (a link + an optional cover image) and the guests allowed to open them.
  * Each guest has their own email + password and their own access window (starts_at → ends_at).
+ * Guests of a whole folder of demos are in lib/demo-folder-guests.ts; both sign in through guestAccess below.
  * Cover images live in the private `assets` bucket under demos/…, shown through short-lived presigned links.
  */
 
@@ -151,7 +152,7 @@ export async function createDemo(input: { title: string; url: string; descriptio
  * is deleted once the row points at the new one); removeImage clears it. Guests and their access are untouched.
  */
 export async function updateDemo(id: number, input: { title?: string; url?: string; description?: string | null; image?: File | null; removeImage?: boolean; folderId?: string | null; ownerId?: string | null }) {
-  const current = await prisma.demo.findUnique({ where: { id: BigInt(id) }, select: { image_key: true } });
+  const current = await prisma.demo.findUnique({ where: { id: BigInt(id) }, select: { image_key: true, folder_id: true } });
   if (!current) throw new DemoError("Demo not found.", 404);
   const data: Prisma.demoUncheckedUpdateInput = {};
   if (input.title !== undefined) data.title = input.title;
@@ -171,7 +172,8 @@ export async function updateDemo(id: number, input: { title?: string; url?: stri
     if (prismaCode(err) === "P2003") throw new DemoError("Folder not found.", 404);
     throw err;
   }
-  if ("owner_id" in data) await wakeDemo(id); // the owner may open a private demo
+  // the owner, and the guests of its folder, may open a private demo
+  if ("owner_id" in data || (data.folder_id !== undefined && data.folder_id !== current.folder_id)) await wakeDemo(id);
   if ("image_key" in data && current.image_key && current.image_key !== data.image_key) await dropImage(current.image_key);
 }
 
@@ -189,7 +191,7 @@ export async function deleteDemo(id: number) {
   await dropImage(removed.image_key);
 }
 
-function checkWindow(startsAt: unknown, endsAt: unknown) {
+export function checkWindow(startsAt: unknown, endsAt: unknown) {
   const start = new Date(String(startsAt));
   const end = new Date(String(endsAt));
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new DemoError("Pick a start and an end for the access window.", 400);
@@ -250,13 +252,22 @@ export type AccessResult =
   | { ok: false; reason: "not-yet"; startsAt: string }
   | { ok: false; reason: "expired" };
 
-/** Checks a guest's email + password; returns the demos whose access window is open right now. */
+/** One login that matched: its window, and the demos it is for (all of those in the folder, for a folder's guest). */
+type Login = { starts_at: Date; ends_at: Date; demos: { id: string; title: string; url: string; description: string | null; image_key: string | null }[] };
+
+/** Checks the email + password of a demo's or a folder's guest; returns the demos they may open right now. */
 export async function guestAccess(email: string, password: string): Promise<AccessResult> {
-  const rows = await prisma.demo_guest.findMany({
-    where: { email: { equals: email, mode: "insensitive" } },
-    include: { demo: { select: { title: true, url: true, description: true, image_key: true } } },
-  });
-  const matches = [];
+  const [single, folder] = await Promise.all([
+    prisma.demo_guest.findMany({
+      where: { email: { equals: email, mode: "insensitive" } },
+      include: { demo: { select: { title: true, url: true, description: true, image_key: true } } },
+    }),
+    pool.query<Login & { password_hash: string }>(`SELECT g.password_hash, g.starts_at, g.ends_at,
+        COALESCE((SELECT json_agg(json_build_object('id',d.id::text,'title',d.title,'url',d.url,'description',d.description,'image_key',d.image_key) ORDER BY lower(d.title),d.id) FROM demo d WHERE d.folder_id=g.folder_id),'[]'::json) AS demos
+      FROM demo_folder_guest g WHERE lower(g.email)=lower($1) ORDER BY g.id`, [email]),
+  ]);
+  const rows: (Login & { password_hash: string })[] = [...single.map(({ demo, ...g }) => ({ ...g, demos: [{ id: String(g.demo_id), ...demo }] })), ...folder.rows];
+  const matches: Login[] = [];
   for (const r of rows) if (await verifyPassword(password, r.password_hash)) matches.push(r);
   if (!matches.length) {
     // spend about the same time when the email is unknown, so timing doesn't reveal which emails are guests
@@ -265,8 +276,9 @@ export async function guestAccess(email: string, password: string): Promise<Acce
   }
   const now = Date.now();
   // an archived demo, or a deployed one that is offline, opens for nobody
-  const closed = new Set((await pool.query<{ id: string }>(`SELECT d.id FROM demo d WHERE d.id IN (SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)) AND (d.archived_at IS NOT NULL OR ${HOSTING_CLOSED})`, [JSON.stringify(matches.map((r) => String(r.demo_id)))])).rows.map((r) => String(r.id)));
-  const open = matches.filter((r) => r.starts_at.getTime() <= now && now < r.ends_at.getTime() && !closed.has(String(r.demo_id)));
+  const closed = new Set((await pool.query<{ id: string }>(`SELECT d.id FROM demo d WHERE d.id IN (SELECT value::bigint FROM jsonb_array_elements_text($1::jsonb)) AND (d.archived_at IS NOT NULL OR ${HOSTING_CLOSED})`, [JSON.stringify(matches.flatMap((r) => r.demos.map((d) => d.id)))])).rows.map((r) => String(r.id)));
+  const open = matches.filter((r) => r.starts_at.getTime() <= now && now < r.ends_at.getTime())
+    .flatMap((r) => r.demos.filter((d) => !closed.has(d.id)).map((demo) => ({ demo, ends_at: r.ends_at })));
   if (!open.length) {
     const upcoming = matches.filter((r) => r.starts_at.getTime() > now).sort((a, b) => a.starts_at.getTime() - b.starts_at.getTime());
     return upcoming[0] ? { ok: false, reason: "not-yet", startsAt: upcoming[0].starts_at.toISOString() } : { ok: false, reason: "expired" };

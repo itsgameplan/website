@@ -3,13 +3,15 @@
 import { useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Folder, FolderOpen, FolderPlus, Inbox, Layers, Palette, Pencil, Trash2, X } from "lucide-react";
+import type { FolderGuest } from "@/lib/demo-folder-guests";
 import { autoHue } from "@/lib/folder-color";
 
 /** something inside a folder, as named on its card */
 export type FolderEntry = { id: number; title: string };
 /** hue: the folder's colour (0-359). items: the first few things in it, when the list endpoint sends them. */
-/** `projects`: how many live projects show this whole demo folder (demo folders only). */
-export type FolderItem = { id: number; name: string; count: number; hue?: number; projects?: number; items?: FolderEntry[] };
+/** `projects`: how many live projects show this whole demo folder (demo folders only).
+ * `guestCount`: how many people have a login for the whole demo folder; `guests`: who, for admins. */
+export type FolderItem = { guestCount?: number; guests?: FolderGuest[]; id: number; name: string; count: number; hue?: number; projects?: number; items?: FolderEntry[] };
 export type Folders = { folders: FolderItem[]; unfiled: number; total: number };
 /** "" = everything, "none" = items without a folder, otherwise a folder id */
 export type FolderFilter = "" | "none" | `${number}`;
@@ -53,7 +55,8 @@ export function FolderBar({ data, active, onPick, onMove, onChanged, canManage, 
   };
   const remove = async (f: FolderItem) => {
     const linked = f.projects ? ` ${f.projects === 1 ? "1 project shows" : `${f.projects} projects show`} this folder and will lose that link.` : "";
-    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} ${noun}${f.count === 1 ? " stays" : "s stay"}, without a folder.${linked}`)) return;
+    const losing = f.guestCount ? ` ${f.guestCount === 1 ? "1 folder guest loses" : `${f.guestCount} folder guests lose`} access.` : "";
+    if (!confirm(`Delete the folder "${f.name}"? Its ${f.count} ${noun}${f.count === 1 ? " stays" : "s stay"}, without a folder.${linked}${losing}`)) return;
     if (await write(`${api}/${f.id}`, "DELETE")) onPick("");
   };
 

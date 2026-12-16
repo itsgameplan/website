@@ -12,7 +12,7 @@
 | contract, summary, collection events, legacy fee/charge/payment | `lib/finance-schema.ts` | `db:migrate` |
 | email, suggestions, AI usage, jobs | `lib/intelligence/schema.ts` | `db:migrate` |
 | portal accounts, sessions, access | `lib/client-portal-schema.ts` | `db:migrate` |
-| `demo`, `demo_guest`, `demo_folder`, `project_demo_link`, `project_conversion` | `lib/demos-schema.ts` | `db:setup` + `db:migrate` |
+| `demo`, `demo_guest`, `demo_folder`, `demo_folder_guest`, `project_demo_link`, `project_conversion` | `lib/demos-schema.ts` | `db:setup` + `db:migrate` |
 | `github_installation`, `github_repository`, `github_delivery`, `hosting_check`, `demo_hosting`, `demo_deployment`, `demo.archived_at` | `lib/hosting-schema.ts` | `db:migrate` |
 
 - The SQL strings are the source of truth. `prisma/schema.prisma` is a hand-kept, **partial mirror** (only what Prisma reads); it creates nothing. `db:pull` rewrites the whole file, so for one new column edit the mirror by hand.
@@ -124,6 +124,10 @@ Approval locks the project (`FOR NO KEY UPDATE`), the import, then the project's
 | `ai_usage_record.duration_ms` | Time of each AI call |
 
 Lock order: project, then messages, suggestion, task. Rollback: WAVE_5_REPORT, section 18.
+
+## Guests of a demo folder
+
+`demo_folder_guest` (`lib/demos-schema.ts`) holds one login per person for a whole demo folder, deleted with the folder. Nothing is copied to `demo_guest`: `lib/demo-guest-sql.ts` joins both, and everything that decides who may open a demo reads that. **Run `npm run db:migrate` before the new web server and worker start**; the Demos page, guest sign-in, portal and hosting worker read the table. Rollback: redeploy the previous build; it ignores the table, so folder guests lose access.
 
 ## Reading DATE columns
 

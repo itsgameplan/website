@@ -104,6 +104,10 @@
 .ga-guest-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .ga-guest-form { padding-top: 6px; }
 .ga-add-guest { justify-self: start; }
+.ga-folder-guests { display: grid; gap: 10px; margin-bottom: 18px; }
+.ga-folder-guests h2, .ga-folder-guests > p, .ga-folder-note { margin: 0; }
+.ga-folder-guests .ga-guest-list { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); align-items: start; }
+.ga-folder-note { display: flex; align-items: center; gap: 6px; }
 .ga-status { font: 500 10px/1 var(--font-geist-mono), monospace; letter-spacing: .06em; text-transform: uppercase; padding: 5px 7px; border-radius: 4px; white-space: nowrap; }
 .ga-status-active { background: rgb(var(--c-green) / .14); color: rgb(var(--c-green-pale)); }
 .ga-status-scheduled { background: rgb(var(--c-blue) / .16); color: rgb(var(--c-blue-pale)); }
