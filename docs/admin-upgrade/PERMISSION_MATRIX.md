@@ -36,6 +36,10 @@ Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.
 | AI suggestions marked financial or contractual | Yes | With `can_view_finance` | Assigned | – | – | – | – |
 | Members and settings | Below own rank | – | – | – | – | – | – |
 
+## Project plans (Wave 4)
+
+Importing, reading, editing, approving, cancelling, retrying and history need edit rights on that project: owners, admins, and project managers with "can edit". Nobody else sees a proposal, and the client portal reads none of it. Tasks can only be assigned to members of the project, and an import never adds a member.
+
 ## Boundaries
 
 - **Sales staff** get 404 for a demo, guest or folder that is not theirs, so its existence isn't given away (`lib/demo-access.ts`).

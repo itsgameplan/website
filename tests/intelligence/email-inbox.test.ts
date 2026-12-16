@@ -257,7 +257,7 @@ describe("tracked project email", () => {
     assert.ok(comms.threads.some((t: { id: unknown }) => String(t.id) === before));
 
     // the tracked address also widens what the tracker's sync brings in
-    const { projectTrackedSources } = await import("@/lib/contacts");
+    const { projectTrackedSources } = await import("@/lib/contact-emails");
     assert.ok(asJson<{ addresses: string[] }>(await projectTrackedSources("owner")).addresses.includes("zed@zeta.example"));
 
     await setTracking(owner, acme, { id: tracked!.id, track: false });

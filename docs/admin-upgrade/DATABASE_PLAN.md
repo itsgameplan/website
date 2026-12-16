@@ -98,6 +98,18 @@ ALTER TABLE demo DROP COLUMN archived_at;
 COMMIT;
 ```
 
+## Wave 4 changes
+
+`lib/planning-schema.ts`, repeatable, tried twice over 60 projects and 2,360 tasks with those rows unchanged.
+
+| Table | Holds |
+| --- | --- |
+| `project_plan_import` | One uploaded plan: source, proposal, review choices, result. One open import per plan and content; one row per approved revision |
+| `project_plan_item` | Which milestone or task a plan key became, and the values the plan last gave it |
+| `project_task_dependency` | Task waits for task. Composite foreign keys keep both in one project |
+
+Approval locks the project (`FOR NO KEY UPDATE`), the import, then the project's milestones and tasks. Keep that order: task edits lock only their task. Rollback: WAVE_4_REPORT, section 21.
+
 ## Reading DATE columns
 
 `lib/db.ts` returns `DATE` as `"YYYY-MM-DD"`. By default node-postgres returns midnight in the server's own zone, which becomes the previous day through `toISOString()` anywhere east of UTC, and the old value was then written back on save. Prisma still returns UTC-midnight `Date`s.

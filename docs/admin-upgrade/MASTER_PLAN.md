@@ -19,7 +19,7 @@ Read [HANDOVER.md](HANDOVER.md) first when resuming. Status per task is in [TASK
 
 - The owner's brief (15 Dec 2026), condensed below for Waves 2–7.
 - `Gameplan-Platform-Audit.pdf` pages 4–8. **Not in the repository**; it was read from the owner's Downloads folder. Pages 1–3 and all SEO/GEO work are out of scope.
-- `Gameplan-Initial-Plan.json` (the Wave 4 data contract). **Missing**: not in `docs/` or anywhere else that was searched. Wave 4 cannot meet its acceptance test without it.
+- `Gameplan-Initial-Plan.json` (the Wave 4 data contract). Never supplied; the format was rebuilt from page 6 of the audit PDF (D-50).
 
 ## Rules that hold in every wave
 
@@ -51,6 +51,8 @@ Done; what was built and what is left is in [WAVE_2_REPORT.md](WAVE_2_REPORT.md)
 - Without credentials: ship a disabled state with tests and setup docs, and say deployment is unverified.
 
 ## Wave 4: AI project plan importer
+
+Built on 16 Dec 2026, not deployed: [WAVE_4_REPORT.md](WAVE_4_REPORT.md).
 
 - Upload inside a project: JSON (no AI call), text, Markdown, and PDF/DOCX where safe. Versioned schema, blank template, filled example, a prompt for other AIs, field notes.
 - Reject unknown fields, impossible dates, duplicate keys, missing or circular dependencies. Milestone `dueDate` is a date; task `dueAt` is a timestamp with offset or null. Status `TODO`; priority `LOW|NORMAL|HIGH`; weight 1–1000. Owner roles map to a confirmed member or stay unassigned.

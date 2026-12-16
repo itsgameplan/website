@@ -87,7 +87,7 @@ export async function deleteFolder(id: string) {
 }
 // Reads (listProjects, getProject) live in lib/admin-data.ts on Prisma; this file keeps the transactional writes.
 
-async function log(client: PoolClient, id: string | number, actor: string, action: string, metadata: Record<string,unknown> = {}) {
+export async function log(client: PoolClient, id: string | number, actor: string, action: string, metadata: Record<string,unknown> = {}) {
   await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,$3,$4)`, [id,actor,action,JSON.stringify(metadata)]);
 }
 /** Runs `work` in one transaction on its own connection; any error rolls everything back. */
@@ -135,7 +135,7 @@ export async function notifyTeam(client: PoolClient, id: string | number, users:
     SELECT t.u,p.id,'PROJECT_ASSIGNMENT',$3||': '||p.title,'/admin/projects/'||p.id FROM project p, unnest($2::text[]) AS t(u) WHERE p.id=$1`, [id, users, lead]);
 }
 /** Locks the (not archived) project row for the rest of the transaction, so concurrent writes to it queue up. */
-async function lockProject(client: PoolClient, id: string) {
+export async function lockProject(client: PoolClient, id: string) {
   const found = await client.query(`SELECT id FROM project WHERE id=$1 AND archived=false FOR UPDATE`, [id]);
   if (!found.rowCount) throw new ProjectError("Project not found.", 404);
 }
@@ -336,13 +336,22 @@ async function lockMilestone(client: PoolClient, id: string, milestone: string) 
   if (!found.rows[0]) throw new ProjectError("Milestone not found.",404);
   return found.rows[0];
 }
+function parseMilestone(input: Record<string,unknown>) {
+  return { title:required(input.title,"Title"), description:optional(input.description,2000)??"", due:date(pick(input,"dueDate","due_date")) };
+}
+/** One new milestone, last in the list, inside the caller's transaction (the project must already be locked). */
+export async function insertMilestone(client: PoolClient, id: string, input: Record<string,unknown>) {
+  const m=parseMilestone(input);
+  const result=await client.query<{id:string}>(`INSERT INTO project_milestone(project_id,title,description,due_date,position) VALUES($1,$2,$3,$4,COALESCE((SELECT max(position)+1 FROM project_milestone WHERE project_id=$1),0)) RETURNING id`,[id,m.title,m.description,m.due]);
+  return { id:String(result.rows[0].id), title:m.title };
+}
 export async function addMilestone(id: string, input: Record<string,unknown>, actor: string) {
-  const valid=projectId(id), title=required(input.title,"Title"), description=optional(input.description,2000)??"", due=date(pick(input,"dueDate","due_date"));
+  const valid=projectId(id); parseMilestone(input);
   return transaction(async (client) => {
     await lockProject(client,valid);
-    const result=await client.query<{id:string}>(`INSERT INTO project_milestone(project_id,title,description,due_date,position) VALUES($1,$2,$3,$4,COALESCE((SELECT max(position)+1 FROM project_milestone WHERE project_id=$1),0)) RETURNING id`,[valid,title,description,due]);
-    await log(client,valid,actor,"milestone.created",{id:result.rows[0].id,title});
-    return Number(result.rows[0].id);
+    const m=await insertMilestone(client,valid,input);
+    await log(client,valid,actor,"milestone.created",m);
+    return Number(m.id);
   });
 }
 export async function updateMilestone(id: string, milestone: string, input: Record<string,unknown>, actor: string) {
@@ -395,20 +404,29 @@ async function milestoneOk(client: PoolClient, id: string, milestone: unknown) {
 const notifyAssignee = (client: PoolClient, assignee: string, id: string, title: string) =>
   client.query(`INSERT INTO project_notification(user_id,project_id,kind,title,href) VALUES($1,$2,'TASK_ASSIGNMENT',$3,$4)`,[assignee,id,`Task assigned: ${title}`,`/admin/projects/${id}?tab=tasks`]);
 
+function parseTask(input: Record<string,unknown>) {
+  return {
+    title:required(input.title,"Title"), assignee:pick(input,"assigneeId","assignee_id")||null, milestone:pick(input,"milestoneId","milestone_id")||null,
+    weight:input.weight===undefined?1:taskWeight(input.weight), due:taskDue(pick(input,"dueAt","due_at")),
+    status:choice(input.status,taskStatuses,"TODO"), priority:choice(input.priority,priorities,"NORMAL"), description:optional(input.description,3000)??"",
+  };
+}
+/** One new task inside the caller's transaction (the project must already be locked). Logging and notifying are the caller's. */
+export async function insertTask(client: PoolClient, id: string, input: Record<string,unknown>) {
+  const t=parseTask(input);
+  if (t.assignee) await assigneeOk(client,id,t.assignee);
+  if (t.milestone) await milestoneOk(client,id,t.milestone);
+  const result=await client.query<{id:string}>(`INSERT INTO project_task(project_id,milestone_id,title,description,assignee_id,status,priority,due_at,weight,completed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $6='DONE' THEN now() ELSE NULL END) RETURNING id`,[id,t.milestone,t.title,t.description,t.assignee,t.status,t.priority,t.due,t.weight]);
+  return { id:String(result.rows[0].id), title:t.title, assignee:t.assignee as string|null };
+}
 export async function addTask(id: string, input: Record<string,unknown>, actor: string) {
-  const valid=projectId(id), title=required(input.title,"Title");
-  const assignee=pick(input,"assigneeId","assignee_id")||null, milestone=pick(input,"milestoneId","milestone_id")||null;
-  const weight=input.weight===undefined?1:taskWeight(input.weight);
-  const due=taskDue(pick(input,"dueAt","due_at"));
-  const status=choice(input.status,taskStatuses,"TODO"), priority=choice(input.priority,priorities,"NORMAL"), description=optional(input.description,3000)??"";
+  const valid=projectId(id); parseTask(input);
   return transaction(async (client) => {
     await lockProject(client,valid);
-    if (assignee) await assigneeOk(client,valid,assignee);
-    if (milestone) await milestoneOk(client,valid,milestone);
-    const result=await client.query<{id:string}>(`INSERT INTO project_task(project_id,milestone_id,title,description,assignee_id,status,priority,due_at,weight,completed_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $6='DONE' THEN now() ELSE NULL END) RETURNING id`,[valid,milestone,title,description,assignee,status,priority,due,weight]);
-    await log(client,valid,actor,"task.created",{id:result.rows[0].id,title});
-    if (typeof assignee==="string" && assignee!==actor) await notifyAssignee(client,assignee,valid,title);
-    return Number(result.rows[0].id);
+    const t=await insertTask(client,valid,input);
+    await log(client,valid,actor,"task.created",{id:t.id,title:t.title});
+    if (t.assignee && t.assignee!==actor) await notifyAssignee(client,t.assignee,valid,t.title);
+    return Number(t.id);
   });
 }
 export async function updateTask(id: string, task: string, input: Record<string,unknown>, actor: string, assignedOnly = false) {

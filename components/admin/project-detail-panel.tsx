@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Archive, ExternalLink, Pencil } from "lucide-react";
+import { Archive, ExternalLink, FileUp, Pencil } from "lucide-react";
 import type { AppUser } from "@/lib/permissions";
 import { ClientContacts } from "@/components/admin/client-contacts";
 import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
@@ -12,6 +12,7 @@ import { TaskBoard } from "@/components/admin/task-board";
 import { MilestonePanel } from "@/components/admin/milestone-panel";
 import { Ring, rise } from "@/components/admin/motion";
 import { useIntelligenceStatus } from "@/components/admin/intelligence/integrations-settings";
+import { openPlan, PlanImport } from "@/components/admin/plans/plan-import";
 import { CommunicationsTab } from "@/components/admin/intelligence/communications-tab";
 import { ProjectDemos } from "@/components/admin/project-demos";
 import { Discussion } from "@/components/admin/project-discussion";
@@ -38,7 +39,7 @@ export function visibleTab(requested: string | null, tabs: Tab[]): Tab { return 
 
 export function ProjectDetailPanel({ id, user, initial }: { id: string; user: AppUser; initial?: Detail }) {
   const { data, error, loading, reload } = useLoad<Detail>(`/api/admin/projects/${id}`, initial);
-  const requested = useSearchParams().get("tab");
+  const search = useSearchParams(), requested = search.get("tab"), openedPlan = search.get("plan");
   const [message, setMessage] = useState("");
   const intel = useIntelligenceStatus();
   const intelOn = intel ? Boolean(intel.enabled) : requested === "communications"; // Communications tab once the feature is switched on
@@ -59,7 +60,7 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
   const tab = visibleTab(requested, tabs);
   // a tab change is a new history entry (Back returns to the previous tab); the old #hash belongs to the old tab
   const openTab = (next: Tab) => {
-    const url = nextUrl(window.location.href, { tab: next === "overview" ? null : next }).replace(/#.*$/, "");
+    const url = nextUrl(window.location.href, { tab: next === "overview" ? null : next, plan: null }).replace(/#.*$/, "");
     if (url !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", url);
   };
   // arrow keys move between the tabs
@@ -93,7 +94,9 @@ export function ProjectDetailPanel({ id, user, initial }: { id: string; user: Ap
       <div aria-live="polite"><ErrorLine message={message} /></div>
       <div className="gx-tab-panel" key={tab}>
         {tab === "overview" && <Overview id={id} data={data} user={user} canEdit={canEditProject} admin={admin} finance={projectFinanceAccess} reload={reload} openTab={openTab} onSave={(values) => mutate(`/api/admin/projects/${id}`, "PATCH", values)} onError={setMessage} />}
-        {tab === "tasks" && <>
+        {tab === "tasks" && canEditProject && openedPlan && <PlanImport projectId={id} plan={openedPlan} onApplied={reload} />}
+        {tab === "tasks" && !(canEditProject && openedPlan) && <>
+          {canEditProject && !finished && <div className="pl-actions"><button type="button" className="ga-btn ga-btn-ghost" onClick={() => openPlan("new")}><FileUp size={15} aria-hidden="true" /> Import Project Plan</button></div>}
           <TaskBoard projectId={id} tasks={data.tasks} members={data.members} milestones={data.milestones} userId={user.id} canEdit={canEditProject} onChange={reload} />
           <MilestonePanel projectId={id} milestones={data.milestones} tasks={data.tasks} canEdit={canEditProject} onChange={reload} />
         </>}

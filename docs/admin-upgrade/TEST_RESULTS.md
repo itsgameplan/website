@@ -199,3 +199,21 @@ Same method as above, 12 demos, of which one is hosted. /admin/demos: 15 queries
 ## Not tested
 
 Anything live; cover image uploads; repository lists over 100; the 30-day clean-up at Cloudflare; the standalone worker process (the tick endpoint was used).
+
+# Wave 4 (16 Dec 2026)
+
+| Check | Result |
+| --- | --- |
+| Types, `prisma validate`, build | Pass |
+| Lint | 0 errors, the same 6 old warnings |
+| `npm test` | 4 + 542 pass (505 before this wave) |
+| End-to-end, real server and PostgreSQL 18 | 10 of 10 |
+| Migration, twice, over 60 projects and 2,360 tasks | Projects, milestones, tasks and finance rows identical |
+| 20 imports, then 20 approvals at once (PostgreSQL) | 1 import, 3 tasks, 2 milestones |
+| Approval during edits of the same tasks (PostgreSQL), 7 runs | All applied, no deadlock |
+| Standalone worker | Finishes a waiting plan |
+| Browser, 800 and 375 px | Brief to approved tasks; 120-task plan without sideways scrolling |
+
+Found by these tests and fixed: a deadlock between approval and task edits; links lost with a deleted task shown as hand edits; page titles such as "Phase 1" taken for page headers; and an older fault, present on `main`: the standalone worker could not load the mail sync, so every tick failed.
+
+Not tested: a real AI model, real scanned or very complex PDFs, screen readers. No independent review was done.

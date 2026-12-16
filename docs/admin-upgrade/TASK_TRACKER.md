@@ -48,7 +48,7 @@ Agents: **Lead** (orchestrator), **Projects**, **Finance** (dashboard, finance, 
 | GP-W1-080 | Browser check at three widths | High | Lead | All | Done | – | TEST_RESULTS |
 | GP-W1-090 | Independent security and quality review | High | Review | All | Done: 12 findings, all fixed | `lib/client-portal.ts`, `lib/workspace-read.ts`, `lib/rate-limit.ts`, `lib/finance.ts`, finance and project forms | [TEST_RESULTS.md](TEST_RESULTS.md) |
 
-Blockers: none for Wave 1. Wave 4 is blocked on `Gameplan-Initial-Plan.json`, which was not found anywhere.
+Blockers: none for Wave 1.
 
 ## Wave 2
 
@@ -89,3 +89,14 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | GP-W3-010 | Independent security and quality review | Review | Done | TEST_RESULTS |
 | GP-W3-011 | Documents and setup guides | Lead | Done | this folder |
 | GP-W3-012 | First live test with real accounts | Owner | **Open**: needs the accounts in GITHUB_SETUP and CLOUDFLARE_SETUP | – |
+
+## Wave 4
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Plan format, rules, comparison | Done | `tests/wave4-planning.test.ts` |
+| Document reading and AI planning | Done; real model not run | Both `tests/wave4-*.test.ts` |
+| Import, approval, revisions, routes | Done | `tests/wave4-import.test.ts`, `scripts/race-plan.ts` |
+| Review screens | Done | Browser, 800 and 375 px |
+| Templates, prompt, guides | Done | Compared with the code in a test |
+| Worker could not start (old fault) | Fixed | `tests/worker-loads.test.ts` |

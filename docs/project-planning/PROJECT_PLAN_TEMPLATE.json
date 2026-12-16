@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1.0",
+  "planKey": "my-project",
+  "revision": 1,
+  "project": {
+    "title": "Project title",
+    "objective": "What the client wants to achieve, in one or two sentences."
+  },
+  "sources": [
+    {
+      "key": "S1",
+      "title": "Section of the brief this plan comes from"
+    }
+  ],
+  "scope": {
+    "approved": [
+      "Something that was agreed"
+    ],
+    "excluded": [
+      "Something that was explicitly ruled out"
+    ]
+  },
+  "deliverables": [
+    {
+      "key": "D1",
+      "title": "Something the client receives",
+      "taskKeys": [
+        "T1",
+        "T2"
+      ],
+      "sourceRefs": [
+        "S1"
+      ]
+    }
+  ],
+  "milestones": [
+    {
+      "key": "M1",
+      "title": "A deliverable or phase",
+      "description": "What this milestone covers.",
+      "objective": "Why it matters.",
+      "dueDate": null,
+      "acceptanceCriteria": [
+        "How the client can tell it is complete"
+      ],
+      "sourceRefs": [
+        "S1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "key": "T1",
+      "milestoneKey": "M1",
+      "title": "A verifiable piece of work, named by its result",
+      "description": "What to do and what to watch out for.",
+      "priority": "NORMAL",
+      "weight": 3,
+      "ownerRole": "Backend engineer",
+      "dueAt": null,
+      "dependsOn": [],
+      "acceptanceCriteria": [
+        "A check with a clear yes or no"
+      ],
+      "sourceRefs": [
+        "S1"
+      ],
+      "basis": "EXPLICIT"
+    },
+    {
+      "key": "T2",
+      "milestoneKey": "M1",
+      "title": "A second piece of work that needs the first one",
+      "description": "What to do.",
+      "priority": "NORMAL",
+      "weight": 2,
+      "ownerRole": null,
+      "dueAt": null,
+      "dependsOn": [
+        "T1"
+      ],
+      "acceptanceCriteria": [
+        "A check with a clear yes or no"
+      ],
+      "sourceRefs": [
+        "S1"
+      ],
+      "basis": "IMPLIED"
+    }
+  ],
+  "openQuestions": [
+    {
+      "question": "What the brief leaves open",
+      "relatesTo": [
+        "T2"
+      ]
+    }
+  ],
+  "conflicts": [],
+  "ai": {
+    "enabled": false,
+    "complexity": null,
+    "reason": null,
+    "budgets": null,
+    "intents": []
+  }
+}

@@ -1,18 +1,19 @@
 # Handover
 
-**Current wave:** Wave 3 is built on branch `wave-3-demo-deployments` (from `main` at `36debf4`, which contains Wave 2). Not deployed.
-**State, 16 Dec 2026:** types, lint, 505 tests, build without credentials, end-to-end tests and a browser check pass ([TEST_RESULTS.md](TEST_RESULTS.md)). GitHub and Cloudflare were simulated; nothing has run on a real account.
+**Current wave:** Wave 4 (project plan import) on branch `wave-4-project-planning`, from `main` at `c63f707` (contains Wave 3). Not deployed.
+**State, 16 Dec 2026:** code complete in `lib/planning`, `components/admin/plans`, `app/api/admin/projects/[id]/plans`; 546 tests pass. See [WAVE_4_REPORT.md](WAVE_4_REPORT.md).
 
 ## Exact next action
 
-1. The owner sets up the accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).
-2. Run `npm run db:migrate`, deploy, then do the live test in CLOUDFLARE_SETUP, step 7. Fix what differs from the simulator in `lib/hosting/cloudflare.ts` and in `tests/helpers/fake-providers.ts`.
-3. Wave 4 waits for `Gameplan-Initial-Plan.json`.
+1. Run `npm run db:migrate` on production **before** the new version starts: the project page reads the new dependency table.
+2. Wave 3 still needs its accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md), then the live test in step 7.
+3. Measure planning with a real model: `npm run planning:eval` (WAVE_4_REPORT, section 17).
 
 ## Read these
 
 | Document | For |
 | --- | --- |
+| [WAVE_4_REPORT.md](WAVE_4_REPORT.md) | What Wave 4 built, what is proven, what is left |
 | [WAVE_3_REPORT.md](WAVE_3_REPORT.md) | What Wave 3 built, what is proven, what is left |
 | [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md) | How demo hosting works |
 | [WAVE_2_REPORT.md](WAVE_2_REPORT.md) | What Wave 2 built, migration, rollback, what is left |

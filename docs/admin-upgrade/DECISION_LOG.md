@@ -53,3 +53,11 @@ Newest last. Each entry: what was decided, and why.
 | D-47 | Publish, Reconnect and Restore build the newest version again | Pushes and settings from the time in between were not built |
 | D-48 | A separate Cloudflare account for demos | The only full separation from production |
 | D-49 | Build logs are not copied into Gameplan | They can contain secrets; the failed step is shown |
+| D-50 | The plan format is rebuilt from the audit PDF | The supplied JSON was never found; `id`, nested tasks and text questions are accepted too |
+| D-51 | Plans are stored apart from tasks, in three tables | Nothing can affect progress before approval |
+| D-52 | One AI call per plan, not per task; code checks the rules | Cheaper, and a circle or an invented date is found for certain |
+| D-53 | A deadline the document doesn't state is removed and asked about | An invented date would become a commitment |
+| D-54 | Same title in the project: use the existing task | Importing twice must not double the work |
+| D-55 | One activity entry and one notification per person for an approval | 100 tasks must not bury everything else |
+| D-56 | The uploaded file is not kept, only its text, for 30 days | Members without edit rights can open project documents |
+| D-57 | No specialist agents in this wave | The owner asked to save tokens |

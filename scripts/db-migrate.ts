@@ -17,6 +17,7 @@ async function main() {
   const { CLIENT_PORTAL_SCHEMA } = await import("@/lib/client-portal-schema");
   const { DEMOS_SCHEMA, PROJECT_DEMO_SCHEMA } = await import("@/lib/demos-schema");
   const { HOSTING_SCHEMA } = await import("@/lib/hosting-schema");
+  const { PLANNING_SCHEMA } = await import("@/lib/planning-schema");
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -39,6 +40,7 @@ async function main() {
     await client.query(DEMOS_SCHEMA); // db:setup creates these; repeated here for additions such as demo folders
     await client.query(PROJECT_DEMO_SCHEMA);
     await client.query(HOSTING_SCHEMA);
+    await client.query(PLANNING_SCHEMA);
     await client.query("COMMIT");
     console.log("Workspace schema ready.");
   } catch (error) {

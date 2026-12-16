@@ -50,5 +50,7 @@ export async function retentionSweep() {
   await pool.query(`DELETE FROM gmail_push_event WHERE received_at < now() - interval '14 days'`);
   await pool.query(`DELETE FROM ai_budget_reservation WHERE expires_at < now()`);
   await pool.query(`DELETE FROM intelligence_job WHERE status IN ('SUCCEEDED','CANCELLED') AND updated_at < now() - interval '14 days'`);
+  // a finished plan import keeps its proposal as history, but not the document's text
+  await pool.query(`UPDATE project_plan_import SET source_text=NULL, extracts='{}'::jsonb WHERE source_text IS NOT NULL AND status IN ('APPLIED','CANCELLED','FAILED') AND updated_at < now() - interval '30 days'`);
   return { threadsDeleted: threads.rowCount ?? 0 };
 }
