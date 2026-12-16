@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
-import { Ban, CalendarDays, CheckCircle2, Circle, Clock3, Plus, Scale, X } from "lucide-react";
+import { Ban, CalendarDays, CheckCircle2, Circle, Clock3, Plus, Scale, Sparkles, X } from "lucide-react";
 import {
   changedFields, NO_FILTER, STATUS_LABELS, TASK_DRAG, TASK_STATUSES, applyPending, dueDay, dueText, filterTasks, finishMove, isFiltered, isOverdue, localToday,
   parseWeight, progressOf, reconcile, startMove, type PendingMap, type TaskFilter, type TaskStatus,
 } from "@/components/admin/task-board-logic";
+import { SOURCE_LABELS, type SourceType } from "@/lib/intelligence/types";
 
 export type BoardTask = {
   id: number;
@@ -23,6 +24,8 @@ export type BoardTask = {
   completed_at: string | null;
   /** tasks this one waits for (a reminder, not a lock: the status stays a person's decision) */
   depends_on?: number[];
+  /** the client messages behind this task: where they came from, never what they say */
+  sources?: { relation: "CREATED" | "EVIDENCE"; source: SourceType; automatic: boolean; at: string }[] | null;
 };
 
 type Member = { id: string; name: string };
@@ -33,6 +36,16 @@ const lanes = [
   { status: "BLOCKED", Icon: Ban },
   { status: "DONE", Icon: CheckCircle2 },
 ] as const satisfies readonly { status: TaskStatus; Icon: typeof Circle }[];
+
+/** "Created by AI from an email shared with the project · 2 later messages are about it" */
+function TaskOrigin({ sources }: { sources: BoardTask["sources"] }) {
+  if (!sources?.length) return null;
+  const made = sources.find((s) => s.relation === "CREATED"), later = sources.length - (made ? 1 : 0);
+  return <p className="gp-task-origin"><Sparkles size={13} aria-hidden="true" /><span>
+    {made && <>{made.automatic ? "Created by AI" : "Created from an approved AI suggestion"}, from {SOURCE_LABELS[made.source]}</>}
+    {later > 0 && <>{made ? " · " : ""}{later} {made ? "later " : ""}{later === 1 ? "message is" : "messages are"} about this task</>}
+  </span></p>;
+}
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const asStatus = (value: string): TaskStatus => (TASK_STATUSES.find((s) => s === value) ?? "TODO");
@@ -175,6 +188,7 @@ export function TaskBoard({ projectId, tasks, members, milestones, userId, canEd
                 <span className={`gp-task-priority gp-task-priority-${task.priority.toLowerCase()}`}>{task.priority.toLowerCase()}</span>
                 <span className={overdue ? "gp-task-overdue" : ""}><CalendarDays size={14} aria-hidden="true" /> {dueText(task.due_at)}{overdue && <b> · overdue</b>}</span>
                 {task.weight !== 1 && <span className="gp-task-weight" title={`Weight ${task.weight}`}><Scale size={13} aria-hidden="true" />{task.weight}</span>}
+                {task.sources?.some((s) => s.relation === "CREATED" && s.automatic) && <span className="gp-task-ai"><Sparkles size={13} aria-hidden="true" />Created by AI</span>}
                 {task.assignee_name && <span className="gp-task-avatar" title={task.assignee_name}>{initials(task.assignee_name)}</span>}
               </span>
             </button>
@@ -232,6 +246,7 @@ function TaskForm({ task, waitsFor, startStatus, members, milestones, canEdit, c
 
   const dependencies = waitsFor.length > 0 && <div className="gp-task-waits"><strong>Waits for</strong><ul>{waitsFor.map((t) => <li key={t.id}>{t.title} <small className="ga-muted">{STATUS_LABELS[asStatus(t.status)]}</small></li>)}</ul></div>;
   if (readOnly && task) return <>
+    <TaskOrigin sources={task.sources} />
     <dl className="gp-task-readonly">
       <dt>Status</dt><dd>{STATUS_LABELS[asStatus(task.status)]}</dd><dt>Priority</dt><dd>{task.priority.toLowerCase()}</dd><dt>Assignee</dt><dd>{task.assignee_name || "Unassigned"}</dd>
       <dt>Due</dt><dd>{dueText(task.due_at)}</dd><dt>Milestone</dt><dd>{milestones.find((m) => m.id === task.milestone_id)?.title || "None"}</dd><dt>Weight</dt><dd>{task.weight}</dd>
@@ -243,6 +258,7 @@ function TaskForm({ task, waitsFor, startStatus, members, milestones, canEdit, c
   const removedAssignee = task?.assignee_id && !members.some((m) => m.id === task.assignee_id);
   return <form className="gp-task-dialog-form" onSubmit={submit}>
     {task && <div className="gp-task-dialog-info"><span>Created {new Date(task.created_at).toLocaleDateString()}</span><span>Updated {new Date(task.updated_at).toLocaleDateString()}</span>{task.completed_at && <span>Completed {new Date(task.completed_at).toLocaleDateString()}</span>}</div>}
+    <TaskOrigin sources={task?.sources} />
     <label>Title<input value={form.title} onChange={set("title")} disabled={!canEdit} required maxLength={160} autoFocus={!task} /></label>
     <label>Description<textarea value={form.description} onChange={set("description")} disabled={!canEdit} rows={4} maxLength={3000} placeholder="Add details for this task" /></label>
     {dependencies}

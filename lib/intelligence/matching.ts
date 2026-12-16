@@ -44,7 +44,7 @@ export function mentions(text: string, phrase: string, minLength = 4) {
 }
 const GENERIC = new Set(["project", "website", "design", "update", "meeting", "invoice", "proposal", "test", "general", "support", "marketing", "app", "the project"]);
 const domainOf = (a: string) => a.split("@")[1]?.toLowerCase() ?? "";
-const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "live.com", "aol.com", "proton.me", "protonmail.com"]);
+export const FREE_MAIL = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "live.com", "aol.com", "proton.me", "protonmail.com"]);
 
 export function scoreThread(thread: ThreadFacts, projects: ProjectFacts[], ignoreRules: ProjectRule[] = [], semantic: SemanticHint[] = []): MatchResult {
   const own = new Set([...thread.ownerAddresses.map((a) => a.toLowerCase())]);

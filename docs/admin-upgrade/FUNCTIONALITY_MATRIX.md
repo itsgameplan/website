@@ -60,3 +60,13 @@ Everything that talks to GitHub or Cloudflare ran against a simulator, never a r
 | Plan from a document or brief | Works with the stand-in; real model not yet measured |
 | Review, approve, revise | Works |
 | Task dependencies | Shown in the task window; edited in a plan |
+
+## Added in Wave 5 (16 Dec 2026)
+
+| Area | State |
+| --- | --- |
+| Work from shared Gmail, portal messages, team comments, website messages | Works with the stand-in; real model not yet measured |
+| Automatic tasks | Works, off by default (two switches) |
+| Scope check against the approved plan | Works |
+| Duplicate protection | Works; across languages only as good as the AI |
+| Retry after failures and empty budget | Works |

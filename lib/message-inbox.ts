@@ -19,17 +19,18 @@ CREATE INDEX IF NOT EXISTS form_message_status_at_idx ON form_message_status(rep
 export type Box = "inbox" | "replied";
 export const BOXES: Box[] = ["inbox", "replied"];
 export type Replied = { how: "SENT" | "MANUAL"; by: string | null; at: string };
-export type InboxMessage = FormMessage & { replied: Replied | null };
+export type InboxMessage = FormMessage & { replied: Replied | null; /** projects this message was filed under */ projects: { id: string; title: string }[] };
 
 type Row = {
   id: string; kind: string; name: string; email: string; company: string | null; phone: string | null; answers: unknown; notes: string | null;
-  message: string; locale: string; page: string | null; created_at: Date; replied_how: "SENT" | "MANUAL" | null; replied_at: Date | null; replied_by_name: string | null;
+  message: string; locale: string; page: string | null; created_at: Date; replied_how: "SENT" | "MANUAL" | null; replied_at: Date | null; replied_by_name: string | null; projects: { id: string; title: string }[] | null;
 };
 
 const toInboxMessage = (r: Row): InboxMessage => ({
   id: Number(r.id), kind: r.kind as MessageKind, name: r.name, email: r.email, company: r.company, phone: r.phone,
   answers: (r.answers ?? {}) as Record<string, string>, notes: r.notes, message: r.message, locale: r.locale === "ar" ? "ar" : "en", page: r.page,
   createdAt: r.created_at.toISOString(),
+  projects: (r.projects ?? []).map((p) => ({ id: String(p.id), title: p.title })),
   replied: r.replied_how ? { how: r.replied_how, by: r.replied_by_name, at: (r.replied_at as Date).toISOString() } : null,
 });
 
@@ -49,7 +50,8 @@ export async function listInbox({ kind, search, page = 1, pageSize = 25, box = "
   const order = box === "replied" ? "s.replied_at DESC, m.id DESC" : "m.created_at DESC, m.id DESC";
   const from = `FROM form_message m LEFT JOIN form_message_status s ON s.form_message_id = m.id`;
   const [list, total, kinds, boxes] = await Promise.all([
-    pool.query<Row>(`SELECT m.*, s.replied_how, s.replied_at, u.name AS replied_by_name ${from} LEFT JOIN "user" u ON u.id = s.replied_by
+    pool.query<Row>(`SELECT m.*, s.replied_how, s.replied_at, u.name AS replied_by_name,
+        (SELECT json_agg(json_build_object('id', p.id, 'title', p.title) ORDER BY p.title) FROM communication_event e JOIN project p ON p.id=e.project_id WHERE e.form_message_id=m.id) AS projects ${from} LEFT JOIN "user" u ON u.id = s.replied_by
       WHERE ${where} ORDER BY ${order} LIMIT ${size} OFFSET ${(pageNo - 1) * size}`, params),
     pool.query<{ n: number }>(`SELECT count(*)::int AS n ${from} WHERE ${where}`, params),
     pool.query<{ kind: string; n: number }>(`SELECT m.kind, count(*)::int AS n ${from} WHERE ${inBox} GROUP BY m.kind`),
@@ -66,6 +68,13 @@ export async function listInbox({ kind, search, page = 1, pageSize = 25, box = "
 export type InboxData = Awaited<ReturnType<typeof listInbox>>;
 
 export class MessageNotFoundError extends Error { status = 404 as const; constructor() { super("Message not found."); } }
+
+/** The parts of one message needed to file it under a project. */
+export async function markableMessage(id: number) {
+  const { rows } = await pool.query<{ email: string; message: string; created_at: Date }>(`SELECT email, message, created_at FROM form_message WHERE id=$1`, [id]);
+  if (!rows[0]) throw new MessageNotFoundError();
+  return { id, email: rows[0].email, message: rows[0].message, createdAt: rows[0].created_at.toISOString() };
+}
 
 async function requireMessage(id: number) {
   const { rowCount } = await pool.query(`SELECT 1 FROM form_message WHERE id=$1`, [id]);

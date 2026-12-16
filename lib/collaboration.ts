@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "@/lib/db";
+import { commentSaved } from "@/lib/intelligence/events";
 import { assets, storageConfigured } from "@/lib/storage";
 import type { AppUser } from "@/lib/permissions";
 
@@ -152,11 +153,12 @@ const FROM_EMAIL = /^\[[^\]\n]{1,80} \u00b7 from email, approved by /;
  * `options.clientVisible: false` keeps a comment away from the client portal. Comments Project Intelligence writes
  * from emails ("[Note · from email, approved by …]") are always kept away, whether or not the caller says so.
  */
-export async function addComment(projectId: string, authorId: string, body: string, mentionIds: string[], parentId?: string, documentIds: string[] = [], options: { clientVisible?: boolean } = {}) {
+export async function addComment(projectId: string, authorId: string, body: string, mentionIds: string[], parentId?: string, documentIds: string[] = [], options: { clientVisible?: boolean; /** a note an approved suggestion writes: never read back by the AI */ fromAi?: boolean } = {}) {
   if (!body.trim() || body.length > 5000) throw new CollaborationError("Comment must be 1–5000 characters.");
   if (mentionIds.length > 50 || mentionIds.some((id) => typeof id !== "string" || id.length > 255) || documentIds.length > 20 || documentIds.some((id) => !/^[1-9]\d*$/.test(String(id))) || (parentId && !/^[1-9]\d*$/.test(parentId))) throw new CollaborationError("Invalid mentions or attachments.");
   const clientVisible = options.clientVisible !== false && !FROM_EMAIL.test(body.trim());
   const docIds = [...new Set(documentIds.map(String))];
+  let saved = "";
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -182,8 +184,10 @@ export async function addComment(projectId: string, authorId: string, body: stri
     for (const documentId of docIds) await client.query(`INSERT INTO comment_attachment(comment_id,document_id) VALUES($1,$2)`, [id, documentId]);
     await client.query(`INSERT INTO project_activity(project_id,actor_id,action,metadata) VALUES($1,$2,'COMMENT_ADDED',$3::jsonb)`, [projectId, authorId, JSON.stringify({ commentId: id, ...(clientVisible ? {} : { internal: true }) })]);
     await client.query("COMMIT");
-    return id;
+    saved = id;
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
+  if (!options.fromAi) await commentSaved(projectId, saved);
+  return saved;
 }
 
 /**

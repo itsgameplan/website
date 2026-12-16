@@ -16,10 +16,13 @@ export function TabLink({ id, tab, onOpen, children }: { id: string; tab: string
 }
 
 type Activity = Detail["activity"][number];
-const metaOf = (a: Activity) => (a.metadata && typeof a.metadata === "object" ? a.metadata : {}) as { client?: unknown; from?: unknown; to?: unknown };
+const metaOf = (a: Activity) => (a.metadata && typeof a.metadata === "object" ? a.metadata : {}) as { client?: unknown; automatic?: unknown; from?: unknown; to?: unknown };
+
+const ACTION_TEXT: Record<string, string> = { "task.evidence_added": "Message linked to a task", "automation.updated": "AI settings for messages changed", "enquiry.added": "Website message filed here" };
 
 /** An activity entry in words; a status change says where it came from and went to. */
 function activityText(a: Activity) {
+  if (ACTION_TEXT[a.action]) return ACTION_TEXT[a.action];
   const { from, to } = metaOf(a);
   if (typeof from !== "string" || typeof to !== "string") return humanize(a.action);
   const change = `changed from ${statusLabel(from)} to ${statusLabel(to)}`;
@@ -29,7 +32,7 @@ function activityText(a: Activity) {
   return `${humanize(a.action)}: ${statusLabel(from)} to ${statusLabel(to)}`;
 }
 /** Client-portal activity has no staff actor: it carries the client's name instead. */
-const actorOf = (a: Activity) => { const { client } = metaOf(a); return a.actor_name || (typeof client === "string" ? `${client} (client)` : "Former member"); };
+const actorOf = (a: Activity) => { const { client, automatic } = metaOf(a); return a.actor_name || (automatic === true ? "GamePlan AI" : typeof client === "string" ? `${client} (client)` : "Former member"); };
 
 export function ActivityList({ items }: { items: Activity[] }) {
   if (!items.length) return <p className="gx-empty-line">No activity yet.</p>;

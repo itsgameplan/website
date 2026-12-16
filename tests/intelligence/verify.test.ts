@@ -18,7 +18,8 @@ const s = (over: Partial<AiSuggestion>): AiSuggestion => ({
   type: "ADD_PROJECT_NOTE", title: "Note", description: "", targetTaskRef: null, targetMilestoneRef: null, proposedTitle: null, proposedDescription: null,
   proposedStatus: null, proposedDate: null, dateIsCommitment: false, proposedAssigneeRef: null,
   evidence: [{ messageRef: "E1", quote: "We approved the homepage design, please proceed." }], reasoning: "r", confidence: 0.8, priority: "NORMAL", risk: "LOW",
-  contradictions: [], scopeImpact: "NONE", financialImpact: "NONE", commercialNote: null, ...over,
+  contradictions: [], scopeImpact: "NONE", financialImpact: "NONE", commercialNote: null,
+  intent: "CHANGE_REQUEST", scopeRefs: [], match: "NONE", similarTaskRef: null, clear: true, weight: null, acceptanceCriteria: [], ...over,
 });
 const out = (suggestions: AiSuggestion[], extra: Partial<ThreadAnalysis> = {}): ThreadAnalysis => ({ relevant: true, categories: ["APPROVAL"], summary: "", statements: [], suggestions, safetyFlags: [], escalate: false, ...extra });
 const verify1 = (x: Partial<AiSuggestion>, extra: Partial<ThreadAnalysis> = {}) => verifySuggestions(out([s(x)], extra), refs());

@@ -147,7 +147,7 @@ export async function getProject(id: string) {
   const [project, members, tasks, milestones, activity, demoLinks, lifecycle] = await Promise.all([
     pool.query(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id = $1 AND p.archived = false`, [id]),
     pool.query(`SELECT u.id, u.name, u.email, m.can_edit, m.can_view_finance, m.joined_at FROM project_member m JOIN "user" u ON u.id = m.user_id WHERE m.project_id = $1 ORDER BY u.name, u.id`, [id]),
-    pool.query(`SELECT t.*, u.name AS assignee_name, COALESCE(w.ids, '[]'::json) AS depends_on FROM project_task t LEFT JOIN "user" u ON u.id = t.assignee_id LEFT JOIN (SELECT task_id, json_agg(depends_on_id ORDER BY depends_on_id) AS ids FROM project_task_dependency WHERE project_id = $1 GROUP BY task_id) w ON w.task_id = t.id WHERE t.project_id = $1 ORDER BY t.created_at DESC, t.id DESC`, [id]),
+    pool.query(`SELECT t.*, u.name AS assignee_name, COALESCE(w.ids, '[]'::json) AS depends_on, src.sources FROM project_task t LEFT JOIN LATERAL (SELECT json_agg(json_build_object('relation', x.relation, 'source', x.source_type, 'automatic', x.automatic, 'at', x.created_at) ORDER BY x.relation, x.id) AS sources FROM project_task_source x WHERE x.task_id = t.id) src ON true LEFT JOIN "user" u ON u.id = t.assignee_id LEFT JOIN (SELECT task_id, json_agg(depends_on_id ORDER BY depends_on_id) AS ids FROM project_task_dependency WHERE project_id = $1 GROUP BY task_id) w ON w.task_id = t.id WHERE t.project_id = $1 ORDER BY t.created_at DESC, t.id DESC`, [id]),
     pool.query(`SELECT m.id, m.project_id, m.title, m.description, to_char(m.due_date, 'YYYY-MM-DD') AS due_date, m.position, m.created_at, m.updated_at FROM project_milestone m WHERE m.project_id = $1 ORDER BY m.position ASC, m.id ASC`, [id]),
     pool.query(`SELECT a.id, a.project_id, a.actor_id, a.action, a.metadata, a.created_at, u.name AS actor_name FROM project_activity a LEFT JOIN "user" u ON u.id = a.actor_id WHERE a.project_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT 50`, [id]),
     countDemoLinks(id),
@@ -183,10 +183,10 @@ export async function getProject(id: string) {
     activity: activity.rows.map(({ actor_name, metadata, ...a }) => ({ ...a, metadata: publicMetadata(metadata), id: n(a.id), project_id: n(a.project_id), created_at: iso(a.created_at as Date)!, actor_name: (actor_name as string | null) ?? null })),
   };
 }
-/** What an activity entry may show: the client's name, and the two ends of a status change. */
-const publicMetadata = (m: unknown): { client?: string; from?: string; to?: string } => {
-  const { client, from, to } = (m ?? {}) as Record<string, unknown>;
-  return { ...(typeof client === "string" ? { client } : {}), ...(typeof from === "string" && typeof to === "string" ? { from, to } : {}) };
+/** What an activity entry may show: the client's name, the two ends of a status change, and that the AI did it. */
+const publicMetadata = (m: unknown): { client?: string; from?: string; to?: string; automatic?: true } => {
+  const { client, from, to, automatic } = (m ?? {}) as Record<string, unknown>;
+  return { ...(typeof client === "string" ? { client } : {}), ...(typeof from === "string" && typeof to === "string" ? { from, to } : {}), ...(automatic === true ? { automatic } : {}) };
 };
 export type ProjectDetail = Awaited<ReturnType<typeof getProject>>;
 

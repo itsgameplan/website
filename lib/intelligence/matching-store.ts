@@ -1,6 +1,7 @@
 import { pool } from "@/lib/db";
 import { scoreThread, type MatchResult, type ProjectFacts, type ProjectRule, type SemanticHint } from "@/lib/intelligence/matching";
 import { enqueue } from "@/lib/intelligence/jobs";
+import { notifyUser } from "@/lib/intelligence/notify";
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { MATCH_THRESHOLDS } from "@/lib/intelligence/types";
 
@@ -39,8 +40,8 @@ export async function loadProjectFacts(threadId: string | null): Promise<Project
 }
 
 export async function threadFacts(threadId: string) {
-  const { rows } = await pool.query<{ connection_id: string; gmail_thread_id: string; subject: string; participants: string[]; user_id: string; email_address: string | null; user_email: string; allow_project_sharing: boolean; content_hash: string }>(
-    `SELECT t.connection_id, t.gmail_thread_id, t.subject, t.participants, t.content_hash, c.user_id, c.email_address, u.email AS user_email, COALESCE(p.allow_project_sharing,false) AS allow_project_sharing
+  const { rows } = await pool.query<{ connection_id: string; gmail_thread_id: string; subject: string; participants: string[]; user_id: string; email_address: string | null; user_email: string; allow_project_sharing: boolean; content_hash: string; match_state: string }>(
+    `SELECT t.connection_id, t.gmail_thread_id, t.subject, t.participants, t.content_hash, t.match_state, c.user_id, c.email_address, u.email AS user_email, COALESCE(p.allow_project_sharing,false) AS allow_project_sharing
      FROM email_thread t JOIN email_connection c ON c.id=t.connection_id JOIN "user" u ON u.id=c.user_id LEFT JOIN email_sync_preference p ON p.connection_id=c.id WHERE t.id=$1`, [threadId]);
   const t = rows[0];
   if (!t) return null;
@@ -85,6 +86,8 @@ export async function matchThread(threadId: string, semantic: SemanticHint[] = [
   const suggested = links.rows.some((l) => l.status === "SUGGESTED");
   await pool.query(`UPDATE email_thread SET match_state=$2, privacy_tier=CASE WHEN $3 THEN 'PROJECT_SHARED' ELSE privacy_tier END, updated_at=now() WHERE id=$1 AND match_state <> 'IGNORED'`,
     [threadId, assigned ? "ASSIGNED" : suggested ? "SUGGESTED" : "UNASSIGNED", links.rows.some((l) => l.status === "CONFIRMED" && l.shared)]);
+  // newly unsure where this belongs: the mailbox owner, and nobody else, is asked. Grouped, so a first sync asks once.
+  if (!assigned && suggested && ["PENDING", "UNASSIGNED"].includes(row.match_state)) await notifyUser(row.user_id, null, "AI_UNASSIGNED", "Email that may belong to a project needs your decision", "/admin/intelligence?tab=unassigned");
   if (intelligenceFlags().claudeEmailProcessing) {
     for (const l of links.rows.filter((l) => l.status === "CONFIRMED" && l.shared)) {
       await enqueue("ANALYZE_THREAD", { connectionId: row.connection_id, payload: { threadId, projectId: String(l.project_id) }, idempotencyKey: `analyze:${threadId}:${l.project_id}:${row.content_hash}` });

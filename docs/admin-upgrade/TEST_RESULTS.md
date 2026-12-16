@@ -217,3 +217,22 @@ Anything live; cover image uploads; repository lists over 100; the 30-day clean-
 Found by these tests and fixed: a deadlock between approval and task edits; links lost with a deleted task shown as hand edits; page titles such as "Phase 1" taken for page headers; and an older fault, present on `main`: the standalone worker could not load the mail sync, so every tick failed.
 
 Not tested: a real AI model, real scanned or very complex PDFs, screen readers. No independent review was done.
+
+# Wave 5 (16 Dec 2026)
+
+| Check | Result |
+| --- | --- |
+| Types, `prisma validate`, build | Pass |
+| Lint | 0 errors, the same 6 old warnings |
+| `npm test` | 4 + 600 pass (4 + 542 before this wave) |
+| End-to-end, real server and PostgreSQL 18 | 10 of 10 |
+| Migration over a database of `c63f707` with 60 projects; twice; rollback and again | Row counts unchanged, schema identical |
+| 25 rounds on PostgreSQL: 9 operations at once (analyses, a new comment, sweep, a person deciding) | Never more than one automatic task, no message left waiting, no deadlock |
+| Browser, 800 and 375 px | Settings, review, Done by AI, task board, activity, website message filed and read by the running server |
+| Labelled messages, stand-in | [COMMUNICATION_EVALUATION](../project-intelligence/COMMUNICATION_EVALUATION.md) |
+
+**Independent review:** 14 findings, 6 of them serious: repeated requests dropped, two tasks from overlapping analyses, one suspicious message silencing others, failures without retry, money and sender judged only by what the AI quoted. All fixed, each with a test, and checked again with the reviewer's own scripts. The fixes themselves were not reviewed by a second person or agent.
+
+Found in the browser and fixed: the AI's work was shown as "Former member" in the activity.
+
+Not tested: Claude, live Gmail, production data, screen readers.

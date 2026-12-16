@@ -49,8 +49,7 @@ describe("dedupe across members", () => {
     const second = await analyzeThread(sb.threadId, project);
     assert.equal(first.status, "COMPLETED");
     assert.ok((first.created ?? 0) >= 3);
-    assert.equal(second.created, 0, "the copy in the second mailbox adds nothing");
-    assert.equal(second.suppressed, first.created);
+    assert.deepEqual([second.status, second.reason], ["SKIPPED", "no new messages"], "the copy in the second mailbox is the same event: it is not even sent to the AI");
     const dupes = (await pool.query(`SELECT type, count(*)::int n FROM ai_project_suggestion WHERE project_id=$1 GROUP BY type HAVING count(*) > 1`, [project])).rows;
     assert.deepEqual(dupes, []);
     // a decided suggestion is not re-proposed by the other copy either
@@ -76,7 +75,7 @@ describe("dedupe across members", () => {
     assert.ok(rowsAfterFirst >= 1);
     await pool.query(`UPDATE email_thread SET content_hash='changed-again' WHERE id=$1`, [threadId]);
     const again = await analyzeThread(threadId, project);
-    assert.equal(again.created, 0, "nothing new was said");
+    assert.deepEqual([again.status, again.reason], ["SKIPPED", "no new messages"], "nothing new was said");
     assert.equal(await count(pool, q, [threadId]), rowsAfterFirst);
   });
 

@@ -1,16 +1,16 @@
 import { z } from "zod";
-import { EMAIL_CATEGORIES, STATEMENT_KINDS, SUGGESTION_TYPES } from "@/lib/intelligence/types";
+import { EMAIL_CATEGORIES, INTENTS, STATEMENT_KINDS, SUGGESTION_TYPES } from "@/lib/intelligence/types";
 
 /**
  * The single structured output of one thread analysis. Claude never sees database ids: it refers to
  * context items by short refs (P, T3, M2, U1, E4) that the server maps back after validation.
  * Every field is required (nullable instead of optional) so the schema works with structured outputs.
  */
-export const PROMPT_VERSION = "pi-analysis-2026-12-08.1";
+export const PROMPT_VERSION = "pi-analysis-2026-12-16.1";
 
 export const EvidenceSchema = z.object({
-  messageRef: z.string().describe("ref of the email the quote comes from, e.g. E2"),
-  quote: z.string().describe("verbatim excerpt, at most 300 characters, copied exactly from that email"),
+  messageRef: z.string().describe("ref of the message the quote comes from, e.g. E2; at least one quote must come from a message marked new"),
+  quote: z.string().describe("verbatim excerpt, at most 300 characters, copied exactly from that message, in its original language"),
 });
 
 export const SuggestionSchema = z.object({
@@ -33,6 +33,13 @@ export const SuggestionSchema = z.object({
   contradictions: z.array(z.string()),
   scopeImpact: z.enum(["NONE", "IN_SCOPE", "POSSIBLY_OUT_OF_SCOPE", "OUT_OF_SCOPE", "UNKNOWN"]),
   financialImpact: z.enum(["NONE", "POSSIBLE", "YES", "UNKNOWN"]),
+  intent: z.enum(INTENTS).describe("what this one item is about"),
+  scopeRefs: z.array(z.string()).describe("S-refs of the approved scope that cover this work, or X-refs of the exclusion it falls under; empty when none does"),
+  match: z.enum(["NONE", "POSSIBLE", "SAME"]).describe("SAME: an existing task already covers exactly this; POSSIBLE: one might; NONE: checked, none does"),
+  similarTaskRef: z.string().nullable().describe("T-ref of that task when match is SAME or POSSIBLE"),
+  clear: z.boolean().describe("true when a developer or designer could start from this without asking the client anything"),
+  weight: z.number().nullable().describe("effort of new work: 1 very small, 2 small, 3 standard, 5 large, 8 very large, 13 major; null when not new work"),
+  acceptanceCriteria: z.array(z.string()).describe("for new work: 1 to 5 checks that show it is done, only from what was asked; else empty"),
   commercialNote: z.string().nullable().describe("commercial consequence to review (e.g. may need a change order); never an invented amount"),
 });
 

@@ -121,6 +121,7 @@ export function cleanText(text: string): string {
 }
 
 const INJECTION_PATTERNS = [
+  /تجاهل[^.\n]{0,40}(?:التعليمات|الأوامر|القواعد)/,
   /ignore (all |any )?(previous|prior|above) (instructions|prompts?)/i,
   /\b(system prompt|you are (now )?(an? )?(ai|assistant|language model))\b/i,
   /\b(approve|mark|set) (this|all|the) (suggestions?|tasks?|invoices?|payments?) (as )?(approved|paid|done|complete)/i,

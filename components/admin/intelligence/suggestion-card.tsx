@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, History, Mail, MessageSquareQuote, Pencil, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { EDITABLE, TYPE_LABELS, type SuggestionType } from "@/lib/intelligence/types";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, History, Link2, Mail, MessageSquareQuote, Pencil, RotateCcw, Sparkles, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { EDITABLE, REVIEW_REASONS, SCOPE_LABELS, TYPE_LABELS, type ReviewReason, type Scope, type SourceType, type SuggestionType } from "@/lib/intelligence/types";
 import { nextStatuses, SUGGESTED_STATUSES } from "@/lib/project-lifecycle";
 import { ApiError, call, day, Empty, ErrorNote, label, NotEnabled, OkNote, Rows, send, Tag, toneOf, useApi, when } from "@/components/admin/intelligence/shared";
 import { ThreadDrawer } from "@/components/admin/intelligence/thread-drawer";
@@ -16,11 +16,13 @@ export type Suggestion = {
   evidence: { emailRef: string; messageId: string; quote: string }[] | null; reasoning: string; confidence: string; priority: string; risk: string;
   restricted_financial: boolean; contractual: boolean; model: string; prompt_version: string;
   execution_result: Record<string, unknown> | null; execution_error: string | null; executed_at: string | null; reverted_at?: string | null; expires_at: string | null; created_at: string;
+  source_type?: SourceType | null; scope?: Scope | null; review_reasons?: ReviewReason[]; automatic?: "READY" | "APPLIED" | null;
+  similar_task_id?: string | null; similar_task_title?: string | null; similar_task_status?: string | null;
 };
 type Decision = { decision: string; note: string; feedback: string | null; created_at: string; actor_name: string | null };
 type Detail = { suggestion: Suggestion; decisions: Decision[]; canApprove: boolean; approveBlockedReason: string | null };
 
-const FIELD_LABELS: Record<string, string> = { title: "Title", description: "Description", note: "Note", status: "Status", dueAt: "Due date", dueDate: "Due date", assigneeId: "Assignee", milestoneId: "Milestone" };
+const FIELD_LABELS: Record<string, string> = { title: "Title", description: "Description", note: "Note", status: "Status", dueAt: "Due date", dueDate: "Due date", assigneeId: "Assignee", milestoneId: "Milestone", priority: "Priority", weight: "Weight", addTask: "Also create the task" };
 /** payload key → snapshot key, for the current → proposed comparison */
 const SNAPSHOT_KEY: Record<string, string> = { title: "title", description: "description", status: "status", dueAt: "due_at", dueDate: "due_date", assigneeId: "assignee_id" };
 const TASK_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"];
@@ -30,7 +32,7 @@ const FEEDBACK = [["USEFUL", "Useful"], ["NOT_USEFUL", "Not useful"], ["WRONG_PR
 
 /* ───────────── project members / milestones (names for ids, options for the edit form) ───────────── */
 
-type ProjectRefs = { members: { id: string; name: string }[]; milestones: { id: number | string; title: string }[] };
+type ProjectRefs = { members: { id: string; name: string }[]; milestones: { id: number | string; title: string }[]; tasks: { id: number | string; title: string; status: string }[] };
 const refsCache = new Map<string, Promise<ProjectRefs | null>>();
 function useProjectRefs(projectId: string, needed: boolean) {
   const [refs, setRefs] = useState<ProjectRefs | null>(null);
@@ -39,7 +41,7 @@ function useProjectRefs(projectId: string, needed: boolean) {
     let live = true;
     let p = refsCache.get(projectId);
     if (!p) {
-      p = call<ProjectRefs>(`/api/admin/projects/${projectId}`).then((d) => ({ members: d.members ?? [], milestones: d.milestones ?? [] })).catch(() => null);
+      p = call<ProjectRefs>(`/api/admin/projects/${projectId}`).then((d) => ({ members: d.members ?? [], milestones: d.milestones ?? [], tasks: d.tasks ?? [] })).catch(() => null);
       refsCache.set(projectId, p);
     }
     p.then((r) => { if (live) setRefs(r); });
@@ -52,7 +54,8 @@ function show(key: string, value: unknown, refs: ProjectRefs | null): string {
   if (value === null || value === undefined || value === "") return "—";
   const v = String(value);
   if (key === "dueAt" || key === "dueDate") return day(v.slice(0, 10));
-  if (key === "status") return label(v);
+  if (key === "status" || key === "priority") return label(v);
+  if (key === "addTask") return v === "YES" ? "Yes" : "No";
   if (key === "assigneeId") return refs?.members.find((m) => m.id === v)?.name ?? "Another member";
   if (key === "milestoneId") return refs?.milestones.find((m) => String(m.id) === v)?.title ?? "A milestone";
   return v;
@@ -109,6 +112,9 @@ function EditForm({ s, refs, busy, onSubmit, onCancel }: { s: Suggestion; refs: 
         else if (k === "status") input = <select {...common}>{(s.type === "CHANGE_TASK_STATUS" ? TASK_STATUSES : projectStatuses(s)).map((st) => <option key={st} value={st}>{label(st)}</option>)}</select>;
         else if (k === "assigneeId") input = <select {...common}><option value="">Unassigned</option>{refs?.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>;
         else if (k === "milestoneId") input = <select {...common}><option value="">None</option>{refs?.milestones.map((m) => <option key={m.id} value={String(m.id)}>{m.title}</option>)}</select>;
+        else if (k === "priority") input = <select {...common}>{["LOW", "NORMAL", "HIGH"].map((p) => <option key={p} value={p}>{label(p)}</option>)}</select>;
+        else if (k === "weight") input = <input {...common} type="number" min={1} max={1000} step={1} required />;
+        else if (k === "addTask") input = <select {...common}><option value="NO">No, only record it</option><option value="YES">Yes, add it to the task board</option></select>;
         else input = <input {...common} maxLength={160} required={k === "title"} />;
         return <label key={k} className="gi-field" htmlFor={id(k)}><span>{FIELD_LABELS[k] ?? k}</span>{input}</label>;
       })}
@@ -136,13 +142,29 @@ function RejectForm({ busy, kind, onSubmit, onCancel }: { busy: boolean; kind: "
   );
 }
 
+/** "This is about a task we already have." */
+function LinkForm({ s, refs, busy, onSubmit, onCancel }: { s: Suggestion; refs: ProjectRefs | null; busy: boolean; onSubmit: (taskId: string) => void; onCancel: () => void }) {
+  return (
+    <form className="gi-edit" onSubmit={(e) => { e.preventDefault(); onSubmit(String(new FormData(e.currentTarget).get("task") ?? "")); }}>
+      <label className="gi-field"><span>Which task is this about?</span>
+        <select name="task" required defaultValue={s.similar_task_id ?? ""} key={refs ? "loaded" : "loading"}><option value="">{refs ? "Choose a task" : "Loading…"}</option>{refs?.tasks.map((t) => <option key={t.id} value={String(t.id)}>{t.title} ({label(t.status)})</option>)}</select>
+      </label>
+      <p className="ga-small ga-muted">The message is linked to that task and this suggestion is closed. No new task is created.</p>
+      <div className="ga-actions">
+        <button className="ga-btn ga-btn-primary" disabled={busy || !refs}><Link2 size={15} />{busy ? "Linking…" : "Add to this task"}</button>
+        <button type="button" className="ga-btn ga-btn-ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 /**
  * One AI suggestion. Pending items look different from confirmed project data (dashed frame, "AI suggestion ·
  * pending review"); nothing changes in the project until a person with the right access approves it, and the
  * server re-checks that access on every decision.
  */
 export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread }: { s: Suggestion; showProject?: boolean; onChanged: (message?: string) => void; onOpenThread?: (threadId: string) => void }) {
-  const [mode, setMode] = useState<"idle" | "edit" | "reject" | "dismiss">("idle");
+  const [mode, setMode] = useState<"idle" | "edit" | "reject" | "dismiss" | "link">("idle");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
@@ -151,9 +173,11 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
   const [thanked, setThanked] = useState(false);
   const payload = s.approved_payload ?? s.original_payload ?? {};
   const pending = s.status === "PENDING";
-  const needsRefs = "assigneeId" in payload || "milestoneId" in payload || (mode === "edit" && (EDITABLE[s.type] ?? []).some((k) => k === "assigneeId" || k === "milestoneId"));
+  const needsRefs = "assigneeId" in payload || "milestoneId" in payload || mode === "link" || (mode === "edit" && (EDITABLE[s.type] ?? []).some((k) => k === "assigneeId" || k === "milestoneId"));
   const refs = useProjectRefs(s.project_id, needsRefs);
   const confidence = Math.round(Number(s.confidence) * 100);
+  const automatic = s.automatic === "APPLIED", linkable = ["CREATE_TASK", "FLAG_SCOPE_CHANGE", "CREATE_FOLLOW_UP"].includes(s.type);
+  const reasons = (s.review_reasons ?? []).filter((r) => r !== "NEEDS_DECISION");
   const hasDate = "dueAt" in payload || "dueDate" in payload;
 
   const act = async (body: Record<string, unknown>, success: string) => {
@@ -187,13 +211,14 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
   return (
     <article className={`gi-sugg ${pending ? "is-pending" : `is-${s.status.toLowerCase()}`}`} aria-label={`${pending ? "Pending AI suggestion" : "AI suggestion"}: ${s.title}`}>
       <header className="gi-sugg-head">
-        <span className="gi-ai-label"><Sparkles size={13} aria-hidden="true" />{pending ? "AI suggestion · pending review" : `AI suggestion · ${label(s.status)}`}</span>
+        <span className="gi-ai-label"><Sparkles size={13} aria-hidden="true" />{automatic ? (s.reverted_at ? "Done by AI · undone" : "Done by AI") : pending ? "AI suggestion · pending review" : `AI suggestion · ${label(s.status)}`}</span>
         <span className="gi-tags">
           <Tag tone="violet">{TYPE_LABELS[s.type] ?? label(s.type)}</Tag>
           {s.priority !== "NORMAL" && s.priority !== "LOW" && <Tag tone={toneOf(s.priority)}>{label(s.priority)} priority</Tag>}
           {s.risk !== "LOW" && <Tag tone={s.risk === "HIGH" ? "red" : "amber"}>{label(s.risk)} risk</Tag>}
           {s.contractual && <Tag tone="amber" title="Touches the agreed scope, deadline or contract">contractual</Tag>}
           {s.restricted_financial && <Tag tone="red" title="Visible to finance access only">finance only</Tag>}
+          {s.scope && s.scope !== "UNCERTAIN" && <Tag tone={s.scope === "IN_SCOPE" ? "green" : "amber"} title={typeof payload.scopeBasis === "string" ? `Approved plan: ${payload.scopeBasis}` : undefined}>{SCOPE_LABELS[s.scope]}</Tag>}
           {!s.supported && <Tag title="Approving records it; nothing in the project changes">record only</Tag>}
         </span>
       </header>
@@ -210,7 +235,7 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
       {(hasDate && payload.dateIsCommitment === false) || payload.scopeImpact || payload.financialImpact || payload.commercialNote || (Array.isArray(payload.contradictions) && payload.contradictions.length > 0) ? (
         <div className="gi-flags">
           {hasDate && payload.dateIsCommitment === false && <Tag tone="blue">Client preference, not a commitment</Tag>}
-          {typeof payload.scopeImpact === "string" && payload.scopeImpact !== "NONE" && <Tag tone={payload.scopeImpact === "OUT_OF_SCOPE" ? "amber" : "muted"}>Scope: {label(payload.scopeImpact)}</Tag>}
+          {!s.scope && typeof payload.scopeImpact === "string" && payload.scopeImpact !== "NONE" && <Tag tone={payload.scopeImpact === "OUT_OF_SCOPE" ? "amber" : "muted"}>Scope: {label(payload.scopeImpact)}</Tag>}
           {typeof payload.financialImpact === "string" && payload.financialImpact !== "NO" && <Tag tone={payload.financialImpact === "YES" ? "amber" : "muted"}>Financial impact: {label(payload.financialImpact)}</Tag>}
           {typeof payload.commercialNote === "string" && payload.commercialNote && <p className="ga-small"><strong>Commercial note:</strong> {payload.commercialNote}</p>}
           {Array.isArray(payload.contradictions) && payload.contradictions.length > 0 && (
@@ -219,10 +244,18 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
         </div>
       ) : null}
 
+      {["LINK_TO_TASK", "REVIEW_TASK"].includes(s.type) && typeof s.current_snapshot?.title === "string" && <p className="ga-small">Task: <Link href={`/admin/projects/${s.project_id}?tab=tasks`}>{s.current_snapshot.title}</Link></p>}
+      {pending && reasons.length > 0 && (
+        <div className="gi-why ga-small"><strong>Why this waits for you</strong><ul>{reasons.map((r) => <li key={r}>{REVIEW_REASONS[r] ?? label(r)}</li>)}</ul></div>
+      )}
+      {pending && s.similar_task_id && s.similar_task_title && (
+        <p className="gi-similar ga-small">Similar {s.similar_task_status === "DONE" ? "finished" : "open"} task: <Link href={`/admin/projects/${s.project_id}?tab=tasks`}>{s.similar_task_title}</Link>
+          {linkable && mode === "idle" && <button type="button" className="ga-btn ga-btn-ghost gx-chip-btn" disabled={busy} onClick={() => act({ action: "link", taskId: s.similar_task_id }, "Added to the existing task.")}><Link2 size={13} />Add to this task</button>}</p>
+      )}
       {!!s.evidence?.length && (
         <div className="gi-evidence">
           <span className="gi-evidence-label"><MessageSquareQuote size={14} aria-hidden="true" />Evidence</span>
-          {s.evidence.map((e, i) => <blockquote key={`${e.messageId}-${i}`}>{e.quote}</blockquote>)}
+          {s.evidence.map((e, i) => <blockquote key={`${e.messageId}-${i}`}><span dir="auto">{e.quote}</span></blockquote>)}
         </div>
       )}
       <p className="gi-source ga-small">
@@ -242,14 +275,17 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
               onClick={() => act({ action: "approve" }, s.supported ? "Approved and applied." : "Approved and recorded.")}><Check size={15} />{busy ? "Applying…" : "Approve"}</button>
             {blocked && <small id={`blocked-${s.id}`} className="ga-muted">{blocked}</small>}
           </span>
+          {s.type === "FLAG_SCOPE_CHANGE" && typeof payload.title === "string" && <button type="button" className="ga-btn ga-btn-ghost" disabled={busy || Boolean(blocked)} onClick={() => act({ action: "approve", edited: { addTask: "YES" } }, "Approved, and the task was created.")}><Check size={14} />Approve &amp; create task</button>}
+          {linkable && <button type="button" className="ga-btn ga-btn-ghost" disabled={busy} onClick={() => setMode("link")}><Link2 size={14} />About an existing task</button>}
           {(EDITABLE[s.type] ?? []).length > 0 && <button type="button" className="ga-btn ga-btn-ghost" disabled={busy || Boolean(blocked)} onClick={() => setMode("edit")}><Pencil size={14} />Edit &amp; approve</button>}
           <button type="button" className="ga-btn ga-btn-ghost" disabled={busy} onClick={() => setMode("reject")}><X size={14} />Reject</button>
           <button type="button" className="ga-btn ga-btn-ghost" disabled={busy} onClick={() => setMode("dismiss")}>Dismiss</button>
         </div>
       )}
+      {pending && mode === "link" && <LinkForm s={s} refs={refs} busy={busy} onCancel={() => setMode("idle")} onSubmit={(taskId) => act({ action: "link", taskId }, "Added to the existing task.")} />}
       {pending && mode === "edit" && <EditForm s={s} refs={refs} busy={busy} onCancel={() => setMode("idle")} onSubmit={(edited, note) => act({ action: "approve", ...(Object.keys(edited).length ? { edited } : {}), note }, "Your version was approved and applied.")} />}
       {pending && (mode === "reject" || mode === "dismiss") && <RejectForm kind={mode} busy={busy} onCancel={() => setMode("idle")} onSubmit={(note, fb) => act({ action: mode, note, ...(fb ? { feedback: fb } : {}) }, mode === "reject" ? "Rejected." : "Dismissed.")} />}
-      {s.status === "APPLIED" && s.supported && !s.reverted_at && (
+      {s.status === "APPLIED" && s.supported && !s.reverted_at && !s.execution_result?.linkedId && s.type !== "LINK_TO_TASK" && (
         <div className="gi-sugg-actions">
           <button type="button" className="ga-btn ga-btn-ghost" disabled={busy} onClick={() => { if (window.confirm("Undo this change? It only works if nobody changed the record since.")) act({ action: "revert" }, "Reverted."); }}><RotateCcw size={14} />Revert</button>
         </div>
@@ -276,11 +312,12 @@ export function SuggestionCard({ s, showProject = false, onChanged, onOpenThread
 
 /* ───────────── list ───────────── */
 
-export type SuggestionView = "pending" | "decisions" | "follow_ups" | "risks" | "all";
+export type SuggestionView = "automatic" | "scope" | "duplicates" | "pending" | "decisions" | "follow_ups" | "risks" | "all";
 const PAGE = 20;
 const EMPTY: Record<SuggestionView, string> = {
   pending: "Nothing is waiting for review.", decisions: "No client decisions or approvals were picked up yet.",
   follow_ups: "No follow-ups suggested.", risks: "No risks, blockers or scope changes flagged.", all: "No AI suggestions yet.",
+  automatic: "The AI has not done anything by itself.", scope: "No requests outside the approved plans.", duplicates: "Nothing looks like a duplicate.",
 };
 
 /** Paged list of suggestions for a view, optionally filtered by project, type and status. Owns the thread drawer, and the page number unless given one. */

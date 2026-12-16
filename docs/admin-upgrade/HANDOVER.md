@@ -1,18 +1,21 @@
 # Handover
 
-**Current wave:** Wave 4 (project plan import) on branch `wave-4-project-planning`, from `main` at `c63f707` (contains Wave 3). Not deployed.
-**State, 16 Dec 2026:** code complete in `lib/planning`, `components/admin/plans`, `app/api/admin/projects/[id]/plans`; 546 tests pass. See [WAVE_4_REPORT.md](WAVE_4_REPORT.md).
+**Current wave:** Wave 5 (communication intelligence) on branch `wave-5-communication-intelligence`, from `main` at `c34b496` (contains Wave 4). Not committed, not deployed.
+**State, 16 Dec 2026:** complete and tested; automatic tasks are off by default. Real AI quality not measured. See [WAVE_5_REPORT.md](WAVE_5_REPORT.md).
+**Where:** `lib/intelligence/{events,context,analysis,policy,automatic}.ts`; flow in [COMMUNICATION_PIPELINE](../project-intelligence/COMMUNICATION_PIPELINE.md), rules in [AUTOMATION_POLICY](../project-intelligence/AUTOMATION_POLICY.md).
 
 ## Exact next action
 
-1. Run `npm run db:migrate` on production **before** the new version starts: the project page reads the new dependency table.
-2. Wave 3 still needs its accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md), then the live test in step 7.
-3. Measure planning with a real model: `npm run planning:eval` (WAVE_4_REPORT, section 17).
+1. Run `npm run db:migrate` on production **before** the new version of web server and worker starts (Waves 4 and 5 both add tables the pages read).
+2. Run `INTELLIGENCE_EVAL_LIVE=1 npm run communication:eval`. Only with 95% precision for automatic tasks or better: set `AI_AUTO_TASKS_ENABLED=true` and try one project.
+3. Wave 3 still needs its accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md), then the live test in step 7.
+4. Measure planning with a real model: `npm run planning:eval` (WAVE_4_REPORT, section 17).
 
 ## Read these
 
 | Document | For |
 | --- | --- |
+| [WAVE_5_REPORT.md](WAVE_5_REPORT.md) | What Wave 5 built, what is proven, what is left |
 | [WAVE_4_REPORT.md](WAVE_4_REPORT.md) | What Wave 4 built, what is proven, what is left |
 | [WAVE_3_REPORT.md](WAVE_3_REPORT.md) | What Wave 3 built, what is proven, what is left |
 | [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md) | How demo hosting works |
@@ -83,4 +86,4 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 3 are built; Wave 3 awaits its live test. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 5 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude. Wave 6 is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.

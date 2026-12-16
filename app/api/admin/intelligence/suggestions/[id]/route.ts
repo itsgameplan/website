@@ -1,4 +1,4 @@
-import { approveSuggestion, feedbackSuggestion, getSuggestion, rejectSuggestion, revertSuggestion } from "@/lib/intelligence/suggestions";
+import { approveSuggestion, feedbackSuggestion, getSuggestion, linkSuggestionToTask, rejectSuggestion, revertSuggestion } from "@/lib/intelligence/suggestions";
 import { AccessError, isId } from "@/lib/intelligence/access";
 import { readJson, withUser } from "@/lib/intelligence/http";
 
@@ -9,7 +9,7 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, ma
 export async function GET(req: Request, { params }: Ctx) { return withUser(req, "suggestion", async (user) => getSuggestion(user, valid((await params).id))); }
 
 /**
- * POST {action:"approve", edited?, note?} | {action:"reject"|"dismiss", note?, feedback?} | {action:"feedback", feedback, note?} | {action:"revert"}
+ * POST {action:"approve", edited?, note?} | {action:"reject"|"dismiss", note?, feedback?} | {action:"feedback", feedback, note?} | {action:"link", taskId} | {action:"revert"}
  * Approval is enforced here, on the server, against the approver's current role; the browser's view is never trusted.
  */
 export async function POST(req: Request, { params }: Ctx) {
@@ -21,6 +21,7 @@ export async function POST(req: Request, { params }: Ctx) {
       case "reject": return rejectSuggestion(user, id, "REJECT", text(b.note, 1000), typeof b.feedback === "string" ? b.feedback : null);
       case "dismiss": return rejectSuggestion(user, id, "DISMISS", text(b.note, 1000), typeof b.feedback === "string" ? b.feedback : null);
       case "feedback": await feedbackSuggestion(user, id, String(b.feedback ?? ""), text(b.note, 1000)); return { ok: true };
+      case "link": return linkSuggestionToTask(user, id, b.taskId);
       case "revert": return revertSuggestion(user, id);
       default: throw new AccessError("Unknown action.", 400);
     }

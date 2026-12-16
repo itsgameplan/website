@@ -156,5 +156,5 @@ test("scheduleRecurring enqueues each time bucket once", async () => {
   await scheduleRecurring(monday6);
   await scheduleRecurring(new Date("2026-12-07T06:10:00Z"));
   const kinds = (await db.pool.query(`SELECT kind, count(*)::int n FROM intelligence_job GROUP BY kind ORDER BY kind`)).rows;
-  assert.deepEqual(Object.fromEntries(kinds.map((r) => [r.kind, r.n])), { DIGEST: 3, EXPIRE_SUGGESTIONS: 1, FOLLOW_UP_SCAN: 1, GMAIL_RECONCILE_ALL: 1, RETENTION_SWEEP: 1 });
+  assert.deepEqual(Object.fromEntries(kinds.map((r) => [r.kind, r.n])), { COMMUNICATION_SWEEP: 1, DIGEST: 3, EXPIRE_SUGGESTIONS: 1, FOLLOW_UP_SCAN: 1, GMAIL_RECONCILE_ALL: 1, RETENTION_SWEEP: 1 });
 });

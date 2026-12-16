@@ -62,6 +62,8 @@ Built on 16 Dec 2026, not deployed: [WAVE_4_REPORT.md](WAVE_4_REPORT.md).
 
 ## Wave 5: communication intelligence
 
+Built on 16 Dec 2026, off by default: [WAVE_5_REPORT.md](WAVE_5_REPORT.md). Real-model quality still to be measured.
+
 - Extend the existing pipeline. Sources: portal comments, project discussion, shared Gmail threads whose owner allows AI, and website enquiries explicitly tied to a project.
 - Clear in-scope request → one `TODO` with a short acceptance check. Concern → an investigation task without a guessed cause. Thanks or small talk → nothing. Unclear, commercial or out-of-scope → the existing review queue, with no weight counted until accepted.
 - Always need approval: deadlines, contract values, payments, scope, closing tasks, ownership, anything sent to a client.
