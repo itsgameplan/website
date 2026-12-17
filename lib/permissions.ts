@@ -17,9 +17,9 @@ export const canSeeFinance = (user: AppUser) => isAdmin(user) || user.role === "
 export async function requireUser(reqHeaders?: Headers): Promise<AppUser> {
   const session = await auth.api.getSession({ headers: reqHeaders ?? (await headers()) }).catch(() => null);
   if (!session) throw new PermissionError("Unauthorized.", 401);
-  const row = await prisma.app_user_role.findFirst({ where: { user_id: session.user.id, disabled_at: null }, select: { role: true } });
+  const row = await prisma.app_user_role.findFirst({ where: { user_id: session.user.id, disabled_at: null }, select: { role: true, user: { select: { name: true, email: true } } } });
   if (!row) throw new PermissionError("Access denied.", 403);
-  return { id: session.user.id, name: session.user.name, email: session.user.email, role: row.role as AppRole };
+  return { id: session.user.id, ...row.user, role: row.role as AppRole };
 }
 
 export async function requireAdmin(reqHeaders?: Headers): Promise<AppUser> {

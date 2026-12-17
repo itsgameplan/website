@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
+import { AdminGate, PanelSkeleton } from "@/components/admin/admin-gate";
 import { ProjectView } from "@/components/admin/views/project";
 
 async function ProjectContent({ params }: { params: Promise<{ id: string }> }) {
@@ -8,5 +8,5 @@ async function ProjectContent({ params }: { params: Promise<{ id: string }> }) {
 }
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<AdminLoading />}><ProjectContent params={params} /></Suspense>;
+  return <Suspense fallback={<PanelSkeleton />}><ProjectContent params={params} /></Suspense>;
 }

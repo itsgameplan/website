@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LayoutGrid, LogOut, Mail, MonitorPlay, Settings, Sparkles } from "lucide-react";
+import { Bell, BriefcaseBusiness, ChartNoAxesCombined, ChevronDown, Inbox, LayoutDashboard, LogOut, Mail, MonitorPlay, Settings, Sparkles, UserPen } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { NotificationBell } from "@/components/admin/notification-bell";
-import { QualityPicker } from "@/components/admin/quality";
 import { ThemePicker } from "@/components/admin/theme-picker";
+import { SidePanel } from "@/components/ui/side-panel";
 
 const SECTIONS = [
   { href: "/admin/dashboard", label: "Dashboard", Icon: LayoutDashboard, admin: false, finance: false },
@@ -20,9 +20,10 @@ const SECTIONS = [
   { href: "/admin/settings", label: "Settings", Icon: Settings, admin: true, finance: false },
 ];
 
+const PANEL_LABELS = { menu: "Admin sections", collapse: "Collapse the menu", expand: "Expand the menu" };
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-/** Top bar + side panel shared by every admin page. */
+/** Side panel + top bar shared by every admin page. */
 export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children }: { user: { name: string; email: string; role?: string }; unread?: number; dbTarget?: "local" | "production" | null; children: ReactNode }) {
   const path = usePathname();
   const [unread, setUnread] = useState(initialUnread);
@@ -42,15 +43,14 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
   const finance = admin || user.role === "FINANCE";
   const sales = user.role === "SALES";
   const signOut = async () => { await authClient.signOut(); window.location.assign("/admin/login"); };
+  const items = SECTIONS.filter((section) => (!section.admin || admin || (sales && section.sales)) && (!section.finance || finance))
+    .map(({ href, label, Icon }) => ({ href, label, Icon, badge: href === "/admin/notifications" ? unread : undefined }));
+  const at = items.findIndex(({ href }) => (href === "/admin" ? path === "/admin" : path.startsWith(href)));
   return (
-    <div className="ga-shell">
-      <header className="ga-top">
-        <Link href="/admin/dashboard" className="gx-brand" aria-label="Gameplan workspace home">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/gameplan-logo-white.png" alt="Gameplan" width={120} height={30} />
-        </Link>
-        <div className="gx-top-bar">
-          <span className="gx-top-chip"><LayoutGrid size={15} aria-hidden="true" />Workspace</span>
+    <div className="sp-shell">
+      <SidePanel items={items} at={at} home="/admin/dashboard" labels={PANEL_LABELS} />
+      <div className="sp-col">
+        <header className="ga-top">
           {dbTarget && (
             <span className={`gx-db gx-db-${dbTarget}`} title={`DATABASE_TARGET=${dbTarget} (switch with npm run db:local / db:production)`}>
               <i aria-hidden="true" />{dbTarget === "local" ? "Local" : "Production"}
@@ -68,26 +68,13 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
               </summary>
               <div className="gx-me-pop">
                 <span className="ga-muted ga-small">{user.email}</span>
-                <QualityPicker />
+                <Link href="/admin/settings/profile" className="ga-btn ga-btn-ghost"><UserPen size={15} />Your profile</Link>
                 <Link href="/admin/settings/email" className="ga-btn ga-btn-ghost"><Mail size={15} />Email settings</Link>
                 <button type="button" className="ga-btn ga-btn-ghost" onClick={signOut}><LogOut size={15} />Sign out</button>
               </div>
             </details>
           </div>
-        </div>
-      </header>
-      <div className="ga-frame">
-        <nav className="ga-side" aria-label="Admin sections">
-          {SECTIONS.filter((section) => (!section.admin || admin || (sales && section.sales)) && (!section.finance || finance)).map(({ href, label, Icon }, i) => {
-            const on = href === "/admin" ? path === "/admin" : path.startsWith(href);
-            return (
-              <Link key={href} href={href} prefetch className={`ga-side-link ${on ? "is-on" : ""}`} aria-current={on ? "page" : undefined} style={{ ["--i" as string]: i }}>
-                <Icon size={17} aria-hidden="true" /><span>{label}</span>
-                {href === "/admin/notifications" && unread > 0 && <span className="ga-count gx-pulse">{unread}</span>}
-              </Link>
-            );
-          })}
-        </nav>
+        </header>
         <main className="ga-main">{children}</main>
       </div>
     </div>

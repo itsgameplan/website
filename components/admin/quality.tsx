@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { Gauge } from "lucide-react";
 import { isQuality, judgeFrames, MEASURED_KEY, QUALITY_EVENT, QUALITY_KEY, resolveQuality, stepDown, type Measured, type Quality, type QualityPreference, type Signals } from "@/lib/admin-quality";
 
 const root = () => document.documentElement;
@@ -101,27 +100,28 @@ export function QualityMonitor() {
   return null;
 }
 
-const OPTIONS: { value: QualityPreference; label: string; hint: string }[] = [
-  { value: "auto", label: "Auto", hint: "Picks for this device" },
-  { value: "high", label: "High", hint: "All effects" },
-  { value: "medium", label: "Balanced", hint: "No blur or looping motion" },
-  { value: "low", label: "Light", hint: "Fastest, minimal effects" },
-];
-const TIER_LABEL: Record<Quality, string> = { high: "High", medium: "Balanced", low: "Light" };
+const OPTIONS: QualityPreference[] = ["auto", "high", "medium", "low"];
+/** `using`: what "auto" picked, with {tier} for its name. */
+export type QualityLabels = { title: string; using: string; names: Record<QualityPreference, string>; hints: Record<Quality, string> };
+const ENGLISH: QualityLabels = {
+  title: "Display quality", using: "Auto is using {tier} on this device.",
+  names: { auto: "Auto", high: "High", medium: "Balanced", low: "Light" },
+  hints: { high: "All effects", medium: "No blur or looping motion", low: "Fastest, minimal effects" },
+};
 
-/** The display quality choice in the account menu (saved on this device). */
-export function QualityPicker() {
+/** The display quality choice in the theme menu (saved on this device). */
+export function QualityPicker({ labels = ENGLISH }: { labels?: QualityLabels }) {
   const mode = useQualityMode();
   const tier = useQuality();
   return (
-    <fieldset className="gx-quality">
-      <legend><Gauge size={14} aria-hidden="true" />Display quality</legend>
-      <div className="gx-quality-options" role="radiogroup" aria-label="Display quality">
+    <section className="gx-quality">
+      <h2 id="gx-quality-label">{labels.title}</h2>
+      <div className="gx-quality-options" role="radiogroup" aria-labelledby="gx-quality-label">
         {OPTIONS.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={mode === o.value} title={o.hint} className={mode === o.value ? "is-on" : ""} onClick={() => setQualityPreference(o.value)}>{o.label}</button>
+          <button key={o} type="button" role="radio" aria-checked={mode === o} className={mode === o ? "is-on" : ""} onClick={() => setQualityPreference(o)}>{labels.names[o]}</button>
         ))}
       </div>
-      <p className="ga-muted ga-small" aria-live="polite">{mode === "auto" ? `Auto is using ${TIER_LABEL[tier]} on this device.` : OPTIONS.find((o) => o.value === mode)?.hint}</p>
-    </fieldset>
+      <p className="ga-muted ga-small" aria-live="polite">{mode === "auto" ? labels.using.replace("{tier}", labels.names[tier]) : labels.hints[mode]}</p>
+    </section>
   );
 }

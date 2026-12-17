@@ -34,7 +34,8 @@ Checked on the server by `lib/permissions.ts` (staff), `lib/intelligence/access.
 | Private mailbox content | Own only | Own only | Own only | Own only | Own only | – | – |
 | Email shared with a project | Yes | Assigned | Assigned | Assigned | Assigned | – | – |
 | AI suggestions marked financial or contractual | Yes | With `can_view_finance` | Assigned | – | – | – | – |
-| Members and settings | Below own rank | – | – | – | – | – | – |
+| Change own name | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Members and settings, also a member's name and email | Below own rank | – | – | – | – | – | – |
 
 ## Project plans (Wave 4)
 

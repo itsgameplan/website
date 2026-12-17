@@ -32,8 +32,8 @@ export const scopeOf = (user: AppUser): Scope => ({ userId: user.id, admin: isAd
 export const currentUser = cache(async (): Promise<AppUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() }).catch(() => null);
   if (!session) return null;
-  const role = await prisma.app_user_role.findFirst({ where: { user_id: session.user.id, disabled_at: null }, select: { role: true } });
-  return role ? { id: session.user.id, name: session.user.name, email: session.user.email, role: role.role as AppRole } : null;
+  const role = await prisma.app_user_role.findFirst({ where: { user_id: session.user.id, disabled_at: null }, select: { role: true, user: { select: { name: true, email: true } } } });
+  return role ? { id: session.user.id, ...role.user, role: role.role as AppRole } : null;
 });
 
 /** Notifications that name an amount of money. */

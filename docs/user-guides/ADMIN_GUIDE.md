@@ -5,6 +5,8 @@
 
 - **Add someone:** Settings, Members. Choose the role, then pass on the first password privately. They change it under Change password.
 - **Roles:** Member sees assigned projects. Project manager also creates projects. Finance sees the money of assigned projects. Sales sees their own demos. You can only change people below your own rank.
+- **Correct someone's name or email:** Settings, Members, **Edit**. A new email is what they sign in with from then on; the password stays.
+- **Your own name and password:** your picture at the top right, **Your profile**.
 - **Project rights:** add people on the project's Overview, under Team. A manager edits a project only with edit rights there. Changing someone's role to or from a manager clears those rights, so give them again.
 - **Money:** Finance shows all projects, per currency. Details are in the [finance guide](FINANCE_GUIDE.md).
 - **Connections:** Settings, Integrations for GitHub and Cloudflare. [Setup checklist](../release/ADMIN_SETUP_CHECKLIST.md).

@@ -3,15 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleDashed, Mountain, Palette, Pyramid, Ribbon, Zap } from "lucide-react";
 import { setBackground, setTheme, useBackground, useTheme } from "@/components/admin/appearance";
+import { QualityPicker, type QualityLabels } from "@/components/admin/quality";
 import { BACKGROUNDS, THEMES } from "@/lib/admin-theme";
 
 const ICONS = { neon: Zap, ribbon: Ribbon, dunes: Mountain, prism: Pyramid, void: CircleDashed };
 
 /** `names`: theme and background names by id, where they differ from the English ones. */
-export type ThemePickerLabels = { button: string; theme: string; background: string; names?: Record<string, string> };
-const ENGLISH: ThemePickerLabels = { button: "Change theme and background", theme: "Theme", background: "Background" };
+export type ThemePickerLabels = { button: string; theme: string; background: string; names?: Record<string, string>; quality?: QualityLabels };
+const ENGLISH: ThemePickerLabels = { button: "Change theme, background and display quality", theme: "Theme", background: "Background" };
 
-/** The theme and background selector in the admin's top bar and in the client portal's side bar. */
+/** The theme, background and display quality menu of the admin and the client portal. */
 export function ThemePicker({ labels = ENGLISH }: { labels?: ThemePickerLabels }) {
   const theme = useTheme(), background = useBackground();
   const [open, setOpen] = useState(false);
@@ -50,6 +51,7 @@ export function ThemePicker({ labels = ENGLISH }: { labels?: ThemePickerLabels }
               );
             })}
           </section>
+          <QualityPicker labels={labels.quality} />
         </div>
       )}
     </div>
