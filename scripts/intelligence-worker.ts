@@ -7,6 +7,8 @@ export {};
 
 async function main() {
   const once = process.argv.includes("--once");
+  // the worker signs nobody in, but needs the same database and integration settings as the website
+  (await import("@/lib/config-check")).reportConfig("worker");
   const { runWorker } = await import("@/lib/intelligence/worker");
   const { intelligenceFlags } = await import("@/lib/intelligence/flags");
   const { pool } = await import("@/lib/db");

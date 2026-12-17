@@ -22,6 +22,9 @@
 | GP-QA-016 | P3 | Fixed in 7B | Accessible names, roles, headings and target sizes |
 | GP-QA-017 | P3 | Fixed in 7B | Dashboard figures showed 0 before counting up |
 | GP-QA-018 | P3 | Open | Prisma's command line tool contains `effect` with a high advisory |
+| GP-QA-019 | P2 | Fixed in 7C | A production start without sign-in or database settings looked healthy |
+| GP-QA-020 | P3 | Fixed in 7C | No Node version was fixed and the host had no health address |
+| GP-QA-021 | P3 | Fixed in 7C | Storage settings and the public address were missing from `.env.example` |
 
 ## Details
 
@@ -44,6 +47,8 @@
 **GP-QA-009** · `lib/projects-http.ts`. Browsers always send `Origin` on writes from another site, and the session cookie is not sent with them, so it can't be used against anyone.
 
 **GP-QA-010** · `tests/intelligence/email-inbox.test.ts`. No assertion failed and no error was printed; 18 tests did not start. It passed alone three times and in the full runs before and after. Cause not proven; many in-process databases run at once.
+
+**GP-QA-019 to 021:** [FINAL_RELEASE_REPORT](../release/FINAL_RELEASE_REPORT.md), `tests/wave7c.test.ts`.
 
 **GP-QA-009, 011 to 018:** details and evidence are in [WAVE_7B_REPORT](WAVE_7B_REPORT.md) and the reports it links. 009, 011, 012 and 013 have tests in `tests/wave7b.test.ts`; 015 to 017 were checked in the browser.
 

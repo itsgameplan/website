@@ -144,3 +144,13 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Redesign of plan review, settings, intelligence, portal | **Open** | [UI_UX_REVIEW](../final-review/UI_UX_REVIEW.md) |
 | Duplicate code, large files | **Open** | [CLEAN_CODE_REPORT](../final-review/CLEAN_CODE_REPORT.md) |
 | Independent review | **Open** | – |
+
+## Wave 7C
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Settings audit and start check | Done | `lib/config-check.ts`, `tests/wave7c.test.ts` |
+| Health address, Node version | Done | `app/api/health`, `package.json` |
+| Migration, dump and restore rehearsal | Done | [DATABASE_MIGRATION_GUIDE](../release/DATABASE_MIGRATION_GUIDE.md) |
+| Release documents and seven role guides | Done | [release](../release/FINAL_RELEASE_REPORT.md), [guides](../user-guides) |
+| Live checks, independent review | **Open** | [KNOWN_LIMITATIONS](../release/KNOWN_LIMITATIONS.md) |
