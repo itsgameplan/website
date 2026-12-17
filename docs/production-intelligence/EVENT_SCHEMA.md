@@ -22,7 +22,7 @@ Version 1. The code that decides is `packages/ai-telemetry/src/contract.ts`; the
 | `sessionRef` | all | 16 to 128 characters, made up. Never a name, address, phone or account number |
 | `feature`, `intent` | all | Names from the project's list, such as `support_chat`. Others are stored as `unlisted` |
 | `provider`, `model` | call | Required |
-| `modelVersion`, `providerRequestId` | call | Optional. The same answer under two event ids counts once |
+| `modelVersion`, `providerRequestId` | call | Optional. The same answer under two event ids counts once, if the provider's id has 16 characters or more |
 | `tokens` | call | `input` and `output` required, `null` when the provider didn't say. `cacheRead`, `cacheWrite`, `cacheWriteLong`, `reasoning` optional |
 | `units` | call | `webSearch`, `fileSearch`, `codeExecution`, `mapsGrounding`, `imageGeneration` |
 | `billing` | call | `tier`: standard, batch, flex, fast, priority, other. `regional`: true or false |
@@ -56,5 +56,5 @@ Version 1. The code that decides is `packages/ai-telemetry/src/contract.ts`; the
 | 401 | Key missing, wrong or revoked | No |
 | 403 | Monitoring is off | No |
 | 413, 415, 422 | Too large, not JSON, not valid | No |
-| 429 | More than 600 requests a minute per application | After `Retry-After` |
+| 429 | More than 6,000 requests or 60,000 events a minute per application | After `Retry-After` |
 | 503 | Not stored | Yes, with the same ids |

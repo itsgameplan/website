@@ -35,7 +35,7 @@ export async function listPrices(): Promise<PriceView[]> {
 
 /** Models that were called without a price, the most used first: what an admin has to look up. */
 export async function unpricedModels() {
-  const { rows } = await pool.query<{ provider: string; model: string; billing_tier: string; calls: number; first: string }>(`SELECT provider,model,billing_tier,count(*)::int AS calls,min(occurred_at) AS first FROM ai_usage_event WHERE cost_basis='UNPRICED' GROUP BY provider,model,billing_tier ORDER BY calls DESC LIMIT 50`);
+  const { rows } = await pool.query<{ provider: string; model: string; billing_tier: string; calls: number; first: string }>(`SELECT provider,model,COALESCE(billing_tier,'standard') AS billing_tier,count(*)::int AS calls,min(occurred_at) AS first FROM ai_usage_event WHERE cost_basis='UNPRICED' GROUP BY 1,2,3 ORDER BY calls DESC LIMIT 50`);
   return rows.map((r) => ({ ...r, first: new Date(r.first).toISOString() }));
 }
 

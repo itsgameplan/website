@@ -2,7 +2,7 @@
 
 ## What is never stored
 
-Prompts, answers, names, email addresses, phone numbers, IP addresses. There is no field for them and unknown fields are refused. Values that look like an address or a phone number are refused in `sessionRef`.
+Prompts, answers, names, email addresses, phone numbers, IP addresses. There is no field for them and unknown fields are refused. Values that look like an address or a phone number are refused in `sessionRef`. All ids of events, answers, tasks and sessions are scrambled with the server's secret. Names of providers and models are stored as sent, at most 100 per application, so an application must never put anything else there.
 
 ## What is stored
 

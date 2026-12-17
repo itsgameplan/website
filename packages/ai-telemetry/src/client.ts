@@ -70,6 +70,10 @@ export type GameplanTelemetry = {
   shutdown(): Promise<{ remaining: number }>;
 };
 
+/** Immediate mode: events that come while this many requests are under way go together in the next one. */
+const IN_FLIGHT = 4;
+/** A full queue is reported at most this often, with the number lost since. */
+const QUIET_MS = 10_000;
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"];
 /** The batch address, or undefined if the key must not be sent there. */
 function batchUrl(endpoint: string): string | undefined {
@@ -111,6 +115,11 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
   /** Events that wait. A delivery takes its events out of here, so no event is ever in two requests at a time. */
   let queue: TelemetryEvent[] = [];
   const running = new Set<Promise<unknown>>();
+  const waiting: { event: TelemetryEvent; done: (result: RecordResult) => void }[] = [];
+  let dropped = 0, toldAt = -Infinity;
+  function tellDropped(now = performance.now()) {
+    if (dropped && now - toldAt >= QUIET_MS) { toldAt = now; report("queue_full", "The queue is full: the oldest events were dropped.", { count: dropped }); dropped = 0; }
+  }
 
   /** Waits for the host to store them, but not forever. */
   async function handOver(events: TelemetryEvent[]) {
@@ -124,11 +133,12 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
     const lost = queue.splice(0, Math.max(0, queue.length - maxQueue));
     if (!lost.length) return;
     if (typeof onUndelivered === "function") await handOver(lost);
-    else report("queue_full", "The queue is full: the oldest events were dropped.", { count: lost.length });
+    else { dropped += lost.length; tellDropped(); }
   }
 
   async function deliver(events: TelemetryEvent[], insist: boolean): Promise<Verdict[]> {
-    const verdicts = await delivery.deliver(events, insist), failed = events.filter((_, i) => verdicts[i].status === "failed");
+    // a clock that is ahead: the event becomes valid by itself, so someone who stores events gets it back
+    const verdicts = (await delivery.deliver(events, insist)).map((v): Verdict => (v.code === "in_future" && typeof onUndelivered === "function" ? { status: "failed", code: v.code } : v)), failed = events.filter((_, i) => verdicts[i].status === "failed");
     for (const v of verdicts) if (v.status === "rejected") invalid(v.code ?? "rejected", v.field);
     if (failed.length) {
       const code = verdicts.find((v) => v.status === "failed")?.code ?? "failed";
@@ -145,6 +155,7 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
   }
   /** Buffered: sends a full group, one at a time, and sets the timer for the rest. */
   function more() {
+    pump();
     if (!buffered || !queue.length) return;
     if (queue.length >= flushAt && !running.size && !delivery.paused()) void ship(queue.splice(0, LIMITS.batchEvents));
     else if (flushIntervalMs && !timer) {
@@ -153,17 +164,25 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
     }
   }
 
+  /** During a pause the application doesn't wait. */
+  async function setAside(event: TelemetryEvent): Promise<RecordResult> {
+    if (typeof onUndelivered === "function") { await handOver([event]); return { status: "failed", code: "paused" }; }
+    await keep([event], false);
+    return { status: "queued", code: "paused" };
+  }
+  /** Immediate mode: sends what waits for a free request, older events with it. */
+  function pump() {
+    while (waiting.length && (delivery.paused() || running.size < IN_FLIGHT)) {
+      if (delivery.paused()) { for (const { event, done } of waiting.splice(0)) void setAside(event).then(done); return; }
+      const group = waiting.splice(0, LIMITS.batchEvents);
+      void ship([...group.map((g) => g.event), ...queue.splice(0, LIMITS.batchEvents - group.length)]).then((verdicts) => group.forEach(({ done }, i) => { const { status, code } = verdicts[i]; done({ status, ...(code ? { code } : {}) }); }));
+    }
+  }
+
   async function record({ event, rejection }: { event?: TelemetryEvent; rejection?: { code: string; field?: string } }): Promise<RecordResult> {
     if (!event) { invalid(rejection!.code, rejection!.field); return { status: "rejected", code: rejection!.code }; }
     if (buffered) { await keep([event], false); more(); return { status: "queued" }; }
-    if (delivery.paused()) {
-      if (typeof onUndelivered === "function") { await handOver([event]); return { status: "failed", code: "paused" }; }
-      await keep([event], false);
-      return { status: "queued", code: "paused" };
-    }
-    // older events travel along, in the same request
-    const [{ status, code }] = await ship([event, ...queue.splice(0, LIMITS.batchEvents - 1)]);
-    return { status, ...(code ? { code } : {}) };
+    return new Promise((done) => { waiting.push({ event, done }); pump(); });
   }
   const add = (type: EventType, input: unknown, fill?: unknown): Promise<RecordResult> => (enabled ? record(build(type, input, fill)) : Promise.resolve({ status: "disabled" }));
 
@@ -173,7 +192,8 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
       const durationMs = since(start);
       try {
         let found: Partial<ModelCallInput>;
-        try { found = { ...details() }; } catch { found = { outcome: "success" }; report("adapter_failed", "The adapter failed: the call is reported without its usage."); }
+        // what an adapter leaves out or doesn't know must not hide what is known here: the call returned, with this model
+        try { found = { outcome: "success", ...Object.fromEntries(Object.entries(details()).filter(([, v]) => v !== undefined)) }; } catch { found = { outcome: "success" }; report("adapter_failed", "The adapter failed: the call is reported without its usage."); }
         // the caller knows which model was asked for, even when the answer doesn't say
         if (found.model === "unknown") delete found.model;
         const { provider, model, billing, retryOf, eventId, workflowId, interactionId, sessionRef, feature, intent } = Object(meta) as ObserveMeta;
@@ -199,7 +219,8 @@ export function createGameplanTelemetry(config: TelemetryOptions): GameplanTelem
   };
   async function flush() {
     if (enabled && queue.length) void ship(queue.splice(0), true);
-    await Promise.all(running);
+    do { pump(); await Promise.all(running); } while (waiting.length || running.size);
+    toldAt = -Infinity; tellDropped();
     return { remaining: queue.length };
   }
 

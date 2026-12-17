@@ -240,3 +240,18 @@ Not tested: Claude, live Gmail, production data, screen readers.
 ## Wave 6A and 6B, 16 Dec 2026
 
 727 tests passed, 0 failed; e2e 10 of 10; build passes; lint 0 errors. Measurements and review findings: [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md).
+
+## Wave 6C, 17 December 2026
+
+| Check | Result |
+| --- | --- |
+| Types, `prisma validate`, SDK build, production build | Pass |
+| Lint | 0 errors, 7 warnings |
+| `npm test` | 4 + 756 pass, 0 failed, 0 skipped |
+| End-to-end, real server and PostgreSQL 18 | 10 of 10, and the telemetry round trip 3 of 3 |
+| Migration: empty database, twice, with data, with a table in use | Pass |
+| SDK packed, installed in an empty project, loaded with `import` and `require` | Pass |
+| Daily totals against events, every application and day of the demo data | No difference |
+| Browser, 1440 and 375 px | All views of the AI tab, the overview, AI prices, new project, new key, invoice |
+
+Measurements: [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), section 8. Not tested: real providers, a real client application, production data, screen readers.

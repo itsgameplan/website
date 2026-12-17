@@ -15,11 +15,24 @@ import { loadPrices, priceCall } from "@/lib/telemetry/pricing";
  */
 const SETTLE = "30 seconds";
 
-const DAILY = `INSERT INTO ai_usage_daily(deployment_id,project_id,environment,day,provider,model,feature,intent,currency,calls,succeeded,failed,retries,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,cost_pico,reported_pico,partial_calls,unpriced_calls,missing_usage_calls,duration_calls,duration_ms_sum,duration_ms_max,no_token_calls,timeouts)
+/**
+ * Applications that have to wait, in this process: a large day for ten times as long as adding it up took, so that it
+ * doesn't keep the worker from its other jobs, and one that failed for 5 minutes, then 10, up to an hour.
+ */
+const resting = new Map<string, { until: number; failures: number }>();
+const rested = () => [...resting].filter(([, r]) => r.until > Date.now()).map(([id]) => id);
+async function withRest<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const start = Date.now();
+  try { const value = await work(), took = Date.now() - start; if (took > 3000) resting.set(id, { until: Date.now() + took * 10, failures: 0 }); else resting.delete(id); return value; }
+  catch (error) { const failures = (resting.get(id)?.failures ?? 0) + 1; resting.set(id, { until: Date.now() + Math.min(60, 5 * 2 ** (failures - 1)) * 60_000, failures }); throw error; }
+}
+
+const DAILY = `INSERT INTO ai_usage_daily(deployment_id,project_id,environment,day,provider,model,feature,intent,currency,calls,succeeded,failed,retries,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,cost_pico,reported_pico,partial_calls,unpriced_calls,missing_usage_calls,duration_calls,duration_ms_sum,duration_ms_max,no_token_calls,timeouts,counted_calls,counted_tokens,priced_calls)
   SELECT d.id,d.project_id,d.environment,e.day,e.provider,e.model,COALESCE(e.feature,''),COALESCE(e.intent,''),COALESCE(e.cost_currency,''),count(*),count(*) FILTER (WHERE e.outcome='success'),count(*) FILTER (WHERE e.outcome IN ('error','timeout')),count(e.retry_of),
     COALESCE(sum(e.input_tokens),0),COALESCE(sum(e.output_tokens),0),COALESCE(sum(e.cache_read_tokens),0),COALESCE(sum(COALESCE(e.cache_write_tokens,0)+COALESCE(e.cache_write_long_tokens,0)),0),COALESCE(sum(e.reasoning_tokens),0),
     COALESCE(sum(e.cost_pico),0),COALESCE(sum(e.cost_pico) FILTER (WHERE e.cost_basis='REPORTED'),0),count(*) FILTER (WHERE e.cost_basis='PARTIAL'),count(*) FILTER (WHERE e.cost_basis='UNPRICED'),count(*) FILTER (WHERE e.cost_basis='MISSING_USAGE'),
-    count(e.duration_ms),COALESCE(sum(e.duration_ms),0),COALESCE(max(e.duration_ms),0),count(*) FILTER (WHERE e.input_tokens IS NULL OR e.output_tokens IS NULL),count(*) FILTER (WHERE e.outcome='timeout' OR (e.outcome='error' AND e.error_category='timeout'))
+    count(e.duration_ms),COALESCE(sum(e.duration_ms),0),COALESCE(max(e.duration_ms),0),count(*) FILTER (WHERE (e.input_tokens IS NULL OR e.output_tokens IS NULL) AND e.cost_basis IS DISTINCT FROM 'NOT_BILLED'),count(*) FILTER (WHERE e.outcome='timeout' OR (e.outcome='error' AND e.error_category='timeout')),
+    count(e.input_tokens+e.output_tokens),COALESCE(sum(e.input_tokens+e.output_tokens+COALESCE(e.cache_read_tokens,0)+COALESCE(e.cache_write_tokens,0)+COALESCE(e.cache_write_long_tokens,0)),0),count(e.cost_pico)
   FROM ai_usage_event e JOIN monitored_deployment d ON d.id=e.deployment_id WHERE e.deployment_id=$1 AND e.day=ANY($2::date[]) AND e.type='model.call'
   GROUP BY d.id,d.project_id,d.environment,e.day,e.provider,e.model,COALESCE(e.feature,''),COALESCE(e.intent,''),COALESCE(e.cost_currency,'')`;
 
@@ -96,18 +109,19 @@ export async function repriceUnpriced(limit = 1000, settle = "5 seconds"): Promi
 /** Deletes events older than the project's retention; daily totals stay. One deployment at a time, once a day each. */
 export async function purgeOldEvents(now = new Date()): Promise<boolean> {
   const { rows } = await pool.query<{ id: string; timezone: string; retention_days: number }>(
-    `SELECT d.id::text, COALESCE(d.timezone,a.timezone) AS timezone, a.retention_days FROM monitored_deployment d JOIN project_ai_config a ON a.project_id=d.project_id
-      WHERE (d.purged_before IS NULL OR d.purged_before < ($1::timestamptz AT TIME ZONE 'UTC' - make_interval(days => a.retention_days + 1))::date) AND d.last_ingested_at IS NOT NULL ORDER BY d.purged_before NULLS FIRST LIMIT 1`, [now.toISOString()]);
+    `SELECT d.id::text, a.timezone, a.retention_days FROM monitored_deployment d JOIN project_ai_config a ON a.project_id=d.project_id
+      WHERE (d.purged_before IS NULL OR d.purged_before < ($1::timestamptz AT TIME ZONE 'UTC' - make_interval(days => a.retention_days + 1))::date) AND d.last_ingested_at IS NOT NULL AND d.id <> ALL($2::uuid[]) ORDER BY d.purged_before NULLS FIRST LIMIT 1`, [now.toISOString(), rested()]);
   const d = rows[0];
   if (!d) return false;
   const cutoff = dayIn(d.timezone, now.getTime() - d.retention_days * 86_400_000);
   // whatever still has to be added up is added up first, then those days are closed, both under the same lock
-  await transaction(async (client) => {
+  await withRest(d.id, () => transaction(async (client) => {
+    await client.query(`SET LOCAL statement_timeout = '60s'`);
     await client.query(`SET LOCAL enable_nestloop = off`);
     await client.query(`SELECT pg_advisory_xact_lock(${LOCK})`, [d.id]);
     await totals(client, d.id);
     await client.query(`UPDATE monitored_deployment SET purged_before=GREATEST(purged_before,$2::date) WHERE id=$1`, [d.id, cutoff]);
-  });
+  }));
   // a task that is still going on is kept: otherwise its next event would count it a second time
   for (const [table, more] of [["ai_usage_event", ""], ["ai_workflow", " AND last_at < $2::date"], ["ai_session_day", ""]]) {
     let gone: number | null;
@@ -121,13 +135,15 @@ const failed = (what: string, error: unknown) => console.error(`[telemetry] ${wh
 
 /** One piece of telemetry work, if any is due. The worker calls it in turn with its other jobs. */
 export async function runDueTelemetry(settle = SETTLE): Promise<boolean> {
-  try {
-    const due = await pool.query<{ id: string }>(`SELECT deployment_id::text AS id FROM ai_usage_pending GROUP BY deployment_id HAVING min(marked_at) <= now() - $1::interval ORDER BY min(marked_at) LIMIT 5`, [settle]);
+  // each step on its own: one that fails must not keep the next ones, such as budget warnings, from running
+  const step = async (what: string, work: () => Promise<boolean>) => {
+    try { return await work(); }
+    catch (error) { if ((error as { code?: string }).code !== "42P01") failed(what, error); return false; } // 42P01: the migration hasn't run yet
+  };
+  return await step("daily totals", async () => {
+    const due = await pool.query<{ id: string }>(`SELECT deployment_id::text AS id FROM ai_usage_pending WHERE deployment_id <> ALL($2::uuid[]) GROUP BY deployment_id HAVING min(marked_at) <= now() - $1::interval ORDER BY min(marked_at) LIMIT 5`, [settle, rested()]);
     // one deployment that can't be added up must not keep the others waiting
-    for (const { id } of due.rows) try { if (await aggregateDeployment(id)) return true; } catch (error) { failed("daily totals", error); }
-    return (await repriceUnpriced()) > 0 || await purgeOldEvents() || await checkDueAlerts();
-  } catch (error) {
-    if ((error as { code?: string }).code !== "42P01") failed("background work", error); // 42P01: the migration hasn't run yet
+    for (const { id } of due.rows) try { if (await withRest(id, () => aggregateDeployment(id))) return true; } catch (error) { failed("daily totals", error); }
     return false;
-  }
+  }) || await step("pricing", async () => (await repriceUnpriced()) > 0) || await step("deleting old events", () => purgeOldEvents()) || await step("budget warnings", () => checkDueAlerts());
 }

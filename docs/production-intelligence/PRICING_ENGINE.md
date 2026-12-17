@@ -5,7 +5,7 @@ Code: `lib/telemetry/pricing.ts`. Built-in prices: `price-list.ts`, read from th
 ## How a call is priced
 
 1. If the provider stated the cost, that is used (`REPORTED`).
-2. Otherwise the price valid at the time of the call is looked up by provider, model and billing tier: first for the exact snapshot, then the model, then the name without its date.
+2. Otherwise the price valid at the time of the call is looked up by provider, model and billing tier: first for the model that answered (exact snapshot, then without its date), then for the model that was asked for.
 3. Prompt size matters where the provider has steps.
 4. Tokens x rate, per pile, in whole millionths of a millionth. Nothing is rounded before amounts are added.
 
@@ -15,6 +15,7 @@ Code: `lib/telemetry/pricing.ts`. Built-in prices: `price-list.ts`, read from th
 | `ESTIMATED` | Every part has a price | The amount |
 | `PARTIAL` | One part has no price, for example a web search | The known part, so too low |
 | `UNPRICED` | No price for this model, tier and date | Nothing, and shown as missing |
+| `NOT_BILLED` | The provider refused the call before any work (too many requests, overloaded, wrong key, invalid request) and reported no tokens | Nothing, and not shown as a gap |
 | `MISSING_USAGE` | No token counts | Nothing, and shown as missing |
 
 ## Changing prices

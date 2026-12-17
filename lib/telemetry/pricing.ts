@@ -9,9 +9,10 @@ import type { ModelCallEvent } from "@/packages/ai-telemetry/src/contract";
  *  - ESTIMATED      every token and unit has a published rate
  *  - PARTIAL        some part has no rate (a web search, a cache write...); the amount is a lower bound
  *  - UNPRICED       no price for this model, billing tier and date
+ *  - NOT_BILLED     the provider refused the call before it did any work, so there is nothing to pay
  *  - MISSING_USAGE  the provider's answer didn't say how many tokens were used
  */
-export type CostBasis = "REPORTED" | "ESTIMATED" | "PARTIAL" | "UNPRICED" | "MISSING_USAGE";
+export type CostBasis = "REPORTED" | "ESTIMATED" | "PARTIAL" | "UNPRICED" | "NOT_BILLED" | "MISSING_USAGE";
 export type Cost = { basis: CostBasis; pico: bigint | null; currency: string | null; priceId: string | null };
 export type Price = {
   id: string; provider: string; model: string; tier: string; inputOver: number; from: number; to: number | null; currency: string;
@@ -33,7 +34,9 @@ export function decimalToPico(amount: string): bigint {
   return BigInt(whole) * PICO + BigInt(fraction.padEnd(12, "0").slice(0, 12));
 }
 
-type Call = Pick<ModelCallEvent, "provider" | "model" | "modelVersion" | "tokens" | "units" | "billing" | "reportedCost">;
+type Call = Pick<ModelCallEvent, "provider" | "model" | "modelVersion" | "tokens" | "units" | "billing" | "reportedCost"> & Partial<Pick<ModelCallEvent, "outcome" | "errorCategory">>;
+/** Refused at the door. A timeout or a broken connection is not here: the provider may have answered, and charge for it. */
+const AT_THE_DOOR = ["rate_limited", "overloaded", "authentication", "permission", "invalid_request", "context_length"];
 
 /**
  * The row that applied at that moment: for every step of prompt size the newest price that had started, then the step for
@@ -41,8 +44,9 @@ type Call = Pick<ModelCallEvent, "provider" | "model" | "modelVersion" | "tokens
  */
 function findPrice(book: PriceBook, call: Call, at: number, prompt: number): Price | null {
   const tier = call.billing?.tier ?? "standard";
-  // a snapshot can have its own price; else the model's; else the name without its date
-  for (const name of [call.modelVersion, call.model, call.model.replace(/[-@](\d{8}|\d{4}-\d{2}-\d{2})$/, "")]) {
+  // what answered counts more than what was asked for. A snapshot can have its own price; else its name without the date
+  const undated = (name: string | undefined) => name?.replace(/[-@](\d{8}|\d{4}-\d{2}-\d{2})$/, "");
+  for (const name of [call.modelVersion, undated(call.modelVersion), call.model, undated(call.model)]) {
     const rows = name ? (book.prices.get(key(call.provider, name, tier)) ?? []).filter((p) => p.from <= at) : [];
     const row = rows.filter((p) => p.inputOver === 0 || prompt > p.inputOver).sort((a, b) => b.inputOver - a.inputOver || b.from - a.from)[0];
     if (row && (row.to === null || row.to > at)) return row;
@@ -53,6 +57,7 @@ function findPrice(book: PriceBook, call: Call, at: number, prompt: number): Pri
 export function priceCall(book: PriceBook, call: Call, occurredAt: string | number | Date): Cost {
   if (call.reportedCost) return { basis: "REPORTED", pico: decimalToPico(call.reportedCost.amount), currency: call.reportedCost.currency, priceId: null };
   const t = call.tokens;
+  if (t.input === null && t.output === null && call.outcome === "error" && AT_THE_DOOR.includes(call.errorCategory ?? "")) return { basis: "NOT_BILLED", pico: null, currency: null, priceId: null };
   if (t.input === null || t.output === null) return { basis: "MISSING_USAGE", pico: null, currency: null, priceId: null };
   const prompt = t.input + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0) + (t.cacheWriteLong ?? 0);
   const price = findPrice(book, call, new Date(occurredAt).getTime(), prompt);

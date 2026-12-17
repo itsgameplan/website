@@ -19,7 +19,7 @@ export function PricesSettings() {
   const [msg, setMsg] = useState({ ok: "", err: "" });
   const [busy, setBusy] = useState(false);
   if (!data) return error ? <ErrorNote message={error} /> : <p className="ga-muted">Loading…</p>;
-  const shown = data.prices.filter((p) => `${p.provider} ${p.model} ${p.billing_tier}`.includes(find.trim().toLowerCase()));
+  const shown = data.prices.filter((p) => `${p.provider} ${p.model} ${p.billing_tier}`.toLowerCase().includes(find.trim().toLowerCase()));
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.currentTarget)), units = Object.fromEntries(UNITS.map(([id]) => [id, f[`unit-${id}`]]));

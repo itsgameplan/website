@@ -123,4 +123,4 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Security review (12) and final review (11 findings) | Fixed, or listed as limits | `tests/telemetry` |
 | Twelve guides | Done | `docs/production-intelligence` |
 | First real application | **Open**: after deployment | – |
-| Wave 6C | **Open** | – |
+| Wave 6C: reviews, corrections, example application, guides, measurements | Done | [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), [WAVE_6C_ISSUES.md](WAVE_6C_ISSUES.md), `tests/telemetry/audit.test.ts` |

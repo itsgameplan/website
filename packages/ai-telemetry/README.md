@@ -1,6 +1,6 @@
 # @gameplan/ai-telemetry
 
-Reports the AI usage of your application to Gameplan: which model, how many tokens, how it ended, which feature. Never prompts, answers or personal data: the SDK copies a fixed list of fields and leaves everything else where it is. Server only, Node 20 or newer, no dependencies.
+Reports the AI usage of your application to Gameplan: which model, how many tokens, how it ended, which feature. Never prompts, answers or personal data: the SDK copies a fixed list of fields and leaves everything else where it is. Server only, Node 20.19 or newer, no dependencies.
 
 Nothing in the SDK throws into your application. If it is set up wrongly it turns itself off and tells `onError` once.
 
@@ -34,6 +34,8 @@ export async function POST(request: Request) {
 }
 ```
 
+Events that are recorded while four requests are under way travel together in the next one.
+
 `observeModelCall` returns or throws exactly what the call did. Without `waitUntil` it returns after the delivery. A failed call is reported with a category made from its status, code and name; the message is not read.
 
 ## Node server
@@ -44,7 +46,8 @@ Buffered mode sends in groups, at `flushAt` events or `flushIntervalMs` after th
 const telemetry = createGameplanTelemetry({ endpoint, apiKey, delivery: "buffered", flushIntervalMs: 5000 });
 
 process.once("SIGTERM", async () => {
-  server.close();
+  // let running requests finish, but not forever
+  await Promise.race([new Promise((resolve) => server.close(resolve)), new Promise((resolve) => setTimeout(resolve, 10_000))]);
   await telemetry.shutdown();
   process.exit(0);
 });
@@ -166,5 +169,5 @@ With `onUndelivered(events)` you take over what couldn't be delivered, for examp
 - Waiting events go out with the next event, `flush()` or the buffered timer. In immediate mode there is no timer.
 - `success` means that the provider answered, not that the answer was good.
 - Costs are calculated by Gameplan. The SDK knows no prices.
-- Redirects are refused so that the key can't travel to another host. A runtime whose `fetch` doesn't support `redirect: "error"` can't deliver. Only Node is tested.
+- Redirects are not followed, so that the key can't travel to another host. Only Node is tested.
 - `pseudonymize` with the same secret gives the same reference, so events of one person can be linked to each other. Keep the secret to yourself.

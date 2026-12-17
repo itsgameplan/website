@@ -4,9 +4,9 @@ The formulas are in `lib/telemetry/metrics.ts` and tested in `tests/telemetry/me
 
 ## Periods
 
-- Days follow the project's reporting time zone. On the page with all projects, "today" is the admin time zone's.
+- Days follow the project's reporting time zone, for all its applications. On the page with all projects, "today" is the admin time zone's.
 - This month runs from the first day to today. A period has at most 366 days.
-- **Comparison:** whole days only, against the same number of days just before. Today is left out because it isn't over. There is no comparison if the earlier days weren't fully measured, or with fewer than 20 cases in both periods together.
+- **Comparison:** whole days only, against the same number of days just before. Today is left out because it isn't over. There is no comparison if the earlier days weren't fully measured, if an application was silent, or with fewer than 20 cases in both periods together.
 
 ## Use
 
@@ -14,7 +14,7 @@ The formulas are in `lib/telemetry/metrics.ts` and tested in `tests/telemetry/me
 | --- | --- |
 | Calls | Calls to a model, failed and repeated ones included. One event id counts once |
 | Tokens | Input + read from cache + written to cache + output. Reasoning is part of output and isn't added again |
-| Average per call | Tokens / calls that came with token counts |
+| Average per call | Tokens of calls with complete counts / those calls |
 | Average per day | Tokens / days in the period for which data is known |
 | Average per completed task | All tokens / completed tasks, so failed tasks are included |
 | Task | One `workflowId`, however many calls. Counted on the day it began |

@@ -146,6 +146,8 @@ In `lib/telemetry-schema.ts`, applied by `npm run db:migrate`. Additive and repe
 | `ai_alert` (6B) | Warnings given, with a unique index so none is given twice |
 | `ai_cost_reconciliation` | Invoices next to calculated amounts |
 
+Wave 6C adds `counted_calls`, `counted_tokens` and `priced_calls` to `ai_usage_daily`, allows `NOT_BILLED` in `ai_usage_event.cost_basis`, and puts days totalled before that into `ai_usage_pending`, so the worker totals them again. `monitored_deployment.timezone` is no longer used; the column stays. Ids sent by applications are stored scrambled with `BETTER_AUTH_SECRET`.
+
 Rollback: go back to the older build and leave the tables. Nothing else reads or changes because of them. Projects with monitored applications can't be deleted while the tables exist.
 
 ## Reading DATE columns

@@ -133,6 +133,7 @@
 /* communications tab */
 .gi-comms { display: grid; gap: 14px; }
 .gi-section { display: grid; gap: 10px; }
+.gi-section .gx-card-head { flex-wrap: wrap; }
 .gi-section .gx-card-head h2 { margin: 0; font-size: 16px; }
 .gi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .gi-stat { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--gx-glass-line); background: rgba(255, 255, 255, .04); }

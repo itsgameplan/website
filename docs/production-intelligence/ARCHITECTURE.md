@@ -27,7 +27,7 @@ lib/telemetry/reporting.ts   the figures on the screens
 - **The key decides.** Project and environment come from the key, never from the event.
 - **A day's totals are always remade from its events**, under a lock per application. So duplicates, late events and two workers at once give the same result.
 - **Unknown is not zero.** It is stored as missing and shown as "No data", "Not known" or "Not available".
-- **Monitoring is independent of delivery.** Completed projects stay monitored. An archived project still accepts events, but its pages are closed.
+- **Monitoring is independent of delivery.** Completed projects stay monitored. An archived project accepts nothing until it is restored: its pages are closed, so nobody could take a leaked key back.
 - **Nothing here acts on a client's application.** Budgets only warn.
 
 ## Where things are

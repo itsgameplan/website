@@ -124,14 +124,14 @@ export async function addDeployment(id: string, input: Record<string, unknown>, 
   const valid = projectId(id), name = required(input.name, "Name", 80), environment = oneOf(input.environment, ENVIRONMENTS, "Choose production, staging or development.");
   const app = required(input.applicationId, "Application ID", 60).toLowerCase();
   if (!/^[a-z0-9][a-z0-9-]{1,59}$/.test(app)) throw new ProjectError("The application ID may have letters, numbers and hyphens, such as clinic-chatbot.");
-  const zone = empty(input.timezone) || input.timezone === undefined ? null : timezone(input.timezone), url = httpsUrl(input.url);
+  const url = httpsUrl(input.url);
   try {
     return await transaction(async (client) => {
       await lockProject(client, valid);
       const config = (await client.query<{ uses_ai: boolean }>(`SELECT uses_ai FROM project_ai_config WHERE project_id=$1`, [valid])).rows[0];
       if (!config?.uses_ai) throw new ProjectError("First mark the project as one that uses AI.", 409);
       if ((await client.query(`SELECT 1 FROM monitored_deployment WHERE project_id=$1`, [valid])).rows.length >= MAX_DEPLOYMENTS) throw new ProjectError(`At most ${MAX_DEPLOYMENTS} deployments per project.`, 409);
-      const { rows } = await client.query<{ id: string }>(`INSERT INTO monitored_deployment(project_id,name,environment,application_id,url,timezone,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [valid, name, environment, app, url, zone, actor]);
+      const { rows } = await client.query<{ id: string }>(`INSERT INTO monitored_deployment(project_id,name,environment,application_id,url,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text`, [valid, name, environment, app, url, actor]);
       await log(client, valid, actor, "ai.deployment_added", { name, environment });
       return rows[0].id;
     });
@@ -146,7 +146,6 @@ export async function updateDeployment(project: string, id: string, input: Recor
     const next: Record<string, unknown> = {};
     if (input.name !== undefined) next.name = required(input.name, "Name", 80);
     if (input.url !== undefined) next.url = httpsUrl(input.url);
-    if (input.timezone !== undefined) next.timezone = empty(input.timezone) ? null : timezone(input.timezone);
     if (input.serviceStatus !== undefined) next.service_status = oneOf(input.serviceStatus, ["PLANNED", "RUNNING", "STOPPED"], "Invalid status.");
     if (input.monitoring !== undefined) next.monitoring = oneOf(input.monitoring, ["ACTIVE", "PAUSED", "ENDED"], "Invalid monitoring state.");
     const columns = Object.keys(next);
@@ -192,7 +191,7 @@ export async function revokeKey(project: string, id: string, keyId: string, acto
 
 export type KeyView = { id: string; prefix: string; created_at: string; last_used_at: string | null; expires_at: string | null; state: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED" };
 export type DeploymentView = {
-  id: string; name: string; environment: Environment; application_id: string; url: string | null; timezone: string | null; service_status: "PLANNED" | "RUNNING" | "STOPPED"; monitoring: "ACTIVE" | "PAUSED" | "ENDED";
+  id: string; name: string; environment: Environment; application_id: string; url: string | null; service_status: "PLANNED" | "RUNNING" | "STOPPED"; monitoring: "ACTIVE" | "PAUSED" | "ENDED";
   created_at: string; last_event_at: string | null; last_ingested_at: string | null; last_refused_at: string | null; last_refusal: string | null; last_rotated_at: string | null; keys: KeyView[];
 };
 export type AiView = {
@@ -212,7 +211,7 @@ export async function readAi(id: string, rights: { edit: boolean; finance: boole
   const [config, categories, deployments, keys, plan] = await Promise.all([
     pool.query<ConfigRow & { classified_at: string; classified_by: string | null }>(CONFIG.replace(" FROM project_ai_config", `,classified_at,(SELECT u.name FROM "user" u WHERE u.id=classified_by) AS classified_by FROM project_ai_config`), [valid]),
     pool.query<{ kind: string; code: string }>(`SELECT kind,code FROM project_ai_category WHERE project_id=$1 ORDER BY code`, [valid]),
-    pool.query(`SELECT id::text,name,environment,application_id,url,timezone,service_status,monitoring,created_at,last_event_at,last_ingested_at,last_refused_at,last_refusal,last_rotated_at FROM monitored_deployment WHERE project_id=$1 ORDER BY CASE environment WHEN 'PRODUCTION' THEN 0 WHEN 'STAGING' THEN 1 ELSE 2 END, name`, [valid]),
+    pool.query(`SELECT id::text,name,environment,application_id,url,service_status,monitoring,created_at,last_event_at,last_ingested_at,last_refused_at,last_refusal,last_rotated_at FROM monitored_deployment WHERE project_id=$1 ORDER BY CASE environment WHEN 'PRODUCTION' THEN 0 WHEN 'STAGING' THEN 1 ELSE 2 END, name`, [valid]),
     // which keys exist is for the people who manage them
     rights.edit ? pool.query(`SELECT c.id::text,c.deployment_id::text,c.key_prefix,c.created_at,c.last_used_at,c.expires_at,
         CASE WHEN c.revoked_at IS NOT NULL THEN 'REVOKED' WHEN c.expires_at <= now() THEN 'EXPIRED' WHEN c.expires_at IS NOT NULL THEN 'EXPIRING' ELSE 'ACTIVE' END AS state
@@ -227,7 +226,7 @@ export async function readAi(id: string, rights: { edit: boolean; finance: boole
     features: categories.rows.filter((r) => r.kind === "FEATURE").map((r) => r.code), intents: categories.rows.filter((r) => r.kind === "INTENT").map((r) => r.code),
     deployments: deployments.rows.map((d) => ({
       ...d, created_at: iso(d.created_at)!, last_event_at: iso(d.last_event_at), last_ingested_at: iso(d.last_ingested_at), last_refused_at: iso(d.last_refused_at), last_rotated_at: iso(d.last_rotated_at),
-      keys: keys.rows.filter((k) => k.deployment_id === d.id).slice(0, 10).map((k) => ({ id: k.id, prefix: k.key_prefix, created_at: iso(k.created_at)!, last_used_at: iso(k.last_used_at), expires_at: iso(k.expires_at), state: k.state })),
+      keys: keys.rows.filter((k) => k.deployment_id === d.id).filter((k, i) => i < 10 || k.state === "ACTIVE" || k.state === "EXPIRING").map((k) => ({ id: k.id, prefix: k.key_prefix, created_at: iso(k.created_at)!, last_used_at: iso(k.last_used_at), expires_at: iso(k.expires_at), state: k.state })),
     })),
     suggestion: !c && typeof ai?.enabled === "boolean" ? { uses_ai: ai.enabled, complexity: ai.enabled ? planComplexity : null, reason: typeof ai.reason === "string" ? ai.reason : "", intents: Array.isArray(ai.intents) ? parseCategories(ai.intents.filter((x) => typeof x === "string").join("\n")).codes : [] } : null,
     can_edit: rights.edit, can_finance: rights.finance, default_timezone: ADMIN_TIME_ZONE,

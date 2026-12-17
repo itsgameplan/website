@@ -102,6 +102,8 @@ const PATTERNS = {
   currency: /^[A-Z]{3}$/,
   time: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/,
 } as const;
+/** Real currencies only: made-up ones would each open a column of their own in every total. */
+const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 /** An email address or a phone number, in a field that should hold an identifier. */
 const personal = (s: string) => /@[^@]*\.[A-Za-z]{2,}$/.test(s) || /^\+?[\d.:-]{8,20}$/.test(s);
 export const isCategory = (value: unknown): value is string => typeof value === "string" && PATTERNS.category.test(value);
@@ -185,6 +187,7 @@ function check(raw: unknown, now: number): TelemetryEvent {
   if (given(raw.reportedCost)) {
     if (!isObject(raw.reportedCost)) return refuse("invalid_field", "reportedCost");
     only(raw.reportedCost, ["amount", "currency"], "reportedCost.");
+    if (typeof raw.reportedCost.currency === "string" && PATTERNS.currency.test(raw.reportedCost.currency) && !CURRENCIES.has(raw.reportedCost.currency)) refuse("invalid_field", "reportedCost.currency");
     reportedCost = { amount: text(raw.reportedCost, "amount", PATTERNS.amount, true, "reportedCost.")!, currency: text(raw.reportedCost, "currency", PATTERNS.currency, true, "reportedCost.")! };
   }
   return {

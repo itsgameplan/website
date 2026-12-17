@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
  * Keys for sending telemetry: "gplan_p_<10 characters>_<43 characters>". The middle letter is the environment, so a
@@ -19,5 +19,6 @@ export function createKey(environment: Environment) {
 export const prefixOf = (key: string) => KEY.exec(key)?.[1] ?? null;
 export const sameDigest = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** A session reference, scrambled per deployment: the same person can't be followed from one application to another. */
-export const sessionDigest = (deploymentId: string, ref: string) => createHash("sha256").update(`${deploymentId}:${ref}`).digest("hex").slice(0, 32);
+/** A reference, scrambled per deployment: the same person can't be followed from one application to another. With the server's
+ *  secret, so that someone who has only the database can't find it out by trying all phone numbers. */
+export const sessionDigest = (deploymentId: string, ref: string) => createHmac("sha256", process.env.BETTER_AUTH_SECRET ?? "").update(`${deploymentId}:${ref}`).digest("hex").slice(0, 32);

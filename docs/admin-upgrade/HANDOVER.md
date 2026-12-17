@@ -1,13 +1,13 @@
 # Handover
 
-**Current wave:** Waves 6A and 6B (production AI monitoring and its screens) on branch `wave-6a-production-telemetry`. Not committed, not deployed. Waves 1 to 5 are merged.
-**State, 16 Dec 2026:** complete and tested with made-up data; no real client application reports yet. See [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md).
+**Current wave:** Wave 6C (verification of production AI monitoring) on branch `wave-6c-verification`. Production was migrated on 2026-12-17 (row counts unchanged); this version is not merged or deployed yet. Waves 1 to 6B are merged.
+**State, 17 Dec 2026:** complete and tested with made-up data; no real client application reports yet. See [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md).
 **Where:** `lib/telemetry/`, `packages/ai-telemetry/`, `components/admin/production/`; start at [ARCHITECTURE](../production-intelligence/ARCHITECTURE.md).
 
 ## Exact next action
 
-1. Run `npm run db:migrate` on production **before** the new version of web server and worker starts (Waves 4, 5 and 6 add tables the pages read).
-2. Connect one staging application with the SDK ([SDK_INTEGRATION](../production-intelligence/SDK_INTEGRATION.md)), compare a day with the provider's own usage page, then production.
+1. Done on 2026-12-17 for the schema up to Wave 6C; repeat after any later schema change. Run `npm run db:migrate` on production **before** the new version of web server and worker starts (Waves 4, 5 and 6 add tables the pages read).
+2. Connect one staging application with the SDK ([QUICKSTART](../production-intelligence/QUICKSTART.md), or give the client project [CLIENT_INTEGRATION_PROMPT](../production-intelligence/CLIENT_INTEGRATION_PROMPT.md)), compare a day with the provider's own usage page, then production.
 3. Run `INTELLIGENCE_EVAL_LIVE=1 npm run communication:eval`. Only with 95% precision for automatic tasks or better: set `AI_AUTO_TASKS_ENABLED=true` and try one project.
 4. Wave 3 still needs its accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md), then the live test in step 7.
 5. Measure planning with a real model: `npm run planning:eval` (WAVE_4_REPORT, section 17).
@@ -16,6 +16,7 @@
 
 | Document | For |
 | --- | --- |
+| [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), [WAVE_6C_ISSUES.md](WAVE_6C_ISSUES.md) | Wave 6 as verified, limits, deployment and rollback |
 | [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md), [WAVE_6A_REPORT.md](WAVE_6A_REPORT.md) | What Wave 6 built, what is proven, what is left |
 | [production-intelligence/](../production-intelligence/ARCHITECTURE.md) | Guides for AI monitoring |
 | [WAVE_5_REPORT.md](WAVE_5_REPORT.md) | What Wave 5 built, what is proven, what is left |
@@ -89,4 +90,4 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 5, 6A and 6B are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 6C (questions about production figures) is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7 (final verification) is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.

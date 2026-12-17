@@ -106,7 +106,7 @@ function Settings({ data, url, busy, run }: { data: AiView; url: string; busy: b
     <header className="gp-section-head"><h2 id="ai-settings">Categories and storage</h2>{data.can_edit && !editing && <button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEditing(true)}>Edit</button>}</header>
     {editing ? <form className="gp-edit-form gp-form" onSubmit={save}>
       <div className="gp-form-pair">
-        <label>AI status<select name="status" defaultValue={c.status}>{AI_STATUSES.map((s) => <option key={s} value={s}>{AI_STATUS_LABELS[s]}</option>)}</select></label>
+        <label>AI status<select name="status" defaultValue={c.status}>{AI_STATUSES.map((s) => <option key={s} value={s}>{AI_STATUS_LABELS[s]}</option>)}</select><small>For information. To stop collecting, end monitoring of each application below.</small></label>
         <label>Keep single events for (days)<input name="retention" type="number" min={RETENTION.min} max={RETENTION.max} defaultValue={c.retention_days} required /></label>
       </div>
       <p className="ga-muted ga-small">Daily totals are kept after single events are deleted.</p>
@@ -251,11 +251,10 @@ function Deployment({ d, url, canEdit, busy, run, onKey }: { d: DeploymentView; 
       {row("Last received", d.last_ingested_at ? formatStamp(d.last_ingested_at) : "Never")}
       {d.last_event_at && row("Latest event happened", formatStamp(d.last_event_at))}
       {d.last_rotated_at && row("Key last replaced", formatStamp(d.last_rotated_at))}
-      {d.timezone && row("Time zone", d.timezone)}
     </dl>
     {d.last_refused_at && d.last_refusal && <p className="ga-small ga-muted">Last problem, {formatStamp(d.last_refused_at)}: {refusal(d.last_refusal)}.</p>}
     {canEdit && <>
-      <div className="gp-form-pair gp-edit-form">
+      <div className="gp-form-pair gp-edit-form gp-form">
         <label>Service<select value={d.service_status} disabled={busy} onChange={(e) => patch({ serviceStatus: e.target.value }, "Saved.")}>{Object.entries(SERVICE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label>Monitoring<select value={d.monitoring} disabled={busy} onChange={(e) => monitoring(e.target.value)}>{Object.entries(MONITORING_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </div>
@@ -275,6 +274,7 @@ function KeyBox({ name, value, onClose }: { name: string; value: string; onClose
     <div className="ga-cred-head"><KeyRound size={16} aria-hidden="true" /><strong>Key for {name}</strong></div>
     <p><code>{value}</code></p>
     <p className="ga-muted">Copy it now: only a fingerprint is stored, so it can&apos;t be shown again. Put it in a secret setting of the application&apos;s server, such as GAMEPLAN_TELEMETRY_KEY. Never put it in a web page or an app people download.</p>
+    <p className="ga-muted">The address for GAMEPLAN_TELEMETRY_URL is <code>{window.location.origin}/api/telemetry/v1</code></p>
     <div className="gp-form-actions"><button type="button" className="ga-btn ga-btn-primary" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy key"}</button><button type="button" className="ga-btn ga-btn-ghost" onClick={onClose}>Done</button></div>
   </div>;
 }

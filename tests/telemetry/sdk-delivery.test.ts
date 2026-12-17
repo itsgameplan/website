@@ -27,7 +27,7 @@ test("immediate: one event, right address and headers, valid for the contract", 
   const { telemetry, sent, problems } = setup(ok);
   assert.deepEqual(await telemetry.recordModelCall({ ...call, feature: "support_chat" }), { status: "accepted" });
   assert.equal(sent[0].url, "https://gameplan.test/api/telemetry/v1/batch");
-  assert.equal(sent[0].init.redirect, "error");
+  assert.equal(sent[0].init.redirect, "manual");
   assert.equal(new Headers(sent[0].init.headers).get("authorization"), `Bearer ${KEY}`);
   assert.ok(validateEvent(sent[0].events[0]).ok);
   assert.deepEqual(problems, []);
@@ -79,8 +79,8 @@ test("a refused key: one request, then a pause; the events stay and go out when 
   assert.equal((await telemetry.recordModelCall(call)).status, "accepted", "a success ends the pause");
 });
 
-test("400, 403, 413, 415 and 422 are not retried", async () => {
-  for (const code of [400, 403, 413, 415, 422, 302]) {
+test("400, 403, 415 and 422 are not retried", async () => {
+  for (const code of [400, 403, 415, 422, 302]) {
     const { telemetry, sent } = setup((s, n) => code === 302 ? Response.redirect("https://elsewhere.test", 302) : status(code)(s, n));
     assert.deepEqual(await telemetry.recordModelCall(call), { status: "failed", code: `http_${code}` });
     assert.equal(sent.length, 1);
@@ -115,8 +115,8 @@ test("flush always tries, also during a pause", async () => {
 test("the queue is bounded: the oldest go, and it is reported", async () => {
   const { telemetry, problems, sent } = setup(ok, { delivery: "buffered", maxQueue: 3 });
   for (let i = 0; i < 5; i++) assert.equal((await telemetry.trackFeature({ feature: "export_pdf", eventId: `event-number-${i}` })).status, "queued");
-  assert.deepEqual(problems.map((p) => [p.code, p.count]), [["queue_full", 1], ["queue_full", 1]]);
-  await telemetry.flush();
+  assert.deepEqual(problems.map((p) => [p.code, p.count]), [["queue_full", 1]]);
+  await telemetry.flush(); assert.deepEqual(problems.map((p) => p.count), [1, 1], "the rest is told at the latest here");
   assert.deepEqual(sent[0].events.map((e) => e.eventId), ["event-number-2", "event-number-3", "event-number-4"]);
 });
 
@@ -322,4 +322,37 @@ test("pseudonymize: stable, dependent on the secret, fit for sessionRef", async 
   assert.notEqual(ref, await pseudonymize("ada@example.com", "secret-2"));
   for (const secret of ["", "  ", undefined as never]) assert.equal(await pseudonymize("ada@example.com", secret), undefined);
   assert.ok(setup(ok).telemetry.prepareModelCall({ ...call, sessionRef: ref }));
+});
+
+/* ───────────── found by the audit of Wave 6C ───────────── */
+
+test("under load, immediate events share requests and none is lost", async () => {
+  const { telemetry, sent, problems } = setup(async (s, n) => { await wait(20); return ok(s, n); });
+  const results = await Promise.all(Array.from({ length: 3000 }, () => telemetry.recordModelCall(call)));
+  assert.ok(results.every((r) => r.status === "accepted")); assert.ok(sent.length <= 12, `${sent.length} requests`); assert.equal(new Set(sent.flatMap((s) => s.events.map((e) => e.eventId))).size, 3000); assert.deepEqual(problems, []);
+});
+
+test("a Gameplan that never answers holds nobody longer than one try", async () => {
+  const { telemetry } = setup(() => new Promise<Response>(() => {}), { timeoutMs: 100, deadlineMs: 5000, pauseMs: 2000 }), waits: number[] = [];
+  await Promise.all(Array.from({ length: 30 }, async (_, i) => { await wait(i * 15); const start = performance.now(); const answer = await telemetry.observeModelCall(call, () => "the answer", () => ({ tokens: call.tokens })); assert.equal(answer, "the answer"); waits.push(performance.now() - start); }));
+  assert.ok(Math.max(...waits) < 900, `${Math.round(Math.max(...waits))} ms`); assert.ok(waits.filter((ms) => ms < 20).length >= 10, "once the pause began nobody waits");
+});
+
+test("something on the way that takes less than Gameplan: halves, until they fit", async () => {
+  const { telemetry, sent } = setup((s, n) => (s.events.length > 100 ? new Response("", { status: 413 }) : ok(s, n)), { delivery: "buffered", flushAt: 10_000 });
+  for (let i = 0; i < 300; i++) await telemetry.recordModelCall(call);
+  assert.deepEqual(await telemetry.flush(), { remaining: 0 }); assert.equal(sent.filter((s) => s.events.length <= 100).reduce((sum, s) => sum + s.events.length, 0), 300);
+  const { telemetry: never, codes } = setup(status(413)); assert.deepEqual(await never.recordModelCall(call), { status: "rejected", code: "too_large" }); assert.deepEqual(codes(), ["too_large"]);
+});
+
+test("an adapter that leaves something out doesn't lose the call", async () => {
+  const { telemetry, sent, problems } = setup(ok);
+  await telemetry.observeModelCall({ provider: "acme", model: "m-1" }, () => ({}) as { model?: string }, (r) => ({ model: r.model, tokens: { input: 1, output: 2 } }));
+  const e = sent[0].events[0]; assert.ok(e.type === "model.call"); assert.deepEqual([e.model, e.outcome, e.tokens.input], ["m-1", "success", 1]); assert.deepEqual(problems, []);
+});
+
+test("an event from a clock that is ahead goes back to whoever stores events", async () => {
+  const kept: TelemetryEvent[] = [], early: Answer = (s) => Response.json({ results: s.events.map((e, index) => ({ index, eventId: e.eventId, status: "rejected", code: "in_future" })) });
+  const { telemetry } = setup(early, { onUndelivered: (events) => { kept.push(...events); } });
+  assert.deepEqual(await telemetry.recordModelCall(call), { status: "failed", code: "in_future" }); assert.equal(kept.length, 1);
 });

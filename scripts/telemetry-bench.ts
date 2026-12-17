@@ -51,6 +51,23 @@ async function main() {
   const same = shown.calls === raw.value.rows[0].calls && shown.tokens === raw.value.rows[0].tokens && shown.cost![0].pico === raw.value.rows[0].cost;
   console.log("totals against events", { calls: shown.calls, same, rawScanMs: raw.ms });
   if (!same) process.exitCode = 1;
+
+  /* 4. the same work at three sizes: intake, totals, one project's page with its number of queries */
+  let queries = 0; const direct = pool.query.bind(pool) as (...a: unknown[]) => unknown; (pool as unknown as { query: unknown }).query = (...a: unknown[]) => { queries++; return direct(...a); };
+  for (const size of [1000, 10_000, 100_000]) {
+    const c = await app(), intake = await ms(async () => { for (let i = 0; i < size; i += 500) await ingest(c, Array.from({ length: 500 }, (_, k) => event(i + k))); }), totals = await ms(() => aggregateDeployment(c.deploymentId));
+    const open = () => analytics(c.projectId, q("range=30d"), true); queries = 0; await open(); const perPage = queries, page = await timed(open);
+    console.log("size", { events: size, intakeMs: intake.ms, perSecond: Math.round(size / (intake.ms / 1000)), totalsMs: totals.ms, page, queriesPerPage: perPage });
+  }
+  queries = 0; await overview(boss, q("range=30d")); console.log("queries for the overview", queries);
+
+  /* 5. what the SDK costs the client's application, with a server that answers at once */
+  const { createGameplanTelemetry } = await import("@/packages/ai-telemetry/src/index");
+  const telemetry = createGameplanTelemetry({ endpoint: "https://bench.test/api/telemetry/v1", apiKey: "bench", delivery: "buffered", maxQueue: 20_000, flushAt: 100_000, fetch: (async (_u: unknown, init: RequestInit) => Response.json({ results: (JSON.parse(String(init.body)).events as unknown[]).map((_, index) => ({ index, status: "accepted" })) })) as typeof fetch });
+  const call = { provider: "anthropic", model: "claude-haiku-5-5", tokens: { input: 900, output: 100 }, outcome: "success" as const }, each: number[] = []; globalThis.gc?.(); const heap = process.memoryUsage().heapUsed;
+  for (let i = 0; i < 10_000; i++) { const t = performance.now(); await telemetry.recordModelCall(call); each.push(performance.now() - t); }
+  const grown = process.memoryUsage().heapUsed - heap, flushed = await ms(() => telemetry.flush());
+  console.log("SDK", { recordP50us: Math.round(pct(each, 0.5) * 1000), recordP95us: Math.round(pct(each, 0.95) * 1000), recordMaxMs: Math.round(Math.max(...each) * 10) / 10, heapMBfor10kWaiting: Math.round(grown / 1e5) / 10, flush10kMs: flushed.ms, remaining: flushed.value.remaining });
   await pool.end();
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
