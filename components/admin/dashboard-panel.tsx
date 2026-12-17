@@ -43,7 +43,7 @@ const shortDay = (value: string | null) => value ? new Date(value).toLocaleDateS
 /** A headline number that opens the list it counts. */
 function StatTile({ tone, icon, label, value, chip, i, href }: { tone: string; icon: ReactNode; label: string; value: number; chip?: ReactNode; i: number; href: string }) {
   return (
-    <Link href={href} className={`gx-stat gx-stat-${tone} gx-rise gx-shine gx-stat-link`} style={rise(i)} aria-label={`${label}: ${value}. Open the list.`}>
+    <Link href={href} className={`gx-stat gx-stat-${tone} gx-rise gx-shine gx-stat-link`} style={rise(i)}>
       <span className="gx-stat-icon" aria-hidden="true">{icon}</span>
       <span className="gx-stat-label">{label}</span>
       <span className="gx-stat-row"><strong><CountUp value={value} /></strong>{chip && <span className="gx-stat-chip">{chip}</span>}</span>
@@ -97,7 +97,7 @@ export function DashboardPanel({ user, initial, messages }: { user: AppUser; ini
             <div className="gx-progress-line"><Bar value={progress ?? 0} tone="violet" />{progress === null ? <strong className="ga-muted">No tasks yet</strong> : <strong><CountUp value={progress} format={(n) => `${Math.round(n)}%`} /></strong>}</div>
             <p className="ga-small ga-muted gx-progress-note">{s.progress_projects > 0 ? `Average of ${s.progress_projects} ${s.progress_projects === 1 ? "project" : "projects"} with tasks, by task weight. Cancelled projects and projects without tasks are left out.` : "Progress appears once a project has tasks."}</p>
             <ul className="gx-legend gx-legend-row">
-              {[["COMPLETED", "Completed"], ["REVIEW", "In review"], ["ACTIVE", "In progress"], ["ON_HOLD", "On hold"], ["PLANNED", "Planned"], ["CANCELLED", "Cancelled"]].map(([st, label]) => <li key={st}><Link className="gx-legend-link" href={`/admin/projects?status=${st}`} aria-label={`${label}: ${byStatus[st] ?? 0} projects. Open the list.`}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{label}<strong>{byStatus[st] ?? 0}</strong></Link></li>)}
+              {[["COMPLETED", "Completed"], ["REVIEW", "In review"], ["ACTIVE", "In progress"], ["ON_HOLD", "On hold"], ["PLANNED", "Planned"], ["CANCELLED", "Cancelled"]].map(([st, label]) => <li key={st}><Link className="gx-legend-link" href={`/admin/projects?status=${st}`}><i className={`gx-dot gx-stack-${STATUS_TONES[st]}`} />{label}<strong>{byStatus[st] ?? 0}</strong></Link></li>)}
             </ul>
           </section>
           <section className="gx-card gx-glass gx-rise" style={rise(5)}>
@@ -111,7 +111,7 @@ export function DashboardPanel({ user, initial, messages }: { user: AppUser; ini
 
         {snapshot && (
           <section className="gx-card gx-glass gx-rise gx-fin-strip" style={rise(6)} aria-label="Financial snapshot">
-            <CardHead icon={<Coins size={17} />} title="Financial Snapshot"><Link href="/admin/finance" className="gx-push gx-link" aria-label="Open the Finance page">Open Finance <ArrowUpRight size={14} /></Link></CardHead>
+            <CardHead icon={<Coins size={17} />} title="Financial Snapshot"><Link href="/admin/finance" className="gx-push gx-link">Open Finance <ArrowUpRight size={14} /></Link></CardHead>
             {snapshot.length ? snapshot.map((m) => {
               const cur = String(m.currency);
               const collectedShare = percentOf(m.collected_minor, m.contract_minor);
@@ -183,7 +183,7 @@ export function DashboardPanel({ user, initial, messages }: { user: AppUser; ini
             {messages.inbox > 0 ? <>
               <p className="gx-msg-lead"><strong><CountUp value={messages.inbox} /></strong> waiting for a reply{messages.fresh > 0 && <span className="gx-new-pill">{messages.fresh} new this week</span>}</p>
               <ul className="gx-list">{messages.recent.map((m) => (
-                <li key={m.id}><Link href="/admin" aria-label={`Message from ${m.name}: ${m.excerpt}. Open the inbox.`}><span className="gp-avatar">{initials(m.name)}</span><span className="gx-li-main"><strong>{m.name}</strong><small>{m.excerpt}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(m.createdAt)}</time></Link></li>
+                <li key={m.id}><Link href="/admin"><span className="gp-avatar">{initials(m.name)}</span><span className="gx-li-main"><strong>{m.name}</strong><small>{m.excerpt}</small></span><time className="ga-small ga-muted" suppressHydrationWarning>{ago(m.createdAt)}</time></Link></li>
               ))}</ul>
             </> : <div className="gx-caught-up"><span><Check size={26} /></span><strong>Inbox clear</strong><p className="ga-muted">No website messages waiting for a reply.</p></div>}
           </section>

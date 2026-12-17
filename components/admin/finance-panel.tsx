@@ -177,15 +177,15 @@ export function FinancePanel({ user, initial }: { user: AppUser; initial?: Finan
               {data.rows.map((r, i) => {
                 const cur = String(r.currency);
                 return (
-                  <Link role="row" className="gx-fin-tr gx-fin-wide gx-rise" style={rise(Math.min(i, 12))} key={String(r.project_id)} href={`/admin/projects/${r.project_id}?tab=financials`}>
-                    <span role="cell"><strong>{String(r.title)}</strong><small>{String(r.client_name)}</small></span>
+                  <div role="row" className="gx-fin-tr gx-fin-wide gx-fin-linked gx-rise" style={rise(Math.min(i, 12))} key={String(r.project_id)}>
+                    <span role="cell"><Link href={`/admin/projects/${r.project_id}?tab=financials`}><strong>{String(r.title)}</strong></Link><small>{String(r.client_name)}</small></span>
                     <span role="cell">{money(r.contract_minor, cur)}</span>
                     <span role="cell" className="gx-pos">{money(r.collected_minor, cur)}</span>
                     <span role="cell" className={BigInt(String(r.outstanding_minor)) > BigInt(0) ? "gx-neg" : ""}>{money(r.outstanding_minor, cur)}</span>
                     <span role="cell">{money(r.due_minor, cur)}</span>
                     <span role="cell" className={BigInt(String(r.overdue_minor)) > BigInt(0) ? "gx-neg" : ""}>{money(r.overdue_minor, cur)}</span>
                     <span role="cell"><Bar value={percentOf(r.collected_minor, r.contract_minor) ?? 0} tone="green" /></span>
-                  </Link>
+                  </div>
                 );
               })}
             </div>

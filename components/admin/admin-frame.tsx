@@ -61,6 +61,7 @@ export function AdminFrame({ user, unread: initialUnread = 0, dbTarget, children
             <NotificationBell unread={unread} onUnread={setUnread} />
             <details className="gx-me-menu">
               <summary className="gx-me">
+                <span className="gp-sr">Account menu</span>
                 <span className="gx-me-avatar" aria-hidden="true">{initials(user.name || user.email)}</span>
                 <span className="gx-me-text"><strong>{user.name}</strong><small>{user.role?.replaceAll("_", " ").toLowerCase()}</small></span>
                 <ChevronDown size={16} className="gx-me-chev" aria-hidden="true" />

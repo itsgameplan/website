@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS project_activity (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS project_activity_project_date_idx ON project_activity(project_id,created_at DESC);
+-- the dashboard reads the newest activity of all projects
+CREATE INDEX IF NOT EXISTS project_activity_recent_idx ON project_activity(created_at DESC,id DESC);
 -- folders group projects on the Projects page; deleting a folder leaves its projects unfiled
 CREATE TABLE IF NOT EXISTS project_folder (
   id BIGSERIAL PRIMARY KEY,

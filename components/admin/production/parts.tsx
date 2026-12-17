@@ -69,7 +69,7 @@ export function Change({ value, c }: { value: number | null; c: Pick<Comparison,
 }
 
 export function Kpi({ label, value, sub, children, title }: { label: string; value: ReactNode; sub?: ReactNode; children?: ReactNode; title?: string }) {
-  return <article className="pi-kpi gx-glass"><h3>{label}</h3><strong title={title}>{value}</strong>{children}{sub && <div className="pi-sub">{sub}</div>}</article>;
+  return <article className="pi-kpi gx-glass"><h2>{label}</h2><strong title={title}>{value}</strong>{children}{sub && <div className="pi-sub">{sub}</div>}</article>;
 }
 export function Card({ title, note, wide, action, children }: { title: string; note?: ReactNode; wide?: boolean; action?: ReactNode; children: ReactNode }) {
   return <section className={`pi-card gp-section gx-glass ${wide ? "is-wide" : ""}`}><header><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{action}</header>{children}</section>;

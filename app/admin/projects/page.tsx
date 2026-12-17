@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
-import { ProjectsView } from "@/components/admin/views";
+import { ProjectsView } from "@/components/admin/views/projects";
 
 export const metadata: Metadata = { title: "Projects" };
 

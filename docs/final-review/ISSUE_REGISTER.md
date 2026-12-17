@@ -12,8 +12,16 @@
 | GP-QA-006 | P3 | Fixed | A proxy error page showed "Unexpected token '<'"; a signed-out person got no hint |
 | GP-QA-007 | P3 | Fixed | Closing the bell marked notifications as seen that arrived while it was open |
 | GP-QA-008 | P2 | Fixed | On a phone the Tasks tab scrolled the whole page sideways |
-| GP-QA-009 | P3 | Accepted | Project write routes accept a request without an `Origin` header |
+| GP-QA-009 | P3 | Fixed in 7B | Project write routes accept a request without an `Origin` header |
 | GP-QA-010 | P3 | Open | One test file's process ended once at start in a full run |
+| GP-QA-011 | P2 | Fixed in 7B | Admin, portal and API had no headers against framing by other sites |
+| GP-QA-012 | P3 | Fixed in 7B | Long Claude Haiku 5.5 prompts were recorded at a fifth of their price |
+| GP-QA-013 | P3 | Fixed in 7B | Every admin page loaded the scripts of all panels |
+| GP-QA-014 | P3 | Fixed in 7B | `cross-spawn` with a critical advisory |
+| GP-QA-015 | P2 | Fixed in 7B | Finance amounts broke inside the number; page too wide at 1024 px |
+| GP-QA-016 | P3 | Fixed in 7B | Accessible names, roles, headings and target sizes |
+| GP-QA-017 | P3 | Fixed in 7B | Dashboard figures showed 0 before counting up |
+| GP-QA-018 | P3 | Open | Prisma's command line tool contains `effect` with a high advisory |
 
 ## Details
 
@@ -36,6 +44,8 @@
 **GP-QA-009** · `lib/projects-http.ts`. Browsers always send `Origin` on writes from another site, and the session cookie is not sent with them, so it can't be used against anyone.
 
 **GP-QA-010** · `tests/intelligence/email-inbox.test.ts`. No assertion failed and no error was printed; 18 tests did not start. It passed alone three times and in the full runs before and after. Cause not proven; many in-process databases run at once.
+
+**GP-QA-009, 011 to 018:** details and evidence are in [WAVE_7B_REPORT](WAVE_7B_REPORT.md) and the reports it links. 009, 011, 012 and 013 have tests in `tests/wave7b.test.ts`; 015 to 017 were checked in the browser.
 
 ## Checked and not a fault
 

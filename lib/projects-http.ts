@@ -15,7 +15,8 @@ export function projectFailure(error: unknown) {
  */
 export function sameOrigin(request: Request) {
   const origin=request.headers.get("origin");
-  if (!origin) return true;
+  // no Origin: not a browser form or fetch, unless the browser says another site sent it
+  if (!origin) return !["cross-site","same-site"].includes(request.headers.get("sec-fetch-site") ?? "");
   const host=(request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host).split(",")[0].trim().toLowerCase();
   try { return new URL(origin).host.toLowerCase()===host; } catch { return false; }
 }

@@ -8,10 +8,10 @@ function reducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** A number that counts up from 0 (or its previous value) when it appears or changes. */
-export function CountUp({ value, duration = 900, format = (n: number) => Math.round(n).toLocaleString("en-US") }: { value: number; duration?: number; format?: (n: number) => string }) {
-  const [shown, setShown] = useState(0);
-  const from = useRef(0);
+/** A number that is right from the first paint, and counts to its new value when it changes. */
+export function CountUp({ value, duration = 350, format = (n: number) => Math.round(n).toLocaleString("en-US") }: { value: number; duration?: number; format?: (n: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
   useEffect(() => {
     const span = reducedMotion() || currentQuality() === "low" ? 0 : duration; // light quality: show the number, skip the count
     const start = performance.now();

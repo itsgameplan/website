@@ -383,7 +383,7 @@ function DemoCard({ demo, admin, index = 0, folderGuests, filing, onConvert, onE
         {admin && demo.owner && <p className="ga-muted ga-small">Owner: {demo.owner.name}</p>}
         {won
           ? <p className="ga-small gx-demo-won"><span className="gx-won"><Trophy size={12} aria-hidden="true" />Won</span><span>{won.title}</span>{won.archived ? <span className="ga-muted">archived</span> : won.canOpen && <Link className="gx-link" href={`/admin/projects/${won.projectId}`} aria-label={`Open project ${won.title}`}>Open project</Link>}</p>
-          : convertible && <button type="button" className="ga-btn ga-btn-ghost gx-demo-convert" onClick={onConvert} aria-haspopup="dialog" aria-label={`Convert ${demo.title} to a project`}><FolderKanban size={14} aria-hidden="true" />Convert to project</button>}
+          : convertible && <button type="button" className="ga-btn ga-btn-ghost gx-demo-convert" onClick={onConvert} aria-haspopup="dialog" aria-label={`Convert to project: ${demo.title}`}><FolderKanban size={14} aria-hidden="true" />Convert to project</button>}
         {shownOn.length > 0 && (
           <p className="ga-muted ga-small gx-demo-projects"><FolderKanban size={13} aria-hidden="true" />Shown on {shownOn.map((p, i) => <span key={p.id}>{i > 0 && ", "}<Link href={`/admin/projects/${p.id}?tab=demos`}>{p.title}</Link>{p.via === "folder" && " (via folder)"}</span>)}</p>
         )}

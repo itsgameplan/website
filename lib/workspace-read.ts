@@ -237,10 +237,10 @@ export async function dashboardData(scope: Scope, now: Date = new Date()) {
     pool.query(`SELECT a.id, a.project_id, a.action, a.created_at, p.title AS project_title, u.name AS actor_name
                   FROM project_activity a JOIN project p ON p.id = a.project_id LEFT JOIN "user" u ON u.id = a.actor_id
                  WHERE ${visibleSql(scope, ac)} ORDER BY a.created_at DESC, a.id DESC LIMIT 10`, ac.values),
-    pool.query(`SELECT to_char(a.created_at AT TIME ZONE ${ad.add(ADMIN_TIME_ZONE)}::text, 'YYYY-MM-DD') AS day, COUNT(*)::int AS n
+    pool.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day, n FROM (SELECT (a.created_at AT TIME ZONE ${ad.add(ADMIN_TIME_ZONE)}::text)::date AS day, COUNT(*)::int AS n
                   FROM project_activity a JOIN project p ON p.id = a.project_id
                  WHERE ${visibleSql(scope, ad)} AND a.created_at >= (${ad.add(sinceDay)}::date)::timestamp AT TIME ZONE ${ad.add(ADMIN_TIME_ZONE)}::text
-                 GROUP BY 1`, ad.values),
+                 GROUP BY 1) d`, ad.values),
   ]);
 
   const byStatus = Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<(typeof STATUSES)[number], number>;
