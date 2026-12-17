@@ -1,12 +1,12 @@
 # Gameplan Website
 
-Internal workspace setup and use: [docs/workspace.md](docs/workspace.md).
+Internal workspace setup and use: [docs/workspace.md](docs/workspace.md). Releases: [docs/release](docs/release/PRODUCTION_DEPLOYMENT.md). Guides per role: [docs/user-guides](docs/user-guides).
 
 Gameplan's bilingual (English/Arabic) Next.js 16 homepage, with a custom, scroll-linked interactive 3D experience built using Anime.js v4 and Three.js.
 
 ## Setup
 
-Requires Node.js 20+.
+Requires Node.js 24. A production start needs the database and sign-in settings in [.env.example](.env.example).
 
 ```bash
 npm ci

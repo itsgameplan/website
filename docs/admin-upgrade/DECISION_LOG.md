@@ -93,3 +93,6 @@ Newest last. Each entry: what was decided, and why.
 | D-87 | The SDK groups events while requests are under way, also in immediate mode | One request per event ran into the limit at about 10 a second |
 | D-88 | Protective headers only on private areas; no script policy yet | Public pages were out of scope, and a script policy needs nonces on every page |
 | D-89 | One server view file per admin page | A shared file sent every panel to every page |
+| D-90 | A production start without a required setting stops | The host then keeps the running version, instead of a site where nobody can sign in |
+| D-91 | The health address leaves the database alone unless asked | Checks every few seconds would keep a sleeping Neon database awake, and a database fault would take the public site down |
+| D-92 | Node fixed at 24 | Everything was tested with it; an open range moves to new versions unasked |

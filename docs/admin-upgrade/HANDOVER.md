@@ -1,7 +1,7 @@
 # Handover
 
-**Current wave:** Wave 7B on branch `wave-7b-refinement`, committed, not merged or deployed. Waves 1 to 7A are merged.
-**State, 17 Dec 2026:** measured problems fixed; redesign, clean-up and independent review still open. See [WAVE_7B_REPORT.md](../final-review/WAVE_7B_REPORT.md).
+**Current wave:** Wave 7C, the last one, on branch `wave-7c-release`, committed, not merged or deployed. Waves 1 to 7B are merged.
+**State, 17 Dec 2026:** release prepared, no known blocker in the code; live checks open. Start with [FINAL_RELEASE_REPORT.md](../release/FINAL_RELEASE_REPORT.md).
 **Where:** `lib/telemetry/`, `packages/ai-telemetry/`, `components/admin/production/`; start at [ARCHITECTURE](../production-intelligence/ARCHITECTURE.md).
 
 ## Exact next action
@@ -16,6 +16,7 @@
 
 | Document | For |
 | --- | --- |
+| [release/](../release/PRODUCTION_DEPLOYMENT.md), [user-guides/](../user-guides) | Deploying, operating, using |
 | [final-review/](../final-review/WAVE_7A_REPORT.md) | Wave 7A: faults, results, what needs a live check |
 | [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), [WAVE_6C_ISSUES.md](WAVE_6C_ISSUES.md) | Wave 6 as verified, limits, deployment and rollback |
 | [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md), [WAVE_6A_REPORT.md](WAVE_6A_REPORT.md) | What Wave 6 built, what is proven, what is left |
@@ -91,4 +92,4 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7A is complete; finish the open parts in docs/final-review/WAVE_7B_REPORT.md, then Wave 7C. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7A is complete; Wave 7C prepared the release (docs/release). Open work is in docs/release/KNOWN_LIMITATIONS.md. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
