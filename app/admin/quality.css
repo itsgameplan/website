@@ -13,16 +13,14 @@
 /* long lists: skip layout and paint for rows that are off screen */
 .ga-list > .ga-msg, .gi-inbox-row { content-visibility: auto; contain-intrinsic-size: auto 84px; }
 
-/* the account menu's display quality choice */
-.gx-me-pop { min-width: min(300px, calc(100vw - 24px)); }
-.gx-quality { margin: 0; padding: 10px 0 2px; border: 0; border-top: 1px solid var(--gx-glass-line); min-width: 0; display: grid; gap: 8px; }
-.gx-quality legend { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-size: 12px; font-weight: 600; color: var(--ga-text); }
+/* the display quality choice in the theme menu */
+.gx-me-pop { min-width: min(260px, calc(100vw - 24px)); }
 .gx-quality-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--gx-glass-line); }
-.gx-quality-options button { padding: 7px 2px; border: 0; border-radius: 7px; background: transparent; color: var(--ga-muted); font: 600 11.5px/1 inherit; font-family: inherit; cursor: pointer; }
-.gx-quality-options button:hover { color: var(--ga-text); }
-.gx-quality-options button.is-on { background: var(--ga-amber); color: rgb(var(--c-ink)); }
-.gx-quality-options button:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 1px; }
-.gx-quality p { margin: 0; }
+.gx-theme-pop .gx-quality-options button { justify-content: center; padding: 8px 2px; border: 0; border-radius: 7px; background: transparent; color: var(--ga-muted); font-size: 11.5px; font-weight: 600; text-align: center; cursor: pointer; }
+.gx-theme-pop .gx-quality-options button:hover { color: var(--ga-text); }
+.gx-theme-pop .gx-quality-options button.is-on { background: var(--ga-amber); color: rgb(var(--c-ink)); }
+.gx-theme-pop .gx-quality-options button:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 1px; }
+.gx-quality p { margin: 4px 10px 6px; }
 
 /* ── medium and low: no backdrop blur, nothing that redraws every frame ── */
 html:is([data-gx-quality="medium"], [data-gx-quality="low"]) {
@@ -33,7 +31,6 @@ html:is([data-gx-quality="medium"], [data-gx-quality="low"]) {
 
   *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   .ga-top { background: rgb(var(--c-bg) / .95); }
-  .ga-side { background: rgb(var(--c-bg) / .6); }
   .gx-me-pop, .gx-bell-pop, .gp-task-dialog { background-color: rgb(var(--c-raised)) !important; }
   .ga-login-card { background: linear-gradient(145deg, rgb(var(--c-edge)), rgb(var(--c-raised))); }
   .gi-drawer::backdrop, .gi-dialog::backdrop { background: rgb(var(--c-bg) / .75); }
@@ -66,5 +63,5 @@ html[data-gx-quality="low"] {
   /* big soft shadows and glows are the next most expensive thing to paint */
   .gx-stat, .gx-stat:hover, .gx-fin-hero, .gx-insights, .ga-demo:hover, .gx-doc:hover, .ga-btn-primary, .ga-btn-primary:hover:not(:disabled) { box-shadow: var(--gx-shadow); }
   .gx-ring-bar, .gx-stat-icon, .gx-insights .gx-card-icon { filter: none; }
-  :is(.gx-kpi, .gp-project-tile, .ga-demo, .gp-row, .gx-stat, .gx-doc, .ga-btn, .ga-side-link, .gp-task-card):hover { transform: none !important; }
+  :is(.gx-kpi, .gp-project-tile, .ga-demo, .gp-row, .gx-stat, .gx-doc, .ga-btn, .gp-task-card):hover { transform: none !important; }
 }

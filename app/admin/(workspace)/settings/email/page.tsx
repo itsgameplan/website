@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
+import { AdminGate, PanelSkeleton } from "@/components/admin/admin-gate";
 import { GmailCard } from "@/components/admin/intelligence/gmail-card";
 import { BackButton } from "@/components/admin/back-button";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Email settings" };
 /** Every staff member manages their own Gmail connection here (not admin-only: it is personal). */
 export default function EmailSettingsPage() {
   return (
-    <Suspense fallback={<AdminLoading />}>
+    <Suspense fallback={<PanelSkeleton />}>
       <AdminGate>
         {() => (
           <section className="ga-pad gx-page gi-page">

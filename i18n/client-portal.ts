@@ -1,3 +1,5 @@
+import type { ThemePickerLabels } from "@/components/admin/theme-picker";
+import type { NameLabels } from "@/components/ui/name-form";
 import type { Locale } from "@/i18n/translations";
 
 /**
@@ -11,7 +13,7 @@ export type ClientPortalCopy = {
   redirecting: string; until: (when: string) => string; help: string; signInTitle: string; toSite: string; language: string;
   // the side bar, the welcome and the sections
   menu: string; collapse: string; expand: string; locked: string; home: string; demos: string; development: string; intelligence: string; solutions: string;
-  look: { button: string; theme: string; background: string; names?: Record<string, string> };
+  look: ThemePickerLabels; yourName: NameLabels;
   welcomeTo: string; portalName: string; skip: string; lockedNote: string; demoCount: (n: number) => string; projectCount: (n: number) => string; liveCount: (n: number) => string;
   demosIntro: string; noDemos: string; openFolder: string; emptyFolder: string; allDemos: string; moreDemos: string; more: (n: number) => string;
   developmentIntro: string; intelligenceIntro: string; solutionsIntro: string; live: string; building: string;
@@ -50,7 +52,8 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     signInTitle: "Sign in", toSite: "Back to the website", language: "العربية",
     menu: "Client portal", collapse: "Collapse the menu", expand: "Expand the menu", locked: "Opens when a project is assigned to you",
     home: "Welcome", demos: "Demos", development: "Development progress", intelligence: "Intelligence monitoring", solutions: "My solutions",
-    look: { button: "Change theme and background", theme: "Theme", background: "Background" },
+    look: { button: "Change theme, background and display quality", theme: "Theme", background: "Background" },
+    yourName: { title: "Your name", name: "Name", save: "Save name", saving: "Saving…", saved: "Your name is saved.", failed: "Could not save your name. Try again.", cancel: "Cancel" },
     welcomeTo: "Welcome to the", portalName: "Gameplan client portal", skip: "Skip",
     lockedNote: "You have access to demos for now. Development progress, Intelligence monitoring and My solutions open as soon as a project is assigned to you.",
     demoCount: (n) => (n === 1 ? "1 demo ready to open" : `${n} demos ready to open`), projectCount: (n) => (n === 1 ? "1 project" : `${n} projects`), liveCount: (n) => `${n} live`,
@@ -124,7 +127,9 @@ export const clientPortal: Record<Locale, ClientPortalCopy> = {
     signInTitle: "تسجيل الدخول", toSite: "العودة إلى الموقع", language: "English",
     menu: "بوابة العملاء", collapse: "طيّ القائمة", expand: "توسيع القائمة", locked: "يُفتح عند إسناد مشروع إليك",
     home: "الترحيب", demos: "العروض", development: "تقدّم التطوير", intelligence: "مراقبة الذكاء", solutions: "حلولي",
-    look: { button: "تغيير المظهر والخلفية", theme: "المظهر", background: "الخلفية", names: { default: "Gameplan", ocean: "المحيط الأزرق", gold: "البطل الذهبي", mono: "أحادي كلاسيكي", neon: "خطوط نيون", ribbon: "شريط زجاجي", dunes: "كثبان ورقية", prism: "أهرامات المنشور", void: "فراغ أسود" } },
+    look: { button: "تغيير المظهر والخلفية وجودة العرض", theme: "المظهر", background: "الخلفية", names: { default: "Gameplan", ocean: "المحيط الأزرق", gold: "البطل الذهبي", mono: "أحادي كلاسيكي", neon: "خطوط نيون", ribbon: "شريط زجاجي", dunes: "كثبان ورقية", prism: "أهرامات المنشور", void: "فراغ أسود" },
+      quality: { title: "جودة العرض", using: "التلقائي يستخدم «{tier}» على هذا الجهاز.", names: { auto: "تلقائي", high: "عالية", medium: "متوازنة", low: "خفيفة" }, hints: { high: "كل المؤثرات", medium: "بلا ضبابية أو حركة متكررة", low: "الأسرع، بأقل المؤثرات" } } },
+    yourName: { title: "اسمك", name: "الاسم", save: "حفظ الاسم", saving: "جارٍ الحفظ…", saved: "تم حفظ اسمك.", failed: "تعذّر حفظ اسمك. حاول مرة أخرى.", cancel: "إلغاء" },
     welcomeTo: "مرحبًا بك في", portalName: "بوابة عملاء Gameplan", skip: "تخطٍّ",
     lockedNote: "يمكنك حاليًا الوصول إلى العروض. تُفتح أقسام تقدّم التطوير ومراقبة الذكاء وحلولي فور إسناد مشروع إليك.",
     demoCount: (n) => `العروض الجاهزة: ${n}`, projectCount: (n) => `المشاريع: ${n}`, liveCount: (n) => `المباشر: ${n}`,

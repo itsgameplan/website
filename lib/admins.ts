@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { pool } from "@/lib/db";
 import { randomPassword } from "@/lib/passwords";
 import { requireAdmin, type AppRole } from "@/lib/permissions";
+import { personName } from "@/lib/person-name";
 import { canAssignRole, canManageRole, MANAGER_ROLES } from "@/lib/roles";
 
 export type AdminMember = { id: string; name: string; email: string; role: AppRole; createdAt: string };
@@ -73,6 +74,31 @@ async function assertCanManage(actor: { id: string; role: AppRole }, id: string)
   if (!rows[0]) throw new AdminError("Member not found.", 404);
   if (!canManageRole(actor.role, rows[0].role)) throw new AdminError(rows[0].role === "OWNER" ? "Owners can't be changed or removed by other members." : "You can only manage people with a role below your own.", 403);
   return rows[0].role;
+}
+
+const NAME_RULE = "Enter a name of at most 120 characters.";
+
+/** Anyone on the staff may change their own name. */
+export async function renameSelf(id: string, input: unknown) {
+  const name = personName(input);
+  if (!name) throw new AdminError(NAME_RULE, 400);
+  await pool.query(`UPDATE "user" SET name=$2, "updatedAt"=now() WHERE id=$1`, [id, name]);
+  return name;
+}
+
+/** Changes a member's name and email, for people below the actor. The email is what they sign in with; their password and open sessions stay. */
+export async function updateMember(actor: { id: string; role: AppRole }, id: string, input: { name?: unknown; email?: unknown }) {
+  const name = personName(input.name), email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  if (!name) throw new AdminError(NAME_RULE, 400);
+  if (email.length > 254 || !EMAIL_RE.test(email)) throw new AdminError("A valid email is required.", 400);
+  await assertCanManage(actor, id);
+  const taken = () => new AdminError("Another account already uses that email.", 409);
+  if ((await pool.query(`SELECT 1 FROM "user" WHERE lower(email)=$1 AND id<>$2`, [email, id])).rowCount) throw taken();
+  try {
+    await pool.query(`UPDATE "user" SET name=$2, email=$3, "updatedAt"=now() WHERE id=$1`, [id, name, email]);
+  } catch (error) { throw (error as { code?: string }).code === "23505" ? taken() : error; }
+  await staffChanged(); // private demos open by email
+  return { id, name, email };
 }
 
 /** Gives a member a fresh random password (and signs them out everywhere). Only for people below the actor. */

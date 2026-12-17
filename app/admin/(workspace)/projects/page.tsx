@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
+import { AdminGate, PanelSkeleton } from "@/components/admin/admin-gate";
 import { ProjectsView } from "@/components/admin/views/projects";
 
 export const metadata: Metadata = { title: "Projects" };
@@ -16,5 +16,5 @@ async function ProjectsContent({ searchParams }: { searchParams: SearchParams })
 }
 
 export default function Page({ searchParams }: { searchParams: SearchParams }) {
-  return <Suspense fallback={<AdminLoading />}><ProjectsContent searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<PanelSkeleton />}><ProjectsContent searchParams={searchParams} /></Suspense>;
 }

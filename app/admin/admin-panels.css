@@ -1,21 +1,6 @@
 /* Gameplan admin — side panel, settings and demos (loaded after admin.css) */
 
-/* side panel */
-.ga-frame { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: calc(100vh - 59px); }
-.ga-side { position: sticky; top: 59px; align-self: start; display: grid; gap: 4px; padding: 22px 14px; height: calc(100vh - 59px);
-  align-content: start; border-inline-end: 1px solid var(--ga-line); background: rgb(var(--c-raised) / .5); }
-.ga-side-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: var(--ga-muted) !important;
-  text-decoration: none; font-weight: 500; font-size: 14px; }
-.ga-side-link:hover { background: var(--ga-panel-2); color: var(--ga-text) !important; }
-.ga-side-link.is-on { background: rgb(var(--c-accent) / .14); color: var(--ga-amber) !important; }
-.ga-side-link:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 2px; }
 .ga-main { min-width: 0; }
-.ga-main .ga-pad { margin: 0; }
-@media (max-width: 860px) {
-  .ga-frame { grid-template-columns: 1fr; }
-  .ga-side { position: static; height: auto; display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto; border-inline-end: 0; border-bottom: 1px solid var(--ga-line); }
-  .ga-side-link { padding: 8px 12px; white-space: nowrap; }
-}
 
 /* shared bits */
 .ga-small { font-size: 12.5px; }
@@ -153,3 +138,5 @@ a.gx-stat-link:focus-visible, .gx-legend-link:focus-visible, .gx-due-list a:focu
 }
 .gx-comment-list { max-height: min(62vh, 720px); overflow-y: auto; overscroll-behavior: contain; margin-bottom: 14px; padding-inline-end: 6px; }
 .gx-comment-list:focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 3px; border-radius: 10px; }
+
+.ga-member-edit { width: 100%; }

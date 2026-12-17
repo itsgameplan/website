@@ -4,23 +4,23 @@ import { isAdmin, type AppUser } from "@/lib/permissions";
 import { currentUser, unreadNotifications } from "@/lib/admin-data";
 import { dbTarget } from "@/lib/db";
 import { AdminFrame } from "@/components/admin/admin-frame";
+import { SidePanelLoading } from "@/components/ui/side-panel";
 
-/**
- * All workspace pages require an active staff role; legacy pages also require admin.
- * The frame (top bar + side panel) shows as soon as the user is known; the page's own data
- * streams in behind its own boundary, with a skeleton meanwhile.
- */
+/** Every workspace page requires an active staff role; some also require admin. The page's own data streams in behind its own boundary, with a skeleton meanwhile. */
 export async function AdminGate({ children, adminOnly = false }: { children: (user: AppUser) => ReactNode; adminOnly?: boolean }) {
   const user = await currentUser();
   if (!user) redirect("/admin/login");
   if (adminOnly && !isAdmin(user)) redirect("/admin/dashboard");
+  return <Suspense fallback={<PanelSkeleton />}>{children(user)}</Suspense>;
+}
+
+/** The side panel and top bar around the workspace pages. Pages check access themselves; without a user there is no frame, only the page's redirect. */
+export async function WorkspaceFrame({ children }: { children: ReactNode }) {
+  const user = await currentUser();
+  if (!user) return children;
   const unread = await unreadNotifications(user).catch(() => 0);
   const target = process.env.NODE_ENV === "production" ? null : dbTarget();
-  return (
-    <AdminFrame user={user} unread={unread} dbTarget={target}>
-      <Suspense fallback={<PanelSkeleton />}>{children(user)}</Suspense>
-    </AdminFrame>
-  );
+  return <AdminFrame user={user} unread={unread} dbTarget={target}>{children}</AdminFrame>;
 }
 
 /** Placeholder for a page's content while its data loads. */
@@ -36,13 +36,10 @@ export function PanelSkeleton() {
   );
 }
 
-/** Whole-page placeholder (before the session is known): the frame's outline plus a panel skeleton. */
-export const AdminLoading = () => (
-  <div className="ga-shell gx-bg">
-    <header className="ga-top"><span className="gx-sk gx-sk-logo" /></header>
-    <div className="ga-frame">
-      <nav className="ga-side" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <span key={i} className="gx-sk gx-sk-nav" />)}</nav>
-      <main className="ga-main"><PanelSkeleton /></main>
-    </div>
+/** The frame's outline, before the session is known. */
+export const FrameLoading = () => (
+  <div className="sp-shell">
+    <SidePanelLoading />
+    <div className="sp-col"><header className="ga-top" /><main className="ga-main"><PanelSkeleton /></main></div>
   </div>
 );

@@ -5,6 +5,7 @@ import "../../admin/themes.css";
 import "../../admin/admin.css";
 import "../../admin/glass.css";
 import "../../admin/backgrounds.css";
+import "../../admin/side-panel.css";
 import "../../admin/quality.css";
 import "../portal.css";
 import { Ambient } from "@/components/admin/ambient";
@@ -15,6 +16,7 @@ import { hasLocale, locales } from "@/i18n/translations";
 import { QUALITY_SCRIPT } from "@/lib/admin-quality";
 import { THEME_SCRIPT } from "@/lib/admin-theme";
 import { PORTAL_SCRIPT } from "@/lib/portal-look";
+import { NAV_SCRIPT } from "@/lib/side-panel";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -36,7 +38,7 @@ export default async function PortalLayout({ children, params }: { children: Rea
     // the script sets the saved look on <html> before first paint, so the attributes differ from the server's
     <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={`${geistSans.variable} ${geistMono.variable} ${arabic.variable}`} suppressHydrationWarning>
       <body className="ga-body cp-body">
-        <script dangerouslySetInnerHTML={{ __html: `${QUALITY_SCRIPT};${THEME_SCRIPT};${PORTAL_SCRIPT}` }} />
+        <script dangerouslySetInnerHTML={{ __html: `${QUALITY_SCRIPT};${THEME_SCRIPT};${NAV_SCRIPT};${PORTAL_SCRIPT}` }} />
         <div className="gx-backdrop" aria-hidden="true" />
         <QualityMonitor />
         <Suspense fallback={null}><Ambient /></Suspense>

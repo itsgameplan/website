@@ -1,0 +1,142 @@
+/* The side panel of the admin and the client portal (components/ui/side-panel.tsx), and the form to change your name.
+   On a wide screen it is the phone's bar stood upright: a solid panel with a notch in its edge, where the raised circle sits. */
+.sp-shell { --rail: 276px; --pad: 14px; --dir: 1; display: grid; grid-template-columns: calc(var(--rail) + 16px) minmax(0, 1fr); min-height: 100dvh; transition: grid-template-columns .55s var(--gx-ease); }
+[data-gx-nav="slim"] .sp-shell { --rail: 92px; --pad: 19px; }
+[dir="rtl"] .sp-shell { --dir: -1; }
+.sp-col { min-width: 0; }
+
+.sp-side { position: sticky; top: 0; z-index: 10; align-self: start; height: 100dvh; padding-block: 16px; padding-inline-start: 16px; }
+.sp-rail { --reserve: 160px; --gap: 8px; --top: 90px; --row: clamp(36px, calc((100dvh - var(--reserve)) / var(--n) - var(--gap)), 54px);
+  position: relative; display: flex; flex-direction: column; gap: 22px; height: 100%; padding: 20px var(--pad) 16px; animation: sp-in .9s var(--gx-ease) backwards; }
+.sp-rail.has-tools { --reserve: 364px; }
+.sp-rail.is-empty { border-radius: 30px; background: rgb(var(--c-panel)); animation: none; }
+@keyframes sp-in { from { opacity: 0; transform: translateX(calc(-28px * var(--dir))); } }
+
+/* the panel itself: plain up to the last 72px, where a long strip with the notch slides up and down */
+.sp-bar { position: absolute; inset: 0; overflow: hidden; border-radius: 30px; color: rgb(var(--c-panel)); filter: drop-shadow(0 12px 26px rgba(0, 0, 0, .45)); }
+.sp-bar::before { content: ""; position: absolute; inset-block: 0; inset-inline: 0 71px; background: currentColor; }
+.sp-bar > span { position: absolute; inset-inline-end: 0; top: 0; width: 72px; display: grid; grid-template-rows: 200vh 120px 200vh;
+  transform: translateY(calc(var(--top) + var(--at) * (var(--row) + var(--gap)) + var(--row) / 2 - 60px - 200vh)); transition: transform .6s cubic-bezier(.4, 1.15, .45, 1); }
+.sp-bar i { background: currentColor; margin-block: -1px; }
+.sp-bar svg { display: block; width: 120px; height: 72px; margin: 24px -24px; fill: currentColor; rotate: 90deg; }
+[dir="rtl"] .sp-bar svg { rotate: -90deg; }
+.sp-blob { position: absolute; top: 0; inset-inline-end: calc(-12px - var(--pad)); width: 52px; height: 52px; border-radius: 50%; background: linear-gradient(145deg, rgb(var(--c-accent-pale)), rgb(var(--c-accent))); box-shadow: 0 8px 20px rgba(0, 0, 0, .3);
+  transform: translateY(calc(var(--at) * (var(--row) + var(--gap)) + (var(--row) - 52px) / 2)); transition: transform .6s cubic-bezier(.4, 1.15, .45, 1); }
+.sp-blob.is-off { visibility: hidden; }
+
+.sp-brand { position: relative; display: flex; flex: none; align-items: center; height: 48px; padding-inline: 10px; }
+.ga-body .sp-logo { display: grid; align-items: center; color: var(--ga-text); text-decoration: none; }
+.sp-logo > * { grid-area: 1 / 1; transition: opacity .3s; }
+.sp-logo img { width: 128px; height: auto; }
+.sp-logo span { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; opacity: 0; font-weight: 700; font-size: 20px; color: rgb(var(--c-text)); border: 1px solid var(--gx-glass-hi); }
+.sp-fold { position: absolute; z-index: 3; top: -6px; inset-inline-end: calc(-16px - var(--pad)); display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; cursor: pointer; color: var(--ga-text); background: rgb(var(--c-raised)); border: 1px solid var(--gx-glass-hi); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); transition: transform .3s var(--gx-ease), background .2s; }
+.sp-fold:hover { transform: scale(1.1); background: rgb(var(--c-edge)); }
+.sp-fold svg { transition: transform .5s var(--gx-ease); }
+[dir="rtl"] .sp-fold svg { transform: rotate(180deg); }
+
+.sp-tabs { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+.ga-body .sp-tab { position: relative; z-index: 1; display: flex; align-items: center; gap: 13px; height: var(--row); padding: 0 17px; border-radius: 27px; font-size: 14.5px; font-weight: 500; white-space: nowrap; text-decoration: none; color: rgb(var(--c-text) / .8); transition: color .35s, background .35s; }
+.sp-tab > svg { flex: none; transition: transform .55s var(--gx-ease), color .3s; }
+.sp-tab > span { overflow: hidden; text-overflow: ellipsis; transition: opacity .3s, transform .55s var(--gx-ease); }
+.ga-body .sp-tab:hover { color: var(--ga-text); background: rgba(255, 255, 255, .07); }
+.ga-body .sp-tab.is-on { color: rgb(var(--c-accent-pale)); font-weight: 600; background: none; }
+/* the icon moves into the circle, and the name takes its place */
+.sp-tab.is-on > svg { color: rgb(var(--c-ink)); transform: translateX(calc((var(--rail) - var(--pad) - 40.5px) * var(--dir))); }
+.sp-tab.is-on > span { transform: translateX(calc(-32px * var(--dir))); }
+:is(.sp-tab, .sp-fold, .sp-logo):focus-visible { outline: 2px solid var(--ga-amber); outline-offset: 3px; }
+.ga-body .sp-tab.is-locked { color: rgb(var(--c-text) / .42); cursor: not-allowed; background: none; }
+.sp-lock { margin-inline-start: auto; }
+.sp-badge { flex: none; min-width: 22px; margin-inline-start: auto; padding: 4px 6px; border-radius: 11px; text-align: center; font-size: 11px; line-height: 14px; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(var(--c-ink)); background: var(--ga-amber); }
+.sp-tab.is-on .sp-badge { margin-inline-start: -32px; }
+
+.sp-tools { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding: 14px 4px 0; border-top: 1px solid var(--gx-glass-line); }
+.sp-who { flex-basis: 100%; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; color: rgb(var(--c-soft)); }
+.sp-tools button.gx-icon-round { cursor: pointer; }
+/* the theme menu opens beside the panel */
+.sp-tools .gx-theme { position: static; }
+.sp-tools .gx-theme-pop { top: auto; bottom: 0; right: auto; inset-inline-start: calc(100% + var(--pad) + 14px); background: rgb(var(--c-raised)); animation: sp-pop .35s var(--gx-ease); }
+@keyframes sp-pop { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+
+/* what a button is, when its label is hidden; why, when it is locked */
+.sp-tab::after { content: attr(data-tip); position: absolute; z-index: 5; inset-inline-start: calc(100% + var(--pad) + 8px); top: 50%; width: max-content; max-width: 240px; padding: 8px 12px; border-radius: 11px; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden;
+  font-size: 13px; font-weight: 500; color: var(--ga-text); background: rgb(var(--c-raised)); border: 1px solid var(--gx-glass-line); box-shadow: 0 12px 30px rgba(0, 0, 0, .4); transform: translateY(-50%) scale(.95); transition: opacity .2s, transform .2s, visibility .2s; }
+.sp-tab.is-on::after { inset-inline-start: calc(100% + var(--pad) + 22px); }
+.sp-tab.is-locked:is(:hover, :focus-visible)::after, [data-gx-nav="slim"] .sp-tab:is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; transform: translateY(-50%); }
+
+@media (min-width: 861px) {
+  [data-gx-nav="slim"] {
+    .sp-brand { padding-inline: 4px; }
+    .sp-logo { width: 46px; }
+    .sp-logo img { opacity: 0; }
+    .sp-logo span { opacity: 1; }
+    .sp-fold svg { transform: rotate(180deg); }
+    &[dir="rtl"] .sp-fold svg { transform: none; }
+    .sp-tab > span { opacity: 0; }
+    .sp-lock { position: absolute; inset-inline-end: 6px; top: 6px; }
+    .sp-badge { position: absolute; inset-inline-end: 2px; top: 2px; min-width: 18px; margin: 0; padding: 2px 4px; font-size: 10px; }
+    .sp-tab.is-on .sp-badge { display: none; }
+    .sp-tools { flex-direction: column; padding-inline: 0; }
+    .sp-who { display: none; }
+  }
+}
+
+/* ── phones: the logo and buttons on top, the sections in a bar at the bottom ── */
+@media (max-width: 860px) {
+  .sp-shell { display: block; }
+  .sp-side { height: auto; padding: 0; }
+  .sp-rail { --w: calc((100vw - 24px) / var(--n)); flex-direction: row; align-items: center; height: 62px; padding: 0 16px; animation: none; }
+  .sp-rail.is-empty { border-radius: 0; background: none; }
+  .sp-rail::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgb(var(--c-bg) / .6); border-bottom: 1px solid var(--gx-glass-line); -webkit-backdrop-filter: blur(22px) saturate(170%); backdrop-filter: blur(22px) saturate(170%); }
+  .sp-brand { padding: 0; }
+  .sp-logo img { width: 108px; }
+  .sp-logo span, .sp-fold, .sp-who { display: none; }
+  .sp-tools { flex-wrap: nowrap; margin: 0; margin-inline-start: auto; padding: 0; border: 0; }
+  .sp-tools .gx-theme-pop { top: calc(100% + 8px); bottom: auto; inset-inline: auto 0; }
+
+  .sp-bar, .sp-tabs { position: fixed; z-index: 11; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); height: 72px; }
+  .sp-bar { border-radius: 24px; }
+  .sp-bar::before { display: none; }
+  .sp-bar > span { inset: 0 auto 0 calc(var(--w) / 2 - 60px - 150vw); width: auto; grid-template: 72px / 150vw 120px 150vw; transform: translateX(calc(var(--at) * var(--w))); }
+  [dir="rtl"] .sp-bar > span { direction: ltr; transform: translateX(calc((var(--n) - 1 - var(--at)) * var(--w))); }
+  .sp-bar i { margin: 0 -1px; }
+  .sp-bar svg, [dir="rtl"] .sp-bar svg { margin: 0; rotate: none; }
+  .sp-tabs { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0; }
+  .ga-body :is(.sp-tab, .sp-tab.is-locked, .sp-tab.is-on) { height: 72px; justify-content: center; padding: 0; border-radius: 0; background: none; transition: transform .6s cubic-bezier(.5, 1.35, .45, 1), color .3s; }
+  .sp-tab > span { display: none; }
+  .ga-body .sp-tab.is-on { color: rgb(var(--c-ink)); transform: translateY(-22px); }
+  .sp-tab.is-on > svg { transform: none; }
+  .sp-lock { position: absolute; inset-inline-start: calc(50% + 8px); top: 18px; margin: 0; }
+  .sp-badge, .sp-tab.is-on .sp-badge { position: absolute; inset-inline-start: calc(50% + 2px); top: 14px; min-width: 18px; margin: 0; padding: 2px 4px; font-size: 10px; }
+  .sp-tab.is-on .sp-badge { display: none; }
+  .sp-tab::after, .sp-tab.is-on::after { inset-inline: auto; left: 50%; top: auto; bottom: calc(100% + 18px); max-width: 60vw; transform: translateX(-50%) scale(.95); }
+  .sp-tab:last-child::after { left: auto; right: 0; transform: none; }
+  [dir="rtl"] .sp-tab:last-child::after { right: auto; left: 0; }
+  .sp-tab.is-locked:is(:hover, :focus-visible)::after { transform: translateX(-50%); }
+  .sp-tab.is-locked:last-child:is(:hover, :focus-visible)::after { transform: none; }
+  [data-gx-nav="slim"] .sp-tab:not(.is-locked)::after { display: none; }
+  .sp-blob { inset-inline: calc((var(--w) - 52px) / 2) auto; top: -12px; transform: translateX(calc(var(--at) * var(--w) * var(--dir))); }
+}
+
+/* ── change your name ── */
+.gx-name { display: grid; gap: 14px; }
+.gx-name h2 { margin: 0; font-size: 18px; }
+.gx-name label { display: grid; gap: 6px; font-size: 13px; color: var(--ga-muted); }
+.gx-name input { width: 100%; padding: 11px 13px; border-radius: 11px; font: inherit; font-size: 15px; color: var(--ga-text); }
+.gx-name p { margin: 0; }
+.gx-name-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gx-name-dialog { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 22px; border-radius: 20px; color: var(--ga-text); background: rgb(var(--c-raised)); border: 1px solid var(--gx-glass-line); box-shadow: 0 30px 80px rgba(0, 0, 0, .55); }
+.gx-name-dialog::backdrop { background: rgb(var(--c-bg) / .7); }
+
+/* ── display quality and reduced motion ── */
+@media (max-width: 860px) {
+  :is([data-gx-quality="medium"], [data-gx-quality="low"]) .sp-rail::before { background: rgb(var(--c-bg) / .95); }
+}
+/* on a device measured as slow the marker still glides; someone who picks "Light" has no motion (quality.css) */
+html[data-gx-quality="low"][data-gx-quality-mode="auto"] {
+  .sp-rail { animation-duration: .8s !important; }
+  .sp-blob, .sp-bar > span, .ga-body .sp-tab, .sp-tab > :is(svg, span) { transition-duration: .5s !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-rail, .sp-tools .gx-theme-pop { animation: none; }
+  .sp-shell, .sp-blob, .sp-bar > span, .ga-body .sp-tab, .sp-tab::after, .sp-tab > :is(svg, span), .sp-fold, .sp-fold svg { transition: none; }
+}

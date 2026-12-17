@@ -219,6 +219,18 @@ export async function sessionViewer(token: string | undefined | null): Promise<P
   return rows[0] ? { name: rows[0].name, email: rows[0].email, client: null, grants: rows } : null;
 }
 
+/** Changes the name of whoever this session belongs to: the client's login, or the guest's invitation. False when nobody is signed in. */
+export async function renameViewer(token: string | undefined | null, name: string): Promise<boolean> {
+  const viewer = await sessionViewer(token);
+  if (!viewer) return false;
+  if (viewer.client) await pool.query(`UPDATE client_account SET name=$2 WHERE id=$1`, [viewer.client.id, name]);
+  else await pool.query(
+    `WITH s AS (SELECT guest_id, folder_guest_id FROM demo_guest_session WHERE token_hash=$1),
+       g AS (UPDATE demo_guest SET name=$2 WHERE id IN (SELECT guest_id FROM s))
+     UPDATE demo_folder_guest SET name=$2 WHERE id IN (SELECT folder_guest_id FROM s)`, [sha(token!), name]);
+  return true;
+}
+
 /* ───────────────────────── client side: what they can see ───────────────────────── */
 
 export type ClientProjectCard = {

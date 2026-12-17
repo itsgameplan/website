@@ -1,6 +1,6 @@
 # Guide for team members
 
-1. Sign in at `/admin` and change your first password in Settings, Change password, if an admin gave you one.
+1. Sign in at `/admin` and open your picture at the top right, **Your profile**. There you change your first password and your name.
 2. **Dashboard** lists what is assigned to you and due soon. **Projects** shows your projects.
 3. **Your tasks:** project, Tasks & Milestones. Drag your card or use its menu: Backlog, In progress, Blocked, Done. You can move your own tasks; others belong to the manager.
 4. Click a card to read the description, deadline and what it waits for.

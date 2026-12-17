@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Coins, KeyRound, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
+import { Coins, Check, KeyRound, Pencil, Plug, RotateCcw, Trash2, UserPlus, Users } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import type { AdminMember } from "@/lib/admins";
 import type { AppRole } from "@/lib/permissions";
@@ -48,7 +49,7 @@ export function SettingsPanel({ me }: { me: Me }) {
   );
 }
 
-function ChangePassword() {
+export function ChangePassword() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -92,6 +93,7 @@ function Members({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [cred, setCred] = useState<{ title: string; email: string; password: string } | null>(null);
   const [notice, setNotice] = useState("");
+  const [edit, setEdit] = useState<{ id: string; name: string; email: string } | null>(null);
   // the role ladder (lib/roles.ts): you manage only people below you and hand out only roles below yours (owners may add owners)
   const assignable = ROLE_OPTIONS.filter((o) => canAssignRole(me.role ?? "MEMBER", o.value));
 
@@ -131,6 +133,20 @@ function Members({ me }: { me: Me }) {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not change the role."); }
   };
 
+  const saveEdit = async (e: React.FormEvent, m: AdminMember) => {
+    e.preventDefault();
+    if (!edit) return;
+    const email = edit.email.trim().toLowerCase();
+    if (email !== m.email && !window.confirm(`${m.name} will sign in with ${email} from now on, with the same password. Continue?`)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const saved = await api<{ name: string }>(`/api/admin/members/${m.id}`, jsonInit("PATCH", { name: edit.name, email }));
+      setNotice(`${saved.name} is saved.`); setEdit(null);
+      load();
+    } catch (err) { setError(err instanceof Error ? err.message : "Could not save the member."); }
+    setBusy(false);
+  };
+
   const remove = async (m: AdminMember) => {
     if (!window.confirm(`Remove ${m.name} (${m.email})? They will no longer be able to sign in.`)) return;
     try { await api(`/api/admin/members/${m.id}`, { method: "DELETE" }); load(); }
@@ -161,10 +177,23 @@ function Members({ me }: { me: Me }) {
         {!members && !error && <p className="ga-muted">Loading…</p>}
         <ul className="ga-rows">
           {members?.map((m) => (
+            edit?.id === m.id ? (
+            <li key={m.id}>
+              <form className="ga-form ga-member-edit" onSubmit={(e) => saveEdit(e, m)} aria-label={`Edit ${m.name}`}>
+                <div className="ga-form-row">
+                  <label><span>Name</span><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} maxLength={120} required autoFocus /></label>
+                  <label><span>Email</span><input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} maxLength={254} required /></label>
+                </div>
+                <div className="ga-row-actions">
+                  <button type="submit" className="ga-btn ga-btn-primary" disabled={busy}><Check size={14} />Save</button>
+                  <button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
+                </div>
+              </form>
+            </li>) : (
             <li key={m.id}>
               <span className="ga-avatar" aria-hidden="true">{m.name.slice(0, 1).toUpperCase()}</span>
               <span className="ga-row-main">
-                <strong>{m.name}{m.id === me.id && <span className="ga-pill">You</span>}</strong>
+                <strong>{m.name}{m.id === me.id && <><span className="ga-pill">You</span> <Link href="/admin/settings/profile">Edit your name</Link></>}</strong>
                 <span className="ga-muted">{m.email} · {roleLabel(m.role)} · added {fmtDate(m.createdAt)}</span>
               </span>
               {m.id !== me.id && canManageRole(me.role ?? "MEMBER", m.role) && (
@@ -174,11 +203,12 @@ function Members({ me }: { me: Me }) {
                       {assignable.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </label>
+                  <button type="button" className="ga-btn ga-btn-ghost" onClick={() => setEdit({ id: m.id, name: m.name, email: m.email })} aria-label={`Edit ${m.name}`}><Pencil size={14} />Edit</button>
                   <button type="button" className="ga-btn ga-btn-ghost" onClick={() => reset(m)}><RotateCcw size={14} />New password</button>
                   <button type="button" className="ga-btn ga-btn-danger" onClick={() => remove(m)} aria-label={`Remove ${m.name}`}><Trash2 size={14} />Remove</button>
                 </span>
               )}
-            </li>
+            </li>)
           ))}
         </ul>
       </div>
