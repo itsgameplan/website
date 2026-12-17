@@ -40,8 +40,8 @@ export function createDelivery(options: DeliveryOptions) {
     const late = new Promise<Reply>((resolve) => { timer = setTimeout(() => { resolve({ code: "timeout" }); abort.abort(); }, ms); });
     const work = async (): Promise<Reply> => {
       const response = await (options.fetch ?? globalThis.fetch)(options.url, {
-        // a redirect could carry the key to another host
-        method: "POST", redirect: "error", signal: abort.signal, body, headers: { "content-type": "application/json", authorization: `Bearer ${options.apiKey}` },
+        // a redirect could carry the key to another host: it isn't followed, and counts as a wrong address
+        method: "POST", redirect: "manual", signal: abort.signal, body, headers: { "content-type": "application/json", authorization: `Bearer ${options.apiKey}` },
       });
       const { status } = response;
       if (status === 200) return read(await response.json() as BatchResult, size, options.apiKey);
@@ -55,7 +55,7 @@ export function createDelivery(options: DeliveryOptions) {
   }
 
   /** One request with its retries. `until` is the end of the whole delivery. */
-  async function request(body: string, size: number, until: number, tries: number): Promise<Reply> {
+  async function request(body: string, size: number, until: number, tries: number, insist: boolean): Promise<Reply> {
     let reply: Reply = { code: "deadline" };
     for (let n = 0; n < tries; n++) {
       const left = until - clock();
@@ -69,6 +69,8 @@ export function createDelivery(options: DeliveryOptions) {
       if (pause) pausedUntil = Math.max(pausedUntil, clock() + pause);
       if (last) break;
       await sleep(wait);
+      // another delivery found out meanwhile that Gameplan is down: the application shouldn't wait for that twice
+      if (!insist && clock() < pausedUntil) break;
     }
     return reply;
   }
@@ -82,8 +84,17 @@ export function createDelivery(options: DeliveryOptions) {
       // after a pause one quick try finds out whether Gameplan is back, while other calls still keep away
       if (probing) pausedUntil = clock() + options.pauseMs;
       let stopped: Reply | undefined;
-      for (const { body, size } of chunks(events)) {
-        const reply: Reply = stopped ?? await request(body, size, until, probing ? 1 : options.maxRetries + 1);
+      const todo = chunks(events);
+      for (let next = todo.shift(); next; next = todo.shift()) {
+        const { body, size } = next, reply: Reply = stopped ?? await request(body, size, until, probing ? 1 : options.maxRetries + 1, insist);
+        // something on the way takes less than Gameplan does: send halves, and give up only on a single event
+        if (!("results" in reply) && reply.code === "http_413" && !stopped) {
+          failures = 0; pausedUntil = 0;
+          if (size === 1) { verdicts.push({ status: "rejected", code: "too_large" }); continue; }
+          const { events: all } = JSON.parse(body) as { events: TelemetryEvent[] }, half = Math.ceil(size / 2);
+          todo.unshift(...chunks(all.slice(0, half)), ...chunks(all.slice(half)));
+          continue;
+        }
         if ("results" in reply) { verdicts.push(...reply.results); continue; }
         stopped = reply;
         for (let i = 0; i < size; i++) verdicts.push({ status: "failed", code: reply.code });
@@ -95,7 +106,7 @@ export function createDelivery(options: DeliveryOptions) {
 
 /** The server's answer per event. An event it says nothing about counts as not delivered: a repeat does no harm. */
 function read(answer: BatchResult, size: number, key: string): Reply {
-  if (!Array.isArray(answer?.results)) return { code: "bad_answer" };
+  if (!Array.isArray(answer?.results) || !answer.results.length) return { code: "bad_answer" };
   const results = Array.from({ length: size }, (): Verdict => ({ status: "failed", code: "no_result" }));
   for (const r of answer.results) {
     if (!Number.isInteger(r?.index) || !results[r.index] || !["accepted", "duplicate", "rejected"].includes(r.status)) continue;

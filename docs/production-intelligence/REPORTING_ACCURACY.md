@@ -28,6 +28,8 @@
 - Events lost in a crash are gone unless the application uses an outbox (see the SDK's README).
 - Events older than 30 days are refused, so history can't be loaded later.
 - Built-in prices count from 16 December 2026. Earlier calls have no price until an admin adds one with an earlier date.
+- Costs depend on what the application reports. An answer cut off without token counts is shown as missing, never as free.
+- At most 100 models are named per application; further ones are stored as "other", priced when they arrive under their own name.
 - Changing the time zone counts from then on. Earlier days keep their old limits, so the day of the change can be longer or shorter.
 - A change on an application that reports late shows after the next calculation, usually within a minute while the worker runs. Without the worker, it waits for the scheduled tick.
 - If a request lasts longer than the retention period, it can count twice.

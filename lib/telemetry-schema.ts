@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS ai_model_price (
 );
 
 -- One row per event, and for a model call one ledger entry. Metadata only: there is no column for text.
--- day: the calendar day in the deployment's reporting time zone when the event arrived.
+-- day: the calendar day in the deployment's reporting time zone on which the call happened.
 CREATE TABLE IF NOT EXISTS ai_usage_event (
   id BIGSERIAL PRIMARY KEY,
   deployment_id UUID NOT NULL REFERENCES monitored_deployment(id) ON DELETE RESTRICT,
@@ -154,6 +154,7 @@ CREATE INDEX IF NOT EXISTS ai_usage_event_day_idx ON ai_usage_event(deployment_i
 -- led by the interaction (its id is scrambled per deployment, so it is unique): see ACTIVITY in lib/telemetry/aggregate.ts
 CREATE INDEX IF NOT EXISTS ai_usage_event_first_idx ON ai_usage_event(interaction_id, occurred_at) INCLUDE (deployment_id, day) WHERE interaction_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ai_usage_event_unpriced_idx ON ai_usage_event(provider, model, price_checked_at) WHERE cost_basis = 'UNPRICED';
+CREATE INDEX IF NOT EXISTS ai_usage_event_unpriced_id_idx ON ai_usage_event(id) WHERE cost_basis = 'UNPRICED';
 
 -- one business process, put together from its events in whatever order they arrive
 CREATE TABLE IF NOT EXISTS ai_workflow (
@@ -258,6 +259,23 @@ CREATE INDEX IF NOT EXISTS ai_cost_reconciliation_idx ON ai_cost_reconciliation(
 -- calls whose provider didn't say how many tokens they used, and calls that ran out of time
 ALTER TABLE ai_usage_daily ADD COLUMN IF NOT EXISTS no_token_calls BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE ai_usage_daily ADD COLUMN IF NOT EXISTS timeouts BIGINT NOT NULL DEFAULT 0;
+-- Wave 6C. Averages divide like by like: calls with complete token counts and their tokens, and calls with a known cost
+ALTER TABLE ai_usage_daily ADD COLUMN IF NOT EXISTS counted_calls BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE ai_usage_daily ADD COLUMN IF NOT EXISTS counted_tokens BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE ai_usage_daily ADD COLUMN IF NOT EXISTS priced_calls BIGINT NOT NULL DEFAULT 0;
+-- days that were added up before these columns existed are added up again, as long as their events are there
+INSERT INTO ai_usage_pending(deployment_id, day)
+  SELECT u.deployment_id, u.day FROM ai_usage_daily u JOIN monitored_deployment d ON d.id=u.deployment_id WHERE u.day >= COALESCE(d.purged_before, '-infinity'::date)
+  GROUP BY 1,2 HAVING sum(u.calls) > sum(u.failed) + sum(u.missing_usage_calls) AND sum(u.counted_calls + u.priced_calls) = 0
+    AND EXISTS (SELECT 1 FROM ai_usage_event e WHERE e.deployment_id=u.deployment_id AND e.day=u.day)
+    AND NOT EXISTS (SELECT 1 FROM ai_usage_pending p WHERE p.deployment_id=u.deployment_id AND p.day=u.day);
+-- NOT_BILLED: refused before any work was done
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='ai_usage_event'::regclass AND conname='ai_usage_event_cost_basis_check' AND pg_get_constraintdef(oid) LIKE '%NOT_BILLED%') THEN
+    ALTER TABLE ai_usage_event DROP CONSTRAINT IF EXISTS ai_usage_event_cost_basis_check;
+    ALTER TABLE ai_usage_event ADD CONSTRAINT ai_usage_event_cost_basis_check CHECK (cost_basis IN ('REPORTED','ESTIMATED','PARTIAL','UNPRICED','NOT_BILLED','MISSING_USAGE'));
+  END IF;
+END $$;
 -- replaced by ai_call_detail_daily, whose steps are fine enough for a median
 ALTER TABLE ai_usage_daily DROP COLUMN IF EXISTS duration_buckets;
 

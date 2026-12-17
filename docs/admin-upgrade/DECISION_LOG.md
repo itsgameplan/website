@@ -84,3 +84,10 @@ Newest last. Each entry: what was decided, and why.
 | D-78 | Response times are stored per day in steps of 2% | Median and P95 over any period without reading events, within 1% |
 | D-79 | Budget warnings go only to people with finance access; the others go to editors | A title with "158% of budget" is financial information |
 | D-80 | Nested loops are switched off while totals are made | Right after a burst PostgreSQL expects few rows and needed over a minute for 100,000 calls; now about 1 second |
+| D-81 | A call refused before any work is `NOT_BILLED`, not missing | It cost nothing, and the gap warning must mean something |
+| D-82 | A complete report replaces a partial one of the same answer; ids under 16 characters don't identify an answer | Some servers count answers from 1 again |
+| D-83 | Ids sent by applications are stored scrambled with the server's secret | Someone with only the database can't find a phone number by trying |
+| D-84 | At most 100 model names per application, real currencies only | Daily totals are kept for good, and one key must not fill them or slow the pages |
+| D-85 | Keys of an archived project rest | Nobody can open it to revoke them |
+| D-86 | Usage belongs to the project's day; an application has no time zone of its own | A budget month must mean the same for all applications |
+| D-87 | The SDK groups events while requests are under way, also in immediate mode | One request per event ran into the limit at about 10 a second |

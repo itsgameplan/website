@@ -16,16 +16,17 @@ export type Refused = { status: 401 | 403; code: "invalid_key" | "monitoring_off
 export async function authenticate(authorization: string | null): Promise<Sender | Refused> {
   const key = /^Bearer (\S{1,200})$/.exec(authorization ?? "")?.[1] ?? "", prefix = prefixOf(key), invalid: Refused = { status: 401, code: "invalid_key" };
   if (!prefix) return invalid;
-  const { rows } = await pool.query<{ id: string; key_digest: string; live: boolean; deployment_id: string; project_id: string; environment: Environment; monitoring: string; timezone: string | null; uses_ai: boolean | null; project_timezone: string | null; categories: string[] | null }>(
-    `SELECT c.id::text, c.key_digest, (c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > now())) AS live, d.id::text AS deployment_id, d.project_id::text, d.environment, d.monitoring, d.timezone, a.uses_ai, a.timezone AS project_timezone,
+  const { rows } = await pool.query<{ id: string; key_digest: string; live: boolean; deployment_id: string; project_id: string; environment: Environment; monitoring: string; uses_ai: boolean | null; archived: boolean; project_timezone: string | null; categories: string[] | null }>(
+    `SELECT c.id::text, c.key_digest, (c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at > now())) AS live, d.id::text AS deployment_id, d.project_id::text, d.environment, d.monitoring, a.uses_ai, p.archived, a.timezone AS project_timezone,
             (SELECT json_agg(k.kind || ':' || k.code) FROM project_ai_category k WHERE k.project_id=d.project_id) AS categories
-       FROM deployment_credential c JOIN monitored_deployment d ON d.id=c.deployment_id LEFT JOIN project_ai_config a ON a.project_id=d.project_id WHERE c.key_prefix=$1`, [prefix]);
+       FROM deployment_credential c JOIN monitored_deployment d ON d.id=c.deployment_id JOIN project p ON p.id=d.project_id LEFT JOIN project_ai_config a ON a.project_id=d.project_id WHERE c.key_prefix=$1`, [prefix]);
   const r = rows[0];
   if (!r || !sameDigest(r.key_digest, digestOf(key))) return invalid;
   if (!r.live) { await noteRefusal(r.deployment_id, "key_inactive"); return invalid; }
-  // the delivery status of the project plays no part: an application goes on reporting long after its delivery
-  if (r.monitoring !== "ACTIVE" || !r.uses_ai) return { status: 403, code: "monitoring_off" };
-  return { credentialId: r.id, deploymentId: r.deployment_id, projectId: r.project_id, environment: r.environment, timezone: r.timezone ?? r.project_timezone!, categories: new Set(r.categories ?? []) };
+  // the delivery status of the project plays no part: an application goes on reporting long after its delivery. But nobody
+  // can open an archived project to take its keys back, so they rest until it is restored
+  if (r.monitoring !== "ACTIVE" || !r.uses_ai || r.archived) return { status: 403, code: "monitoring_off" };
+  return { credentialId: r.id, deploymentId: r.deployment_id, projectId: r.project_id, environment: r.environment, timezone: r.project_timezone!, categories: new Set(r.categories ?? []) };
 }
 
 /** Shown on the project page, so a wrong integration is noticed. At most once a minute per reason, and never a value that was sent. */
@@ -78,17 +79,36 @@ const WORKFLOWS = `INSERT INTO ai_workflow AS w(deployment_id,workflow_id,first_
     state=CASE WHEN ${LATER_END} THEN excluded.state ELSE w.state END, error_category=CASE WHEN ${LATER_END} THEN excluded.error_category ELSE w.error_category END, ended_at=GREATEST(w.ended_at,excluded.ended_at), handed_off=w.handed_off OR excluded.handed_off
   RETURNING day::text AS day, moved_from::text AS moved_from`;
 
-const callColumns = (e: ModelCallEvent, prices: PriceBook) => {
+/** Names of models stay for good in the daily totals. So there are at most this many per application, the rest is "other". */
+export const MAX_MODELS = 100;
+const models = new Map<string, Set<string>>();
+async function nameModels(deploymentId: string, rows: Row[]) {
+  let known = models.get(deploymentId);
+  if (!known) models.set(deploymentId, known = new Set((await pool.query<{ name: string }>(`SELECT DISTINCT provider || chr(10) || model AS name FROM ai_usage_daily WHERE deployment_id=$1`, [deploymentId])).rows.map((r) => r.name)));
+  const names = new Map<string, { provider: string; model: string }>();
+  for (const { event: e } of rows) {
+    if (e.type !== "model.call") continue;
+    const name = `${e.provider}\n${e.model}`;
+    // nine digits in a row are an account or phone number, not a model
+    if (!/\d{9}/.test(e.model) && (known.has(name) || known.size < MAX_MODELS)) { known.add(name); names.set(name, { provider: e.provider, model: e.model }); }
+    else names.set(name, { provider: known.size < MAX_MODELS ? e.provider : "other", model: "other" });
+  }
+  return names;
+}
+
+const callColumns = (deploymentId: string, e: ModelCallEvent, prices: PriceBook, names: Map<string, { provider: string; model: string }>) => {
   const cost = priceCall(prices, e, e.occurredAt), t = e.tokens;
   return {
-    // a first report without usage must not block the complete one, so its answer id is left out
-    provider: e.provider, model: e.model, model_version: e.modelVersion ?? null, provider_request_id: t.input === null && t.output === null && !e.reportedCost ? null : e.providerRequestId ?? null,
+    ...names.get(`${e.provider}\n${e.model}`)!, model_version: e.modelVersion && !/\d{9}/.test(e.modelVersion) ? e.modelVersion : null, provider_request_id: answerId(deploymentId, e),
     billing_tier: e.billing?.tier ?? "standard", regional: e.billing?.regional ?? null,
     input_tokens: t.input, output_tokens: t.output, cache_read_tokens: t.cacheRead ?? null, cache_write_tokens: t.cacheWrite ?? null, cache_write_long_tokens: t.cacheWriteLong ?? null, reasoning_tokens: t.reasoning ?? null,
-    units: e.units ?? null, outcome: e.outcome, retry_of: e.retryOf ?? null,
+    units: e.units ?? null, outcome: e.outcome, retry_of: reference(deploymentId, "event", e.retryOf),
     cost_basis: cost.basis, cost_pico: cost.pico === null ? null : String(cost.pico), cost_currency: cost.currency, price_id: cost.priceId, price_checked_at: prices.loadedAt,
   };
 };
+
+/** Some servers number their answers ("chatcmpl-123") and begin again: only an id long enough to be unique tells two reports of one answer. */
+const answerId = (deploymentId: string, e: ModelCallEvent) => (e.providerRequestId && e.providerRequestId.length >= 16 ? reference(deploymentId, "answer", e.providerRequestId) : null);
 
 /** Two batches with the same events can wait for each other; PostgreSQL stops one, which then simply runs again. */
 async function withRetry<T>(work: () => Promise<T>, tries = 3): Promise<T> {
@@ -110,22 +130,28 @@ export async function ingest(sender: Sender, raw: unknown[], now = Date.now()): 
     seen.add(event.eventId);
   });
 
+  // of two reports of the same answer the complete one counts, whichever comes first
+  const eventRef = (e: TelemetryEvent) => reference(sender.deploymentId, "event", e.eventId)!, answerOf = (e: ModelCallEvent) => `${e.provider}\n${answerId(sender.deploymentId, e)}`;
+  const answers = new Map(rows.flatMap(({ event: e }) => (e.type === "model.call" && answerId(sender.deploymentId, e) && (e.reportedCost || (e.tokens.input !== null && e.tokens.output !== null)) ? [[answerOf(e), e.eventId] as const] : [])));
+  for (let i = rows.length - 1; i >= 0; i--) { const e = rows[i].event; if (e.type === "model.call" && answerId(sender.deploymentId, e) && answers.has(answerOf(e)) && !e.reportedCost && (e.tokens.input === null || e.tokens.output === null)) { results[rows[i].index].status = "duplicate"; rows.splice(i, 1); } }
+
   if (rows.length) {
-    const prices = await loadPrices();
+    const prices = await loadPrices(), names = await nameModels(sender.deploymentId, rows);
     const payload = JSON.stringify(rows.map(({ event: e, day, feature, intent }) => ({
-      event_id: e.eventId, type: e.type, occurred_at: e.occurredAt, day, workflow_id: reference(sender.deploymentId, "workflow", e.workflowId), interaction_id: reference(sender.deploymentId, "interaction", e.interactionId), session_digest: e.sessionRef ? sessionDigest(sender.deploymentId, e.sessionRef) : null,
-      feature, intent, duration_ms: e.durationMs ?? null, error_category: e.errorCategory ?? null, ...(e.type === "model.call" ? callColumns(e, prices) : {}),
+      event_id: eventRef(e), type: e.type, occurred_at: e.occurredAt, day, workflow_id: reference(sender.deploymentId, "workflow", e.workflowId), interaction_id: reference(sender.deploymentId, "interaction", e.interactionId), session_digest: e.sessionRef ? sessionDigest(sender.deploymentId, e.sessionRef) : null,
+      feature, intent, duration_ms: e.durationMs ?? null, error_category: e.errorCategory ?? null, ...(e.type === "model.call" ? callColumns(sender.deploymentId, e, prices, names) : {}),
     })));
     const stored = await withRetry(() => transaction(async (client) => {
+      const replaced = answers.size ? (await client.query<{ day: string }>(`DELETE FROM ai_usage_event WHERE deployment_id=$1 AND cost_basis='MISSING_USAGE' AND provider=ANY(SELECT split_part(x, chr(10), 1) FROM unnest($2::text[]) x) AND provider_request_id IS NOT NULL AND (provider || chr(10) || provider_request_id)=ANY($2::text[]) AND provider_request_id=ANY($3::text[]) RETURNING day::text AS day`, [sender.deploymentId, [...answers.keys()], [...answers.keys()].map((a) => a.split("\n")[1])])).rows : [];
       const inserted = new Set((await client.query<{ event_id: string }>(INSERT, [sender.deploymentId, payload])).rows.map((r) => r.event_id));
-      const fresh = rows.filter((r) => inserted.has(r.event.eventId));
-      const days = new Set(fresh.map((r) => r.day)), flows = workflowsOf(sender.deploymentId, fresh);
+      const fresh = rows.filter((r) => inserted.has(eventRef(r.event)));
+      const days = new Set([...fresh, ...replaced].map((r) => r.day)), flows = workflowsOf(sender.deploymentId, fresh);
       if (flows.length) for (const f of (await client.query<{ day: string; moved_from: string | null }>(WORKFLOWS, [sender.deploymentId, JSON.stringify(flows)])).rows) { days.add(f.day); if (f.moved_from) days.add(f.moved_from); }
       // the same transaction: an event without a mark for its day, or a mark without its event, can't exist
       if (days.size) await client.query(`INSERT INTO ai_usage_pending(deployment_id,day) SELECT $1::uuid, d::date FROM unnest($2::text[]) d`, [sender.deploymentId, [...days]]);
       return inserted;
     }));
-    for (const r of rows) if (!stored.has(r.event.eventId)) results[r.index].status = "duplicate";
+    for (const r of rows) if (!stored.has(eventRef(r.event))) results[r.index].status = "duplicate";
     // after the commit and not more than every ten seconds: many requests at once must not queue up for this one row
     const last = rows.reduce((m, r) => (r.event.occurredAt > m ? r.event.occurredAt : m), "");
     await pool.query(`UPDATE monitored_deployment SET last_ingested_at=now(), last_event_at=GREATEST(last_event_at,$2::timestamptz) WHERE id=$1 AND (last_ingested_at IS NULL OR last_ingested_at < now() - interval '10 seconds' OR last_event_at < $2::timestamptz - interval '1 minute')`, [sender.deploymentId, last]);

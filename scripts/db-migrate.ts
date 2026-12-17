@@ -21,8 +21,10 @@ async function main() {
   const { COMMUNICATION_SCHEMA } = await import("@/lib/intelligence/communication-schema");
   const { TELEMETRY_SCHEMA } = await import("@/lib/telemetry-schema");
   const client = await pool.connect();
-  try {
+  const migrate = async () => {
     await client.query("BEGIN");
+    // while this waits for one table it holds others, and the site waits with it: give up soon and try again
+    await client.query("SET LOCAL lock_timeout = '3s'");
     const existed = await client.query<{ exists: boolean }>(`SELECT to_regclass('public.app_user_role') IS NOT NULL AS exists`);
     await client.query(ROLE_SCHEMA);
     if (!existed.rows[0].exists) {
@@ -46,10 +48,15 @@ async function main() {
     await client.query(COMMUNICATION_SCHEMA);
     await client.query(TELEMETRY_SCHEMA);
     await client.query("COMMIT");
+  };
+  try {
+    for (let n = 1; ; n++) try { await migrate(); break; } catch (error) {
+      await client.query("ROLLBACK");
+      if ((error as { code?: string }).code !== "55P03" || n === 20) throw error;
+      console.log(`A table is in use. Trying again (${n} of 20).`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
     console.log("Workspace schema ready.");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
   } finally {
     client.release();
     await pool.end();

@@ -9,21 +9,21 @@ import { LIMITS, type BatchResult } from "@/packages/ai-telemetry/src/contract";
 const noStore = { "Cache-Control": "no-store" };
 const refuse = (status: number, code: string, message: string, headers: Record<string, string> = {}) => NextResponse.json({ error: { code, message } }, { status, headers: { ...noStore, ...headers } });
 
-/** At most `max` per key and minute, counted per server process: enough to stop a runaway loop from filling the database. */
+/** At most `max` (requests, or events with `weight`) per key and minute, counted per server process: enough to stop a runaway loop from filling the database. */
 function perMinute(max: number) {
   const windows = new Map<string, { start: number; count: number }>(); let swept = 0;
-  return (key: string, now = Date.now()) => {
+  return (key: string, weight = 1, now = Date.now()) => {
     const w = windows.get(key);
     if (!w || now - w.start >= 60_000) {
       if (windows.size > 10_000 && now - swept >= 60_000) { swept = now; for (const [k, v] of windows) if (now - v.start >= 60_000) windows.delete(k); }
-      windows.set(key, { start: now, count: 1 }); return 0;
+      windows.set(key, { start: now, count: weight }); return 0;
     }
-    return ++w.count > max ? Math.ceil((w.start + 60_000 - now) / 1000) : 0;
+    return (w.count += weight) > max ? Math.ceil((w.start + 60_000 - now) / 1000) : 0;
   };
 }
-export const REQUESTS_PER_MINUTE = 600;
-const requests = perMinute(REQUESTS_PER_MINUTE), wrongKeys = perMinute(300);
-const sourceOf = (req: Request) => req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+export const REQUESTS_PER_MINUTE = 6000, EVENTS_PER_MINUTE = 60_000;
+const requests = perMinute(REQUESTS_PER_MINUTE), stored = perMinute(EVENTS_PER_MINUTE), wrongKeys = perMinute(300);
+const sourceOf = (req: Request) => req.headers.get("x-forwarded-for")?.split(",").at(-1)!.trim() || "unknown"; // the last one was added by our own host, the others by anyone
 
 /** The body as JSON, read piece by piece so a wrong content-length can't get past the limit. */
 async function readJson(req: Request): Promise<{ value: unknown } | { status: 400 | 413 }> {
@@ -37,15 +37,18 @@ async function receive(req: Request, handle: (sender: Sender, value: unknown) =>
   try {
     const sender = await authenticate(req.headers.get("authorization"));
     if ("status" in sender) {
-      const wait = sender.status === 401 ? wrongKeys(sourceOf(req)) : 0;
+      const wait = wrongKeys(sourceOf(req));
       if (wait) return refuse(429, "rate_limited", "Too many requests.", { "Retry-After": String(wait) });
       return sender.status === 401 ? refuse(401, "invalid_key", "The key is missing, wrong or no longer valid.", { "WWW-Authenticate": "Bearer" }) : refuse(403, "monitoring_off", "Monitoring is off for this deployment.");
     }
     const wait = requests(sender.deploymentId);
     if (wait) { await noteRefusal(sender.deploymentId, "rate_limited"); return refuse(429, "rate_limited", "Too many requests. Send events in batches.", { "Retry-After": String(wait) }); }
     if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) return refuse(415, "unsupported_media_type", "Send application/json.");
+    if (!/^(identity)?$/i.test(req.headers.get("content-encoding") ?? "")) return refuse(415, "unsupported_encoding", "Send the body uncompressed.");
     const body = await readJson(req);
     if ("status" in body) { await noteRefusal(sender.deploymentId, body.status === 413 ? "too_large" : "invalid_json"); return body.status === 413 ? refuse(413, "too_large", `At most ${LIMITS.bodyBytes} bytes per request.`) : refuse(400, "invalid_json", "The body is not valid JSON."); }
+    const events = (body.value as { events?: unknown } | null)?.events, full = stored(sender.deploymentId, Array.isArray(events) ? Math.min(events.length, LIMITS.batchEvents) : 1);
+    if (full) { await noteRefusal(sender.deploymentId, "rate_limited"); return refuse(429, "rate_limited", "Too many events.", { "Retry-After": String(full) }); }
     return await handle(sender, body.value);
   } catch (error) {
     // names and codes only: a database message can contain the values of an event

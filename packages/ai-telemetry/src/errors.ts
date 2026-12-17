@@ -6,7 +6,7 @@ const BY_NAME: Record<string, ErrorCategory> = {
   AbortError: "cancelled", APIUserAbortError: "cancelled", ABORT_ERR: "cancelled",
   TimeoutError: "timeout", APIConnectionTimeoutError: "timeout", ETIMEDOUT: "timeout", UND_ERR_CONNECT_TIMEOUT: "timeout", UND_ERR_HEADERS_TIMEOUT: "timeout", UND_ERR_BODY_TIMEOUT: "timeout",
   APIConnectionError: "network", ECONNRESET: "network", ECONNREFUSED: "network", ENOTFOUND: "network", EAI_AGAIN: "network", EPIPE: "network", UND_ERR_SOCKET: "network",
-  context_length_exceeded: "context_length", content_filter: "content_filter", rate_limit_exceeded: "rate_limited", overloaded_error: "overloaded", server_error: "provider_error",
+  context_length_exceeded: "context_length", content_filter: "content_filter", rate_limit_exceeded: "rate_limited", overloaded_error: "overloaded", rate_limit_error: "rate_limited", api_error: "provider_error", timeout_error: "timeout", authentication_error: "authentication", permission_error: "permission", invalid_request_error: "invalid_request", server_error: "provider_error",
 };
 
 /**

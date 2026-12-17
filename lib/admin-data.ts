@@ -36,10 +36,14 @@ export const currentUser = cache(async (): Promise<AppUser | null> => {
   return role ? { id: session.user.id, name: session.user.name, email: session.user.email, role: role.role as AppRole } : null;
 });
 
-/** Unseen notifications. Someone removed from a project keeps none about it (the link would only lead to "not found"). */
+/** Notifications that name an amount of money. */
+const MONEY_KINDS = ["PRODUCTION_BUDGET", "PRODUCTION_FORECAST"];
+/** Unseen notifications. Someone removed from a project keeps none about it (the link would only lead to "not found"), and
+ *  someone who may no longer see a project's finance keeps none about its money. */
 export const visibleNotifications = (user: { id: string; role: string }) => ({
   user_id: user.id, read_at: null,
-  ...(user.role === "OWNER" || user.role === "ADMIN" ? {} : { OR: [{ project_id: null }, { project: { project_member: { some: { user_id: user.id } } } }] }),
+  ...(user.role === "OWNER" || user.role === "ADMIN" ? {} : { OR: [{ project_id: null }, { project: { project_member: { some: { user_id: user.id } } } }],
+    ...(user.role === "FINANCE" ? {} : { NOT: { kind: { in: MONEY_KINDS }, ...(user.role === "PROJECT_MANAGER" ? { project: { project_member: { none: { user_id: user.id, can_view_finance: true } } } } : {}) } }) }),
 });
 export async function unreadNotifications(user: { id: string; role: string }) {
   return prisma.project_notification.count({ where: visibleNotifications(user) });

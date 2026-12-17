@@ -63,7 +63,8 @@ An automatic action has no person as its author. It needs both switches, and the
 | Change the money budget | Edit and finance access |
 | Add an invoice | Finance staff and admins |
 | See and add prices | Admins |
-| Send events | The application's key, and nothing else with it |
+| Send events | The application's key, and nothing else with it. Not while the project is archived |
+| Budget and forecast notifications | Only while the person still has finance access to the project |
 
 The page with all projects contains only projects the person may open. Filters, lists and totals follow the same rule, and money totals cover only projects with finance access.
 

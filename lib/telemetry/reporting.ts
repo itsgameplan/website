@@ -38,7 +38,7 @@ const scope = async (user: AppUser) => (await pool.query<Scope>(`SELECT p.id::te
 
 /* ───────────── sums ───────────── */
 
-const COUNTS = ["calls", "succeeded", "failed", "timeouts", "retries", "noTokens", "unpriced", "partial", "missingUsage", "input", "output", "reasoning", "cacheRead", "cacheWrite", "tokens"] as const;
+const COUNTS = ["calls", "succeeded", "failed", "timeouts", "retries", "noTokens", "unpriced", "partial", "missingUsage", "countedCalls", "countedTokens", "pricedCalls", "input", "output", "reasoning", "cacheRead", "cacheWrite", "tokens"] as const;
 type Count = (typeof COUNTS)[number];
 /** `cost` null: no finance access. `reported` is the part the providers stated themselves; the rest is worked out from prices. */
 export type Usage = Record<Count, number> & { cost: Money[] | null; reported: Money[] | null };
@@ -50,8 +50,10 @@ function addUsage(into: Usage, r: UsageRow) {
   if (r.currency && r.paid && into.cost) { into.cost = sumMoney([...into.cost, { currency: r.currency, pico: r.cost }]); into.reported = sumMoney([...into.reported!, { currency: r.currency, pico: r.reported }]); }
 }
 const TOKENS = "input_tokens+output_tokens+cache_read_tokens+cache_write_tokens"; // reasoning is a part of output and is not added again
-const COLUMNS: Record<Count, string> = { calls: "calls", succeeded: "succeeded", failed: "failed", timeouts: "timeouts", retries: "retries", noTokens: "no_token_calls", unpriced: "unpriced_calls", partial: "partial_calls", missingUsage: "missing_usage_calls", input: "input_tokens", output: "output_tokens", reasoning: "reasoning_tokens", cacheRead: "cache_read_tokens", cacheWrite: "cache_write_tokens", tokens: TOKENS };
-const SUMS = COUNTS.map((c) => `sum(${COLUMNS[c]})::text AS "${c}"`).join(",");
+const COLUMNS: Record<Count, string> = { calls: "calls", succeeded: "succeeded", failed: "failed", timeouts: "timeouts", retries: "retries", noTokens: "no_token_calls", unpriced: "unpriced_calls", partial: "partial_calls", missingUsage: "missing_usage_calls", countedCalls: "counted_calls", countedTokens: "counted_tokens", pricedCalls: "priced_calls", input: "input_tokens", output: "output_tokens", reasoning: "reasoning_tokens", cacheRead: "cache_read_tokens", cacheWrite: "cache_write_tokens", tokens: TOKENS };
+/** What says how complete an amount is covers the same projects as the amount. */
+const ABOUT_MONEY: readonly Count[] = ["unpriced", "partial", "missingUsage", "pricedCalls"];
+const sums = (money: string | null) => COUNTS.map((c) => `COALESCE(sum(${COLUMNS[c]})${money && ABOUT_MONEY.includes(c) ? ` FILTER (WHERE ${money})` : ""},0)::text AS "${c}"`).join(",");
 
 /** One WHERE for every table, so a filter means the same everywhere. `calls`: tables that know provider and model. */
 function where(ids: string[], f: Filters, from: string, to: string, calls: boolean) {
@@ -70,7 +72,7 @@ async function usage(ids: string[], financeIds: string[], f: Filters, from: stri
   if (!ids.length) return { total, ...by };
   const w = where(ids, f, from, to, true), money = `project_id=ANY($${w.params.push(financeIds)}::bigint[])`;
   const column = (set: keyof typeof SETS, sql: string) => (sets.includes(set) ? sql : `NULL AS ${sql.split("::")[0]}`);
-  const { rows } = await pool.query<UsageRow>(`SELECT ${column("project", "project_id::text")}, ${column("day", "day::text")}, ${column("model", "provider")}, ${column("model", "model")}, ${column("feature", "feature")}, currency, ${SUMS}, COALESCE(sum(cost_pico) FILTER (WHERE ${money}),0)::text AS cost, COALESCE(sum(reported_pico) FILTER (WHERE ${money}),0)::text AS reported, bool_or(${money}) AS paid
+  const { rows } = await pool.query<UsageRow>(`SELECT ${column("project", "project_id::text")}, ${column("day", "day::text")}, ${column("model", "provider")}, ${column("model", "model")}, ${column("feature", "feature")}, currency, ${sums(finance.size ? money : null)}, COALESCE(sum(cost_pico) FILTER (WHERE ${money}),0)::text AS cost, COALESCE(sum(reported_pico) FILTER (WHERE ${money}),0)::text AS reported, bool_or(${money}) AS paid
     FROM ai_usage_daily WHERE ${w.sql} GROUP BY GROUPING SETS ((currency)${sets.map((s) => `,${SETS[s]}`).join("")})`, w.params);
   for (const r of rows) addUsage(r.project_id !== null ? entry(by.project, r.project_id, () => emptyUsage(finance.has(r.project_id!))) : r.day !== null ? entry(by.day, r.day, fresh)
     : r.model !== null ? entry(by.model, `${r.provider}\n${r.model}`, () => ({ ...fresh(), provider: r.provider!, model: r.model! })) : r.feature !== null ? entry(by.feature, r.feature, fresh) : total, r);
@@ -128,10 +130,12 @@ function dayPoints(f: Filters, u: Map<string, Usage>, a: Map<string, Activity> |
 }
 
 export type Comparison = { from: string; to: string; calls: number | null; tokens: number | null; cost: { currency: string; now: string; before: string; change: number | null }[] | null; workflows: number | null };
-async function compare(ids: string[], financeIds: string[], f: Filters, first: string | null) {
+async function compare(ids: string[], financeIds: string[], f: Filters, first: string | null, days: DayPoint[]) {
   const { from, compareTo, previousFrom, previousTo } = f.period;
   // an earlier period that was only partly measured would make any growth look like a jump
   if (!compareTo || !previousFrom || !previousTo || !first || first > previousFrom) return null;
+  // and applications that went silent would make it look like a drop
+  if (!days.find((d) => d.day === compareTo)?.known) return null;
   const [now, before, doneNow, doneBefore] = await Promise.all([usage(ids, financeIds, f, from, compareTo, []), usage(ids, financeIds, f, previousFrom, previousTo, []), activity(ids, f, from, compareTo), activity(ids, f, previousFrom, previousTo)]);
   const of = (u: Usage, currency: string) => u.cost!.find((m) => m.currency === currency)?.pico ?? "0", calls = now.total.calls + before.total.calls;
   // prices that came in between would look like a change in spending
@@ -163,11 +167,16 @@ export type Overview = {
   rows: PortfolioRow[]; choices: { projects: { id: string; title: string }[]; models: { provider: string; model: string }[]; deployments: { id: string; name: string; environment: Environment }[] };
 };
 
+/** At most two at a time: a long period reads whole tables over six connections, and the rest of the workspace shares the pool. */
+let reading = 0; const line: (() => void)[] = [];
 export async function overview(user: AppUser, q: Query, now = new Date()): Promise<Overview> {
+  if (reading >= 2) await new Promise<void>((next) => line.push(next)); else reading++;
+  try { return await readOverview(user, q, now); } finally { const next = line.shift(); if (next) next(); else reading--; }
+}
+async function readOverview(user: AppUser, q: Query, now: Date): Promise<Overview> {
   const f = readFilters(q, adminToday(now)), everything = await scope(user), projects = everything.filter((p) => (!f.project || p.id === f.project) && (!f.complexity || p.complexity === f.complexity));
   const ids = projects.map((p) => p.id), financeIds = projects.filter((p) => p.finance).map((p) => p.id);
   const [u, a, all, months, firsts, models] = await Promise.all([usage(ids, financeIds, f, f.period.from, f.period.to, ["project", "day"]), activity(ids, f, f.period.from, f.period.to), applications(ids), monthStatus(ids, now), firstDays(ids, f), modelChoices(ids, f)]), first = earliest(firsts.values());
-  const comparison = await compare(ids, financeIds, f, first);
   const apps = all.filter((d) => d.environment === f.environment && (!f.deployment || d.id === f.deployment));
   const rows = projects.flatMap((p): PortfolioRow[] => {
     const own = apps.filter((d) => d.project_id === p.id), done = a?.project.get(p.id), month = months.get(p.id);
@@ -179,6 +188,7 @@ export async function overview(user: AppUser, q: Query, now = new Date()): Promi
   for (const m of paid) if (m.money && !spendUnknown(m, m.money.used)) { const b = entry(budgets, m.budget!.currency, () => ({ budget: BigInt(0), used: BigInt(0) })); b.budget += BigInt(m.money.budget); b.used += BigInt(m.money.used); }
   const unit = unitOf(a), level = (...levels: string[]) => paid.filter((m) => m.money && levels.includes(m.money.level)).length;
   const days = dayPoints(f, u.day, a?.day ?? null, financeIds.length > 0, first, apps, apps.some((d) => dataState([d], now.getTime()) === "RECEIVING") ? "RECEIVING" : dataState(apps, now.getTime()));
+  const comparison = await compare(ids, financeIds, f, first, days);
   const asked = projects.length ? projects : everything; // a filter that finds nothing doesn't change what a person may see
   return {
     period: f.period, environment: f.environment, finance: !asked.some((p) => p.finance) ? "NONE" : asked.every((p) => p.finance) ? "ALL" : "SOME",
@@ -240,8 +250,8 @@ export async function analytics(id: string, q: Query, finance: boolean, now = ne
   const [u, a, all, months, firsts, models, detail, alerts] = await Promise.all([usage(ids, financeIds, f, f.period.from, f.period.to, ["day", "model", "feature"]), activity(ids, f, f.period.from, f.period.to), applications(ids), monthStatus(ids, now), firstDays(ids, f), modelChoices(ids, f), callDetails(id, f), recentAlerts(id, finance)]), first = earliest(firsts.values());
   const apps = all.filter((d) => d.environment === f.environment && (!f.deployment || d.id === f.deployment)), state = dataState(apps, now.getTime()), month = months.get(id);
   if (!month) return null;
-  const [earlier, people, seen] = await Promise.all([compare(ids, financeIds, f, first), sessions(f, apps), a && a.intent.size ? pool.query<{ intent: string; day: string }>(`SELECT intent, min(day)::text AS day FROM ai_activity_daily WHERE project_id=$1 AND environment=$2 GROUP BY intent`, [id, f.environment]) : null]);
   const days = dayPoints(f, u.day, a?.day ?? null, finance, first, apps, state, config.timezone), measured = days.some((d) => d.known);
+  const [earlier, people, seen] = await Promise.all([compare(ids, financeIds, f, first, days), sessions(f, apps), a && a.intent.size ? pool.query<{ intent: string; day: string }>(`SELECT intent, min(day)::text AS day FROM ai_activity_daily WHERE project_id=$1 AND environment=$2 GROUP BY intent`, [id, f.environment]) : null]);
   const unit = unitOf(a), firstSeen = new Map(seen?.rows.map((r) => [r.intent, r.day]));
   const changeOf = (kind: "intent" | "feature", code: string, of: (x: Activity) => number) => (earlier?.doneNow && earlier.doneBefore ? change(of(earlier.doneNow[kind].get(code) ?? emptyActivity()), of(earlier.doneBefore[kind].get(code) ?? emptyActivity())) : null);
   return {

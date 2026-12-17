@@ -9,15 +9,26 @@ const ENDINGS = {
 /** Code that ran on Anthropic's machines is billed by time, which the answer doesn't say: the cost is then known only in part. */
 const ranCode = (block: unknown) => { const b = obj(block); return b.type === "server_tool_use" && /code_execution/.test(str(b.name) ?? ""); };
 
+/** The tokens of one usage report: the answer's own, or those of one step inside it. */
+function piles(raw: unknown, limits: string[]) {
+  const usage = obj(raw), split = obj(usage.cache_creation);
+  const [cacheWrite, cacheWriteLong] = cacheWrites(count(usage.cache_creation_input_tokens), count(split.ephemeral_5m_input_tokens), count(split.ephemeral_1h_input_tokens), limits);
+  return { input: count(usage.input_tokens), output: count(usage.output_tokens), cacheRead: count(usage.cache_read_input_tokens), cacheWrite, cacheWriteLong };
+}
+/** Summarising a long conversation on Anthropic's side is billed, but stands beside the answer's own totals. */
+const withCompaction = (own: ReturnType<typeof piles>, usage: Raw, limits: string[]) => list(usage.iterations).filter((step) => obj(step).type === "compaction").reduce<typeof own>((sum, step) => {
+  const more = piles(step, limits), plus = (a: number | null, b: number | null) => (a === null ? null : a + (b ?? 0)), either = (a: number | null, b: number | null) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+  return { input: plus(sum.input, more.input), output: plus(sum.output, more.output), cacheRead: either(sum.cacheRead, more.cacheRead), cacheWrite: either(sum.cacheWrite, more.cacheWrite), cacheWriteLong: either(sum.cacheWriteLong, more.cacheWriteLong) };
+}, own);
+
 /** Reads a Message of the Anthropic API. Its input_tokens already leaves out everything that touched the cache. */
 export function fromAnthropic(message: unknown, options?: AdapterOptions): ProviderCall {
   return adapt("anthropic", options, (limits) => {
-    const m = obj(message), usage = obj(m.usage), split = obj(usage.cache_creation), tools = obj(usage.server_tool_use);
-    const [cacheWrite, cacheWriteLong] = cacheWrites(count(usage.cache_creation_input_tokens), count(split.ephemeral_5m_input_tokens), count(split.ephemeral_1h_input_tokens), limits);
+    const m = obj(message), usage = obj(m.usage), tools = obj(usage.server_tool_use);
     const webSearch = count(tools.web_search_requests), codeExecution = list(m.content).filter(ranCode).length;
     return {
       model: str(m.model), providerRequestId: str(m.id),
-      tokens: { input: count(usage.input_tokens), output: count(usage.output_tokens), cacheRead: count(usage.cache_read_input_tokens), cacheWrite, cacheWriteLong, reasoning: count(obj(usage.output_tokens_details).thinking_tokens) },
+      tokens: { ...withCompaction(piles(usage, limits), usage, limits), reasoning: count(obj(usage.output_tokens_details).thinking_tokens) },
       ...(webSearch !== null || codeExecution ? { units: { ...(webSearch !== null ? { webSearch } : {}), ...(codeExecution ? { codeExecution } : {}) } } : {}),
       tier: usage.speed === "fast" ? "fast" : oneOf(["standard", "priority", "batch"], usage.service_tier) ?? (str(usage.service_tier) ? "other" : undefined),
       ...(usage.inference_geo === "us" ? { regional: true } : {}),

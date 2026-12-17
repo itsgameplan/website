@@ -134,11 +134,11 @@ test("an event counts for the key's own deployment, whatever it claims", async (
 });
 
 test("repeats never raise calls, tokens, cost or activity: same batch, same event, same answer of the provider", async () => {
-  const a = await app(), one = event({ workflowId: "flow-0001", interactionId: "turn-0001", providerRequestId: "resp-00000001" }), done = { ...event(), type: "workflow.completed", workflowId: "flow-0001" };
+  const a = await app(), one = event({ workflowId: "flow-0001", interactionId: "turn-0001", providerRequestId: "resp-0000000000000001" }), done = { ...event(), type: "workflow.completed", workflowId: "flow-0001" };
   for (const k of ["provider", "model", "tokens", "outcome"]) delete (done as Record<string, unknown>)[k];
   assert.deepEqual((await send(a.key, one, one, done)).body.results.map((r: { status: string }) => r.status), ["accepted", "duplicate", "accepted"]);
   for (let i = 0; i < 3; i++) assert.equal((await send(a.key, one, done)).body.duplicates, 2);
-  assert.equal((await send(a.key, event({ providerRequestId: "resp-00000001" }))).body.duplicates, 1);
+  assert.equal((await send(a.key, event({ providerRequestId: "resp-0000000000000001" }))).body.duplicates, 1);
   assert.deepEqual(await daily(a.deployment), { calls: 1, input: 100, output: 10, cost: COST, unpriced: 0 });
   const act = { interactions: 1, workflows: 1, completed: 1, failed: 0, escalations: 0, uses: 0 };
   assert.deepEqual(await activity(a.deployment), act); await db.pool.query(`INSERT INTO ai_usage_pending(deployment_id,day) SELECT deployment_id,day FROM ai_usage_event WHERE deployment_id=$1`, [a.deployment]);
@@ -164,6 +164,17 @@ test("a runaway sender is slowed down, others are not", async () => {
   const a = await app(), b = await app(), { REQUESTS_PER_MINUTE } = await import("@/lib/telemetry/http");
   for (let i = 0; i < REQUESTS_PER_MINUTE; i++) assert.equal((await batch(post(a.key, {}))).status, 422);
   const r = await batch(post(a.key, { events: [event()] })); assert.equal(r.status, 429); assert.ok(Number(r.headers.get("retry-after")) > 0); assert.equal((await send(b.key, event())).status, 200);
+});
+
+test("the keys of an archived project rest until it is restored", async () => {
+  const a = await app(), code = codeOf; await db.pool.query(`UPDATE project SET archived=true WHERE id=$1`, [a.id]); assert.deepEqual(await code(batch(post(a.key, { events: [event()] }))), [403, "monitoring_off"]);
+  await db.pool.query(`UPDATE project SET archived=false WHERE id=$1`, [a.id]); assert.equal((await send(a.key, event())).body.accepted, 1);
+});
+test("numbers that a server gives its answers again and again don't make different calls one", async () => {
+  const a = await app(); await send(a.key, event({ providerRequestId: "chatcmpl-123" })); assert.equal((await send(a.key, event({ providerRequestId: "chatcmpl-123" }))).body.accepted, 1);
+});
+test("a compressed body is refused with its reason", async () => {
+  const a = await app(), code = codeOf, request = post(a.key, {}); request.headers.set("content-encoding", "gzip"); assert.deepEqual(await code(batch(request)), [415, "unsupported_encoding"]);
 });
 
 /* ───────────── what is counted ───────────── */
@@ -247,7 +258,7 @@ test("old events are deleted after the retention, their daily totals stay", asyn
 });
 
 test("a first report without usage doesn't block the complete one", async () => {
-  const a = await app(), answer = { providerRequestId: "resp_0123456789" };
+  const a = await app(), answer = { providerRequestId: "resp_0123456789abcdef" };
   assert.equal((await send(a.key, event({ ...answer, tokens: { input: null, output: null }, outcome: "incomplete" }))).body.accepted, 1);
   assert.equal((await send(a.key, event(answer))).body.accepted, 1); assert.equal((await send(a.key, event(answer))).body.duplicates, 1);
   assert.equal((await daily(a.deployment)).cost, COST);
@@ -287,4 +298,19 @@ test("keys and values stay out of logs and browser code", async () => {
   assert.equal(said.length, 1); assert.ok(!said[0].includes("gplan_") && !said[0].includes("ssss"));
   for (const file of ["components/admin/ai/ai-tab.tsx", "components/admin/ai/prices-settings.tsx", "components/admin/ai/classification-fields.tsx", ...["charts.tsx", "parts.tsx", "production-panel.tsx", "project-views.tsx", "rows.ts", "scope-switch.tsx"].map((f) => `components/admin/production/${f}`)]) { const text = readFileSync(file, "utf8"); assert.ok(!/localStorage|sessionStorage|console\.|NEXT_PUBLIC/.test(text), file); assert.ok(!/import \{[^}]*\} from "@\/lib\/telemetry\/(?!classification|metrics)/.test(text.replace(/import type [^\n]*/g, "")), file); }
   for (const file of ["metrics", "classification"]) assert.ok(!/^import (?!type).*from "(?!@\/lib\/format"|@\/packages\/ai-telemetry\/src\/contract")/m.test(readFileSync(`lib/telemetry/${file}.ts`, "utf8")), file); // the two modules the browser may load pull in nothing else
+});
+
+/* ───────────── found by the audit of Wave 6C ───────────── */
+
+const codeOf = async (r: Response | Promise<Response>) => { const x = await r; return [x.status, (await x.json()).error?.code]; };
+test("made-up currencies are refused, and made-up models can't fill the permanent tables", async () => {
+  const a = await app(); assert.deepEqual((await send(a.key, event({ reportedCost: { amount: "1", currency: "QQQ" } }))).body.results[0].field, "reportedCost.currency");
+  await batch(post(a.key, { events: Array.from({ length: 300 }, (_, i) => event({ model: `invented-${i}` })) })); await batch(post(a.key, { events: [event({ model: "caller-01001234567" })] }));
+  await A.aggregateDeployment(a.deployment); assert.equal(await n(db, `SELECT count(DISTINCT model) FROM ai_usage_daily WHERE deployment_id=$1`, [a.deployment]), 101); assert.equal(await n(db, `SELECT sum(calls) FROM ai_usage_daily WHERE deployment_id=$1`, [a.deployment]), 301, "and no call is lost");
+  assert.equal(await n(db, `SELECT count(*) FROM ai_usage_event WHERE deployment_id=$1 AND model LIKE '%0100%'`, [a.deployment]), 0);
+});
+test("no id that an application sends can be read in the database", async () => {
+  const a = await app(), phone = "201001234567"; await send(a.key, event({ eventId: phone, workflowId: phone, interactionId: phone, providerRequestId: "sara.ali.gmail.com", retryOf: phone }));
+  const { rows } = await db.pool.query(`SELECT to_jsonb(e) - 'occurred_at' - 'received_at' AS e, to_jsonb(w) AS w FROM ai_usage_event e JOIN ai_workflow w USING(deployment_id) WHERE e.deployment_id=$1`, [a.deployment]);
+  assert.equal(rows.length, 1); assert.ok(!/201001234567|sara/i.test(JSON.stringify(rows)));
 });

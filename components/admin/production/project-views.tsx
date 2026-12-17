@@ -35,7 +35,7 @@ export function ProjectReport({ id, view }: { id: string; view: ReportView }) {
 /** Says why figures are missing or too low, before any figure is read. */
 function StateNotice({ d }: { d: Analytics }) {
   if (d.state === "RECEIVING" && d.usage && !d.refused) return null;
-  return <p className="pi-notice" role="status"><strong>{d.refused ? "Events refused" : d.usage || d.state !== "RECEIVING" ? STATES[d.state].label : "No data for this period"}.</strong> {d.refused ? "The last events an application sent were not accepted. The Deployments view says why." : !d.usage && d.state === "RECEIVING" ? d.first ? `The first data is from ${formatDate(d.first)}.` : "Events have arrived and are being added up." : STATES[d.state].hint}</p>;
+  return <p className="pi-notice" role="status"><strong>{d.refused ? "Events refused" : d.usage || d.state !== "RECEIVING" ? STATES[d.state].label : "No data for this period"}.</strong> {d.refused ? "The last events an application sent were not accepted. The Deployments view says why." : !d.usage && d.state === "RECEIVING" ? d.first ? `The first data is from ${formatDate(d.first)}.` : "Events have arrived and are being added up." : STATES[d.state].hint}{d.state === "NO_DEPLOYMENT" && !d.refused && " Applications are added under Deployments."}</p>;
 }
 
 const values = (d: Analytics, of: (x: DayPoint) => number | null) => d.days.map((x) => (x.known ? of(x) : null));
@@ -57,9 +57,9 @@ function Summary({ d, id }: { d: Analytics; id: string }) {
     <div className="pi-kpis">
       {d.finance && <Kpi label="AI spend" value={<>{gaps.length > 0 && u.cost!.length ? "At least " : ""}{spent.main}</>} sub={<>{spent.rest.map((s) => <span key={s}>and {s}</span>)}<Change value={costChange(d.comparison, currency)} c={d.comparison} /></>} />}
       <Kpi label="Tokens" value={short(u.tokens)} title={num(u.tokens)} sub={<><span>{num(u.calls)} calls</span><Change value={d.comparison?.tokens ?? null} c={d.comparison} /></>} />
-      {f && <Kpi label="Budget used this month" value={b ? pct(b.percent) : f.money ? "No data" : "No budget set"} sub={f.money && !b ? "Spend in production isn't known this month" : b ? <><span>{budgetSub(b, f.budget!.currency)}</span><span>{LEVEL_LABELS[b.level]}</span></> : <Link className="gx-link" href={`/admin/projects/${id}?tab=ai&view=budgets`} prefetch={false}>Set one</Link>}>{b && <Meter percent={b.percent} label="Budget used this month" tone={TONES[b.level]} marks={[d.month.thresholds.warn, d.month.thresholds.high]} />}</Kpi>}
+      {f && <Kpi label="Budget used this month" value={b ? pct(b.percent) : f.money ? "No data" : "No budget set"} sub={f.money && !b ? "Spend in production isn't known this month" : b ? <>{d.environment !== "PRODUCTION" && <span>Production only</span>}<span>{budgetSub(b, f.budget!.currency)}</span><span>{LEVEL_LABELS[b.level]}</span></> : <Link className="gx-link" href={`/admin/projects/${id}?tab=ai&view=budgets`} prefetch={false}>Set one</Link>}>{b && <Meter percent={b.percent} label="Budget used this month" tone={TONES[b.level]} marks={[d.month.thresholds.warn, d.month.thresholds.high]} />}</Kpi>}
       {f && <Kpi label="Expected by month end" value={f.projected?.length ? amounts(f.projected).main : "No forecast"} sub={f.projected?.length ? "If use goes on as this month so far" : GAPS[d.month.gap ?? "NO_DATA"]} />}
-      <Kpi label="Tasks completed" value={d.rates ? pct(d.rates.success) : "Not available"} sub={d.rates?.eligible ? `of ${num(d.rates.eligible)} that ended or were left` : "No application reports how tasks end"} />
+      <Kpi label="Tasks completed" value={d.rates ? pct(d.rates.success) : "Not available"} sub={d.rates?.eligible ? `of ${num(d.rates.eligible)} that ended or were left` : d.rates ? "No application reports how tasks end" : "Not known per provider or model"} />
       <Kpi label="Usual response time" value={ms(d.latency.median)} sub={d.latency.p95 !== null && `95% answer within ${ms(d.latency.p95)}`} />
     </div>
     <div className="pi-grid">
@@ -106,7 +106,7 @@ function Split({ items, total, currency, label }: { items: { key: string; label:
   })} />;
 }
 function UsageView({ d, u }: { d: Analytics; u: Usage }) {
-  const currency = u.cost?.[0]?.currency, known = d.days.filter((x) => x.known).length, done = d.activity?.completed ?? 0, counted = u.calls - u.noTokens, tb = d.month.tokenBudget;
+  const currency = u.cost?.[0]?.currency, known = d.days.filter((x) => x.known).length, done = d.activity?.completed ?? 0, tb = d.month.tokenBudget;
   const providers = new Map<string, Usage>(); for (const m of d.models) { const p = providers.get(m.provider); providers.set(m.provider, p ? add(p, m) : m); }
   const note = currency && u.cost!.length > 1 ? `In ${currency}. Other currencies are listed per row.` : currency ? `By spend in ${currency}` : "By tokens";
   return <>
@@ -115,7 +115,7 @@ function UsageView({ d, u }: { d: Analytics; u: Usage }) {
       <dl className="gp-facts pi-facts">
         <Fact label="Total">{num(u.tokens)}<small><Change value={d.comparison?.tokens ?? null} c={d.comparison} /></small></Fact><Fact label="Input">{num(u.input)}</Fact><Fact label="Output">{num(u.output)}{u.reasoning > 0 && <small>of it reasoning: {num(u.reasoning)}</small>}</Fact>
         <Fact label="Read from cache">{num(u.cacheRead)}</Fact><Fact label="Written to cache">{num(u.cacheWrite)}</Fact><Fact label="Average per day">{known ? num(Math.round(u.tokens / known)) : "Not available"}</Fact>
-        <Fact label="Average per call">{counted > 0 ? num(Math.round(u.tokens / counted)) : "Not available"}</Fact><Fact label="Average per completed task">{done ? num(Math.round(u.tokens / done)) : "Not available"}{done > 0 && <small>includes tasks that weren&apos;t completed</small>}</Fact>
+        <Fact label="Average per call">{u.countedCalls > 0 ? num(Math.round(u.countedTokens / u.countedCalls)) : "Not available"}</Fact><Fact label="Average per completed task">{done ? num(Math.round(u.tokens / done)) : "Not available"}{done > 0 && <small>includes tasks that weren&apos;t completed</small>}</Fact>
         {tb && <Fact label="Token budget this month">{tokensUnknown(d.month, tb.used) ? "Not known" : pct(tb.percent)}<small>of {num(tb.budget)}</small></Fact>}
       </dl>
       {u.noTokens > 0 && <p className="pi-note"><strong>{num(u.noTokens)} of {num(u.calls)} calls came without token counts,</strong> so the real total is higher.</p>}
@@ -128,7 +128,7 @@ function UsageView({ d, u }: { d: Analytics; u: Usage }) {
     </div>
   </>;
 }
-const COUNTS = ["calls", "unpriced", "partial", "missingUsage", "noTokens", "tokens"] as const;
+const COUNTS = ["calls", "unpriced", "partial", "missingUsage", "noTokens", "countedCalls", "countedTokens", "pricedCalls", "tokens"] as const;
 /** Two rows of the same provider. Only what the list shows is added up. */
 function add(a: Usage, b: Usage): Usage {
   const cost = new Map((a.cost ?? []).map((m) => [m.currency, BigInt(m.pico)])); for (const m of b.cost ?? []) cost.set(m.currency, (cost.get(m.currency) ?? BigInt(0)) + BigInt(m.pico));
@@ -169,7 +169,7 @@ function Performance({ d, u }: { d: Analytics; u: Usage }) {
       <Kpi label="Calls failed" value={pct(percent(u.failed, u.calls))} sub={`${num(u.failed)}, of which ${num(u.timeouts)} timed out`} />
       <Kpi label="Usual response time" value={ms(d.latency.median)} sub="Median of successful calls" />
       <Kpi label="Slow responses" value={ms(d.latency.p95)} sub="95% are faster than this" />
-      <Kpi label="Tasks completed" value={d.rates ? pct(d.rates.success) : "Not available"} sub={d.rates?.eligible ? `of ${num(d.rates.eligible)}` : "No endings reported"} />
+      <Kpi label="Tasks completed" value={d.rates ? pct(d.rates.success) : "Not available"} sub={d.rates?.eligible ? `of ${num(d.rates.eligible)}` : d.rates ? "No endings reported" : "Not known per provider or model"} />
       <Kpi label="Handed to a person" value={d.rates ? pct(d.rates.escalation) : "Not available"} sub="of all tasks, as reported" />
     </div>
     <Card title="Response time per day" wide><Days d={d} kind="lines" label="Response time per day" format={(n) => ms(Math.round(n))} axis={(n) => ms(Math.round(n))} emptyText="No successful calls with a time in this period." series={[{ key: "median", label: "Median", slot: 1, values: line("median") }, { key: "p95", label: "95th percentile", slot: 2, values: line("p95") }]} />
@@ -199,7 +199,7 @@ export function BudgetReport({ id, children }: { id: string; children: (d: Analy
   const { data: d, error } = useApi<Analytics>(api(id, "range=month"));
   if (!d) return error ? <ErrorNote message={error} /> : <Rows count={3} tall />;
   const m = d.month, f = m.finance, u = d.usage, elapsed = elapsedDays(m.progress), currency = f?.budget?.currency ?? f?.spent[0]?.currency, spent = currency ? f?.spent.find((x) => x.currency === currency)?.pico ?? "0" : null, others = f?.spent.filter((x) => x.currency !== currency) ?? [];
-  const priced = u ? u.calls - u.unpriced - u.missingUsage : 0, done = d.activity?.completed ?? 0, change = d.comparison?.cost?.find((x) => x.currency === currency), marks = [m.thresholds.warn, m.thresholds.high];
+  const priced = u?.pricedCalls ?? 0, done = d.activity?.completed ?? 0, change = d.comparison?.cost?.find((x) => x.currency === currency), marks = [m.thresholds.warn, m.thresholds.high];
   const [year, month] = m.month.split("-").map(Number), name = new Date(Date.UTC(year, month - 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   const total = d.days.reduce<number[]>((list, x) => [...list, (list.at(-1) ?? 0) + picoToNumber(x.usage.cost?.find((c) => c.currency === currency)?.pico ?? "0")], []);
   return <div className="pi-stack">
@@ -236,7 +236,7 @@ export function BudgetReport({ id, children }: { id: string; children: (d: Analy
 export function AiSummary({ id, onOpen }: { id: string; onOpen: () => void }) {
   const { data: d, error } = useApi<Analytics>(api(id, "range=month")), u = d?.usage, unknown = d ? unknownSpend(d.month) : true, b = d?.month.finance?.money;
   return <section className="gp-section gx-glass" aria-labelledby="gp-ai">
-    <header className="gp-section-head"><h2 id="gp-ai">AI in production</h2><Link className="gx-link" href={`/admin/projects/${id}?tab=ai`} prefetch={false} onNavigate={(e) => { e.preventDefault(); onOpen(); }}>Open AI</Link></header>
+    <header className="gp-section-head"><h2 id="gp-ai">AI in production</h2><Link className="gx-link" href={`/admin/projects/${id}?tab=ai`} prefetch={false} onNavigate={(e) => { e.preventDefault(); onOpen(); }}>Open the AI tab</Link></header>
     <ErrorNote message={error} />
     {!d && !error && <p className="ga-muted">Loading…</p>}
     {d && <dl className="gp-facts">

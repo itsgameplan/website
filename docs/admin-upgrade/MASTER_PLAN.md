@@ -71,7 +71,7 @@ Built on 16 Dec 2026, off by default: [WAVE_5_REPORT.md](WAVE_5_REPORT.md). Real
 
 ## Wave 6: AI classification and production usage
 
-6A (intake, prices, SDK) and 6B (screens, budgets, forecast, warnings) built on 16 Dec 2026: [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md). 6C is open.
+6A (intake, prices, SDK) and 6B (screens, budgets, forecast, warnings) built on 16 Dec 2026: [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md). 6C (verification) done on 17 Dec 2026: [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md). Open: the first real application.
 
 - Project `usesAI`; when true, a complexity of `LOW|MEDIUM|HIGH|COMPLEX` plus the reason; when false, none. Using AI internally does not make a client's product an AI product.
 - Three separate cost domains: internal, client production, development/staging. `assertBudget` sums `ai_usage_record` globally, so production usage needs its own ledger.
