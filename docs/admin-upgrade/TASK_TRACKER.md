@@ -124,3 +124,13 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Twelve guides | Done | `docs/production-intelligence` |
 | First real application | **Open**: after deployment | – |
 | Wave 6C: reviews, corrections, example application, guides, measurements | Done | [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), [WAVE_6C_ISSUES.md](WAVE_6C_ISSUES.md), `tests/telemetry/audit.test.ts` |
+
+## Wave 7A
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Four independent reviews, register | Done | [ISSUE_REGISTER](../final-review/ISSUE_REGISTER.md) |
+| Atlas lifecycle, 12 stages | Done | `tests/wave7-atlas.test.ts` |
+| Eight corrections | Done | `tests/wave7-fixes.test.ts`, `tests/intelligence/sync.test.ts`, browser |
+| Migration rehearsals | Done | [DATABASE_VERIFICATION](../final-review/DATABASE_VERIFICATION.md) |
+| Live checks with real accounts | **Open** | – |

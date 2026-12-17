@@ -23,7 +23,7 @@ const state = async (conn: string) => (await db.pool.query(`SELECT * FROM email_
 before(async () => {
   enableAll();
   db = await installTestDatabase();
-  for (const u of ["pm1", "pm2", "pm3", "pm4", "pm5", "pm6", "pm7"]) await addUser(db.pool, u, "PROJECT_MANAGER");
+  for (const u of ["pm1", "pm2", "pm3", "pm4", "pm5", "pm6", "pm7", "pm8"]) await addUser(db.pool, u, "PROJECT_MANAGER");
 });
 after(async () => { (await import("@/lib/intelligence/google-oauth")).setGoogleFetchForTests(null); await db.db.close(); });
 beforeEach(async () => {
@@ -85,6 +85,18 @@ describe("historical backfill", () => {
     assert.deepEqual(await runBackfillPage(conn), { done: true, reason: "no sync rules yet" });
     assert.equal(google.calls.length, 0);
     assert.equal((await state(conn)).backfill_status, "COMPLETED");
+  });
+
+  test("GP-QA-004: cancelling while a page is being read is not lost", async () => {
+    const conn = await addLiveConnection(db.pool, "pm8");
+    google.add(...Array.from({ length: 55 }, () => client()));
+    const { startBackfill, runBackfillPage, cancelBackfill } = await sync(), real = db.pool.query;
+    await startBackfill(conn);
+    // the person presses Cancel just before the page is written down
+    db.pool.query = (async (text: string, params?: unknown[]) => { if (text.includes("backfill_imported=backfill_imported+$4")) { db.pool.query = real; await cancelBackfill(conn); } return real(text, params); }) as typeof real;
+    try { await runBackfillPage(conn); } finally { db.pool.query = real; }
+    assert.equal((await state(conn)).backfill_status, "CANCEL_REQUESTED");
+    assert.deepEqual(await runBackfillPage(conn), { done: true, reason: "cancelled" });
   });
 
   test("cancel stops before the next page", async () => {

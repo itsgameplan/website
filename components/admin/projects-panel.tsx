@@ -59,7 +59,7 @@ export function ProjectsPanel({ user, initial, initialFolders, initialQuery }: {
     try { await api(`/api/admin/projects/${projectId}/folder`, json("PUT", { folderId })); reload(); folders.reload(); }
     catch (err) { setMoveError((err as Error).message); }
   };
-  const filing = canCreate(user) && folders.data ? { folders: folders.data.folders, onMove: move } : undefined;
+  const filing = canCreate(user) && folders.data ? { folders: folders.data.folders, onMove: move, may: (p: Project) => user.role !== "PROJECT_MANAGER" || p.team.some((m) => m.id === user.id && m.can_edit) } : undefined;
   const clear = () => { setText(""); setUrlParams(projectsUrlParams({ ...NO_PROJECT_FILTERS, view: filters.view, folder: filters.folder })); };
   const pick = (folder: FolderFilter) => go({ folder, page: 1 });
   const refresh = () => { folders.reload(); reload(); };

@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BellOff, CheckCheck } from "lucide-react";
 import { rise } from "@/components/admin/motion";
 import { formatStamp } from "@/lib/format";
 import { announceUnread, kindInfo, type NotificationItem } from "@/components/admin/notification-kinds";
 
-const markSeen = async (id?: string) => {
-  const res = await fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(id ? { id } : {}) });
-  const data = await res.json();
+const markSeen = async (which: { id: string } | { through: string | null }) => {
+  const res = await fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(which) });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Could not update notifications.");
   announceUnread(data.unread ?? 0);
 };
@@ -19,21 +19,22 @@ export function NotificationsPanel() {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const through = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
     fetch("/api/admin/notifications", { cache: "no-store" })
-      .then(async (res) => { const data = await res.json(); if (!res.ok) throw new Error(data.error || "Could not load notifications."); return data; })
-      .then((data: { notifications: NotificationItem[]; unread: number }) => { if (active) { setItems(data.notifications); announceUnread(data.unread); } })
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Could not load notifications."); return data; })
+      .then((data: { notifications: NotificationItem[]; unread: number; through: string | null }) => { if (active) { setItems(data.notifications); through.current = data.through; announceUnread(data.unread); } })
       .catch((err: Error) => { if (active) setError(err.message); });
     return () => { active = false; };
   }, []);
 
   const markAll = async () => {
     setBusy(true); setError("");
-    try { await markSeen(); setItems([]); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+    try { await markSeen({ through: through.current }); setItems([]); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
-  const open = (id: string) => { setItems((list) => list?.filter((n) => n.id !== id) ?? null); markSeen(id).catch(() => {}); };
+  const open = (id: string) => { setItems((list) => list?.filter((n) => n.id !== id) ?? null); markSeen({ id }).catch(() => {}); };
 
   return (
     <section className="ga-pad gx-page">
