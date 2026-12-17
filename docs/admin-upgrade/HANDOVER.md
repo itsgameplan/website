@@ -1,12 +1,12 @@
 # Handover
 
-**Current wave:** Wave 7A (whole-platform check) on branch `wave-7a-verification`. Committed and pushed, not merged or deployed; no schema change. Waves 1 to 6C are merged and production has their schema.
-**State, 17 Dec 2026:** complete, no open critical or high fault. See [WAVE_7A_REPORT.md](../final-review/WAVE_7A_REPORT.md). Next is Wave 7B.
+**Current wave:** Wave 7B on branch `wave-7b-refinement`, committed, not merged or deployed. Waves 1 to 7A are merged.
+**State, 17 Dec 2026:** measured problems fixed; redesign, clean-up and independent review still open. See [WAVE_7B_REPORT.md](../final-review/WAVE_7B_REPORT.md).
 **Where:** `lib/telemetry/`, `packages/ai-telemetry/`, `components/admin/production/`; start at [ARCHITECTURE](../production-intelligence/ARCHITECTURE.md).
 
 ## Exact next action
 
-1. Done on 2026-12-17 for the schema up to Wave 6C; repeat after any later schema change. Run `npm run db:migrate` on production **before** the new version of web server and worker starts (Waves 4, 5 and 6 add tables the pages read).
+1. Done on 2026-12-17 for the schema up to Wave 6C. **Wave 7B adds one index, so run it again.** Run `npm run db:migrate` on production **before** the new version of web server and worker starts (Waves 4, 5 and 6 add tables the pages read).
 2. Connect one staging application with the SDK ([QUICKSTART](../production-intelligence/QUICKSTART.md), or give the client project [CLIENT_INTEGRATION_PROMPT](../production-intelligence/CLIENT_INTEGRATION_PROMPT.md)), compare a day with the provider's own usage page, then production.
 3. Run `INTELLIGENCE_EVAL_LIVE=1 npm run communication:eval`. Only with 95% precision for automatic tasks or better: set `AI_AUTO_TASKS_ENABLED=true` and try one project.
 4. Wave 3 still needs its accounts: [GITHUB_SETUP.md](GITHUB_SETUP.md), [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md), then the live test in step 7.
@@ -91,4 +91,4 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7A (docs/final-review) is complete; Wave 7B is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7A is complete; finish the open parts in docs/final-review/WAVE_7B_REPORT.md, then Wave 7C. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.

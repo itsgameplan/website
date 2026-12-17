@@ -207,7 +207,7 @@ export function FolderCards({ folders, itemsOf, onOpen, onMove, onChanged, canMa
           onDrop: (e: DragEvent) => { e.preventDefault(); setOver(null); const id = Number(e.dataTransfer.getData(dragType)); if (Number.isInteger(id) && id > 0) onMove(id, f.id); },
         } : {};
         return (
-          <article key={f.id} role="listitem" className={`gx-fcard gx-rise ${over === f.id ? "is-over" : ""} ${editing === f.id ? "is-editing" : ""}`} style={{ ...hueStyle(hue), ["--i" as string]: Math.min(i, 14) }} {...drop}>
+          <div key={f.id} role="listitem" className={`gx-fcard gx-rise ${over === f.id ? "is-over" : ""} ${editing === f.id ? "is-editing" : ""}`} style={{ ...hueStyle(hue), ["--i" as string]: Math.min(i, 14) }} {...drop}>
             <span className="gx-fcard-back" aria-hidden="true" />
             <span className="gx-fcard-papers" aria-hidden="true" style={{ ["--sheets" as string]: Math.min(items.length, 3) }}>
               {items.slice(0, 3).map((it, n) => <span key={it.id} className="gx-fcard-paper" style={{ ["--n" as string]: n }}>{it.title}</span>)}
@@ -215,7 +215,7 @@ export function FolderCards({ folders, itemsOf, onOpen, onMove, onChanged, canMa
             <div className="gx-fcard-front">
               <div className="gx-fcard-head">
                 <span className="gx-fcard-icon" aria-hidden="true"><Folder size={18} className="gx-fcard-closed" /><FolderOpen size={18} className="gx-fcard-opened" /></span>
-                <h3>{f.name}</h3>
+                <h2>{f.name}</h2>
                 <b>{f.count}</b>
               </div>
               <ul className="gx-fcard-items">
@@ -231,7 +231,7 @@ export function FolderCards({ folders, itemsOf, onOpen, onMove, onChanged, canMa
                 <FolderEditor folder={f} api={api} onPreview={(h) => setPreview(h == null ? null : { id: f.id, hue: h })} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); onChanged(); }} />
               </div>
             )}
-          </article>
+          </div>
         );
       })}
     </div>

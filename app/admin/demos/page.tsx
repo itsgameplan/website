@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { canUseDemos } from "@/lib/permissions";
 import type { Metadata } from "next";
 import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
-import { DemosView } from "@/components/admin/views";
+import { DemosView } from "@/components/admin/views/demos";
 
 export const metadata: Metadata = { title: "Demos" };
 

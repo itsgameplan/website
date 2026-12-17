@@ -182,7 +182,7 @@ export function TaskBoard({ projectId, tasks, members, milestones, userId, canEd
             draggable={canMove(task)}
             onDragStart={(event) => { event.dataTransfer.setData(TASK_DRAG, String(task.id)); event.dataTransfer.effectAllowed = "move"; }}
             onDragEnd={() => setOver(null)}>
-            <button type="button" className="gp-task-card-open" onClick={() => open(task)} aria-label={`Open ${task.title}`}>
+            <button type="button" className="gp-task-card-open" onClick={() => open(task)}>
               <strong>{task.title}</strong>
               <span className="gp-task-card-meta">
                 <span className={`gp-task-priority gp-task-priority-${task.priority.toLowerCase()}`}>{task.priority.toLowerCase()}</span>

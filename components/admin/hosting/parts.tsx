@@ -29,7 +29,7 @@ export function CopyLink({ url, title }: { url: string; title: string }) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* clipboard blocked: the link is still on the page */ }
   };
-  return <button type="button" className="ga-link-btn" onClick={copy} aria-label={`Copy the link to ${title}`}>{copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}<span role="status">{copied ? "Copied" : "Copy link"}</span></button>;
+  return <button type="button" className="ga-link-btn" onClick={copy} aria-label={`${copied ? "Copied" : "Copy link"}: ${title}`}>{copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}<span role="status">{copied ? "Copied" : "Copy link"}</span></button>;
 }
 
 const TONES: Record<HostingStatus["key"], string> = { live: "active", working: "scheduled", off: "expired", failed: "failed", warn: "warn" };

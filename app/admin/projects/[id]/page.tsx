@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { AdminGate, AdminLoading } from "@/components/admin/admin-gate";
-import { ProjectView } from "@/components/admin/views";
+import { ProjectView } from "@/components/admin/views/project";
 
 async function ProjectContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

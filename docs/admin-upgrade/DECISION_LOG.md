@@ -91,3 +91,5 @@ Newest last. Each entry: what was decided, and why.
 | D-85 | Keys of an archived project rest | Nobody can open it to revoke them |
 | D-86 | Usage belongs to the project's day; an application has no time zone of its own | A budget month must mean the same for all applications |
 | D-87 | The SDK groups events while requests are under way, also in immediate mode | One request per event ran into the limit at about 10 a second |
+| D-88 | Protective headers only on private areas; no script policy yet | Public pages were out of scope, and a script policy needs nonces on every page |
+| D-89 | One server view file per admin page | A shared file sent every panel to every page |

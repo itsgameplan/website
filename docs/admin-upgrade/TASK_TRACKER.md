@@ -134,3 +134,13 @@ Design: [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md). Report: [WAVE_
 | Eight corrections | Done | `tests/wave7-fixes.test.ts`, `tests/intelligence/sync.test.ts`, browser |
 | Migration rehearsals | Done | [DATABASE_VERIFICATION](../final-review/DATABASE_VERIFICATION.md) |
 | Live checks with real accounts | **Open** | – |
+
+## Wave 7B
+
+| Task | State | Evidence |
+| --- | --- | --- |
+| Scripts, dashboard queries, headers, cost record | Done | `tests/wave7b.test.ts`, [WAVE_7B_REPORT](../final-review/WAVE_7B_REPORT.md) |
+| Finance layout, motion, accessibility | Done | Browser at seven sizes, axe |
+| Redesign of plan review, settings, intelligence, portal | **Open** | [UI_UX_REVIEW](../final-review/UI_UX_REVIEW.md) |
+| Duplicate code, large files | **Open** | [CLEAN_CODE_REPORT](../final-review/CLEAN_CODE_REPORT.md) |
+| Independent review | **Open** | – |

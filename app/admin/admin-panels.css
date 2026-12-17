@@ -135,6 +135,15 @@ a.gx-stat-link:focus-visible, .gx-legend-link:focus-visible, .gx-due-list a:focu
 .gx-pager button:disabled { opacity: .45; cursor: not-allowed; }
 .gx-pf-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-height: 20px; }
 .gx-pf-status .ga-error { margin: 0; }
+/* between phone and desktop the seven columns share the width that is there */
+@media (max-width: 1240px) { .gx-fin-table .gx-fin-tr.gx-fin-wide { grid-template-columns: minmax(130px, 1.5fr) repeat(5, minmax(80px, 1fr)) minmax(76px, .8fr); gap: 10px; font-size: 13px; } .gx-fin-wide > span { min-width: 0; } }
+/* text links keep a 24 px target (WCAG 2.2, 2.5.8) */
+.gx-legend-link, .gx-link, .ga-link-btn, .ga-demo-link, .gp-project-tile-links > a, .gp-remove { min-height: 24px; }
+.gp-remove { min-width: 24px; }
+.ga-main summary { min-height: 24px; }
+.ga-pager { flex-wrap: wrap; }
+/* the moving line is decoration: it stays behind the words, not in front of them */
+.gx-line-drift { opacity: .5; }
 @media (max-width: 900px) {
   .gx-fin-table .gx-fin-tr.gx-fin-wide { grid-template-columns: minmax(0, 1fr) auto; }
   .gx-fin-table .gx-fin-tr.gx-fin-wide > span:nth-child(2), .gx-fin-table .gx-fin-tr.gx-fin-wide > span:nth-child(3),

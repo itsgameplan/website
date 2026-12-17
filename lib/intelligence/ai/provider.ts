@@ -59,6 +59,8 @@ const PRICES: Record<string, [number, number]> = {
   "claude-opus-5-5": [4, 20], "claude-opus-5": [5, 25], "claude-opus-4-8": [5, 25],
   mock: [0, 0], "mock-fast": [0, 0], "mock-reasoning": [0, 0],
 };
+/** Dearer rates once a prompt passes a number of tokens, cached ones included: [tokens, input, output]. */
+const LONG_PROMPT: Record<string, [number, number, number]> = { "claude-haiku-5-5": [100_000, 0.5, 2.5] };
 /** A model without a known price is charged at the highest known rate, never as free, and is named in the health view. */
 const UNKNOWN_PRICE: [number, number] = [10, 50];
 
@@ -67,13 +69,14 @@ const envPrice = (model: string): [number, number] | null => {
   return env && /^\d+(\.\d+)?,\d+(\.\d+)?$/.test(env) ? (env.split(",").map(Number) as [number, number]) : null;
 };
 /** Price of a model id; "claude-x-20260101" and "claude-x-latest" share the price of "claude-x". */
-export function priceOf(model: string): { input: number; output: number; known: boolean } {
+export function priceOf(model: string, promptTokens = 0): { input: number; output: number; known: boolean } {
   const id = model.trim().toLowerCase(), base = id.replace(/-(\d{8}|latest)$/, "");
-  const p = envPrice(id) ?? envPrice(base) ?? PRICES[id] ?? PRICES[base];
+  const long = LONG_PROMPT[base];
+  const p = envPrice(id) ?? envPrice(base) ?? (long && promptTokens > long[0] ? [long[1], long[2]] : PRICES[id] ?? PRICES[base]);
   return { input: (p ?? UNKNOWN_PRICE)[0], output: (p ?? UNKNOWN_PRICE)[1], known: Boolean(p) };
 }
 export function costMicros(model: string, u: Usage) {
-  const p = priceOf(model);
+  const p = priceOf(model, u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens);
   // cache reads bill at ~0.1x input, cache writes at ~1.25x input; USD per million tokens = micro-dollars per token
   return Math.ceil(u.inputTokens * p.input + u.cacheReadTokens * p.input * 0.1 + u.cacheWriteTokens * p.input * 1.25 + u.outputTokens * p.output);
 }
@@ -82,7 +85,7 @@ export function costMicros(model: string, u: Usage) {
 export type CallSize = { model: string; text: string; maxOutputTokens: number };
 /** Upper estimate: 3 bytes per token (real text is nearer 4), all of it written to the cache, all output tokens used. */
 export function estimateMicros(size: CallSize) {
-  const p = priceOf(size.model);
+  const p = priceOf(size.model, estimatedInput(size));
   return Math.ceil(estimatedInput(size) * p.input * 1.25 + size.maxOutputTokens * p.output);
 }
 const estimatedInput = (size: CallSize) => Math.ceil(Buffer.byteLength(size.text, "utf8") / 3) + 500;

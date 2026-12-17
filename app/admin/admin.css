@@ -5,7 +5,7 @@
   --ga-panel-2: rgb(var(--c-panel));
   --ga-line: rgb(var(--c-text) / .1);
   --ga-text: rgb(var(--c-text));
-  --ga-muted: rgb(var(--c-text) / .58);
+  --ga-muted: rgb(var(--c-text) / .68);
   --ga-amber: rgb(var(--c-accent));
   --ga-red: rgb(var(--c-red));
   color-scheme: dark;
