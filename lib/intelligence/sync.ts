@@ -169,7 +169,8 @@ export async function runBackfillPage(connectionId: string) {
   }
   const scanned = state.backfill_scanned + (page.messages?.length ?? 0);
   const more = Boolean(page.nextPageToken) && scanned < BACKFILL_MAX_MESSAGES;
-  await pool.query(`UPDATE email_sync_state SET backfill_page_token=$2, backfill_scanned=$3, backfill_imported=backfill_imported+$4, backfill_status=$5,
+  // someone may have pressed Cancel while this page was read: the request stays, and the next run ends the import
+  await pool.query(`UPDATE email_sync_state SET backfill_page_token=$2, backfill_scanned=$3, backfill_imported=backfill_imported+$4, backfill_status=CASE WHEN backfill_status='CANCEL_REQUESTED' AND $5='RUNNING' THEN backfill_status ELSE $5 END,
       backfill_finished_at=CASE WHEN $5='COMPLETED' THEN now() ELSE NULL END, consecutive_failures=0, last_error=NULL, updated_at=now() WHERE connection_id=$1`,
     [connectionId, more ? page.nextPageToken : null, scanned, imported, more ? "RUNNING" : "COMPLETED"]);
   await pool.query(`UPDATE email_connection SET last_sync_at=now(), updated_at=now() WHERE id=$1`, [connectionId]);

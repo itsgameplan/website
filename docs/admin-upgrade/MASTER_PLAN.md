@@ -81,4 +81,6 @@ Built on 16 Dec 2026, off by default: [WAVE_5_REPORT.md](WAVE_5_REPORT.md). Real
 
 ## Wave 7: final verification
 
+**7A complete, 17 Dec 2026:** [WAVE_7A_REPORT.md](../final-review/WAVE_7A_REPORT.md). 7B is next.
+
 Walk the whole lifecycle plus the failure cases (duplicates, concurrent approvals, missing credentials, archived projects, revoked access, failed builds, bad plans, duplicate telemetry, unpriced models, interrupted jobs, rolled-back transactions). Compare with the Wave 0 baseline in [TEST_RESULTS.md](TEST_RESULTS.md). Write FINAL_REPORT, DEPLOYMENT_GUIDE, ROLLBACK_GUIDE, INTEGRATION_SETUP, USER_GUIDE and AI_TRACKING_GUIDE.

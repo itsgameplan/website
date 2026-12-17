@@ -10,7 +10,7 @@ import { automationOf, commentAllowed, enqueueDiscussion, keepWaiting, markEvent
 import { intelligenceFlags } from "@/lib/intelligence/flags";
 import { isCourtesy, normalise, sameWork, relativeDates, SAME, similarity } from "@/lib/intelligence/messages-text";
 import { decideScope, NO_SCOPE, reviewReasons, similarTask, type KnownTask } from "@/lib/intelligence/policy";
-import { notifyProjectMembers } from "@/lib/intelligence/notify";
+import { notifyAdmins, notifyProjectMembers } from "@/lib/intelligence/notify";
 import { isExecutable, type Intent, type ReviewReason, type Scope, type SenderCategory, type SourceType, type SuggestionType } from "@/lib/intelligence/types";
 import { mentionsDate } from "@/lib/planning/dates";
 import { nextStatuses, SUGGESTED_STATUSES } from "@/lib/project-lifecycle";
@@ -67,7 +67,7 @@ export function dateEvidenced(date: string, quotes: string[]) {
 const MONEY_WORDS = /\b(invoices?|invoiced|payments?|paid|refunds?|deposits?|wire transfer|remittance|overdue)\b/i;
 const MONEY_WORDS_AR = /فاتور|دفع(?:ه|ة|نا|ت)|تحويل بنكي|حوال[هة]|مبلغ|جنيه|ريال|درهم|دولار/;
 /** Any amount, or the wording of payments and invoices. Building a payment page is work, not a payment. */
-function aboutMoney(text: string) {
+export function aboutMoney(text: string) {
   const t = text.replace(/\b(?:online )?payments? (?:gateways?|integrations?|pages?|methods?|providers?|buttons?|options?)\b/gi, " ");
   return new RegExp(MONEY.source, "i").test(t) || MONEY_WORDS.test(t) || MONEY_WORDS_AR.test(t);
 }
@@ -318,6 +318,12 @@ async function notifyCreated(projectId: string, created: { id: string; s: Verifi
   const href = `/admin/projects/${projectId}?tab=intelligence`;
   for (const { s } of created) {
     const opts = { financeOnly: s.restrictedFinancial, editorsOnly: !s.restrictedFinancial };
+    // the title carries no wording or amount of the message: those are for people with finance access only
+    if (s.type === "FLAG_FINANCIAL_EVENT") {
+      const title = "A message mentions a payment: check it against the records", told = await notifyProjectMembers(projectId, "AI_HIGH_PRIORITY", title, href, opts);
+      if (!told) await notifyAdmins(projectId, "AI_HIGH_PRIORITY", title, href); // nobody on the team handles its money
+      continue;
+    }
     if (s.type === "ADD_BLOCKER") await notifyProjectMembers(projectId, "AI_BLOCKER", `Possible blocker: ${s.title}`, href, opts);
     else if (s.type === "ADD_PROJECT_RISK" && s.risk === "HIGH") await notifyProjectMembers(projectId, "AI_COMPLAINT", `Client concern: ${s.title}`, href, opts);
     else if (s.type === "FLAG_SCOPE_CHANGE") await notifyProjectMembers(projectId, "AI_SCOPE_CHANGE", `Possible scope change: ${s.title}`, href, opts);

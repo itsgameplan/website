@@ -15,13 +15,14 @@ export function NotificationBell({ unread, onUnread }: { unread: number; onUnrea
   const [error, setError] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const hadUnread = useRef(false);
+  const through = useRef<string | null>(null); // the newest one shown: what arrives while the menu is open stays unseen
 
   const close = () => {
     setOpen(false);
     if (!hadUnread.current) return;
     hadUnread.current = false;
     onUnread(0);
-    fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" })
+    fetch("/api/admin/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ through: through.current }) })
       .then((res) => (res.ok ? res.json() : null)).then((data) => { if (data) { onUnread(data.unread ?? 0); announceUnread(data.unread ?? 0); } }).catch(() => {});
   };
   const closeRef = useRef(close);
@@ -31,8 +32,8 @@ export function NotificationBell({ unread, onUnread }: { unread: number; onUnrea
     if (open) { close(); return; }
     setOpen(true); setError("");
     fetch("/api/admin/notifications", { cache: "no-store" })
-      .then(async (res) => { const data = await res.json(); if (!res.ok) throw new Error(data.error || "Could not load notifications."); return data; })
-      .then((data: { groups: NotificationGroup[]; unread: number }) => { setGroups(data.groups); hadUnread.current = data.unread > 0; onUnread(data.unread); })
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || "Could not load notifications."); return data; })
+      .then((data: { groups: NotificationGroup[]; unread: number; through: string | null }) => { setGroups(data.groups); through.current = data.through; hadUnread.current = data.unread > 0; onUnread(data.unread); })
       .catch((err: Error) => setError(err.message));
   };
 

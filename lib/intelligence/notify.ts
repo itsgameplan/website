@@ -50,3 +50,9 @@ export async function notifyProjectMembers(projectId: string, kind: Intelligence
   for (const r of rows) await notifyUser(r.user_id, projectId, kind, title, href, db);
   return rows.length;
 }
+
+/** Every active owner and admin: they can open any project, whether or not they are on its team. */
+export async function notifyAdmins(projectId: string, kind: IntelligenceNotificationKind, title: string, href: string) {
+  const { rows } = await pool.query<{ user_id: string }>(`SELECT user_id FROM app_user_role WHERE role IN ('OWNER','ADMIN') AND disabled_at IS NULL`);
+  for (const r of rows) await notifyUser(r.user_id, projectId, kind, title, href);
+}

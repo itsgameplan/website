@@ -22,7 +22,7 @@ const n = (v: unknown) => Number(v);
 export type ProjectCard = {
   id: number; slug: string; title: string; icon: string; client_name: string; description: string; status: string; priority: string;
   start_date: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; updated_at: string; folder_id: number | null;
-  progress: number | null; task_count: number; done_count: number; team: { id: string; name: string; email: string }[];
+  progress: number | null; task_count: number; done_count: number; team: { id: string; name: string; email: string; can_edit: boolean }[];
 };
 
 /** Everything a project card shows, in one row: the project, its task weights (lateral) and its team (lateral, JSON). */
@@ -30,7 +30,7 @@ const CARD_FROM = `project p
   LEFT JOIN LATERAL (SELECT COALESCE(SUM(t.weight), 0)::int AS total, COALESCE(SUM(t.weight) FILTER (WHERE t.status = 'DONE'), 0)::int AS done,
                             COUNT(*)::int AS cnt, (COUNT(*) FILTER (WHERE t.status = 'DONE'))::int AS done_cnt
                        FROM project_task t WHERE t.project_id = p.id) w ON true
-  LEFT JOIN LATERAL (SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'email', u.email) ORDER BY u.name, u.id) AS team
+  LEFT JOIN LATERAL (SELECT json_agg(json_build_object('id', u.id, 'name', u.name, 'email', u.email, 'can_edit', m.can_edit) ORDER BY u.name, u.id) AS team
                        FROM project_member m JOIN "user" u ON u.id = m.user_id WHERE m.project_id = p.id) tm ON true`;
 const CARD_COLUMNS = `p.id, p.slug, p.title, p.icon, p.client_name, p.description, p.status, p.priority,
   to_char(p.start_date, 'YYYY-MM-DD') AS start_date, to_char(p.due_date, 'YYYY-MM-DD') AS due_date, p.staging_url, p.production_url, p.updated_at, p.folder_id,
@@ -44,7 +44,7 @@ function toCard(r: Row): ProjectCard {
     staging_url: (r.staging_url as string | null) ?? null, production_url: (r.production_url as string | null) ?? null, updated_at: iso(r.updated_at as Date)!,
     folder_id: r.folder_id == null ? null : n(r.folder_id),
     progress: progressPercent(n(r.done_weight), n(r.total_weight)), task_count: n(r.task_count), done_count: n(r.done_count),
-    team: (r.team as { id: string; name: string; email: string }[]) ?? [],
+    team: (r.team as ProjectCard["team"]) ?? [],
   };
 }
 

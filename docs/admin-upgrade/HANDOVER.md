@@ -1,7 +1,7 @@
 # Handover
 
-**Current wave:** Wave 6C (verification of production AI monitoring) on branch `wave-6c-verification`. Production was migrated on 2026-12-17 (row counts unchanged); this version is not merged or deployed yet. Waves 1 to 6B are merged.
-**State, 17 Dec 2026:** complete and tested with made-up data; no real client application reports yet. See [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md).
+**Current wave:** Wave 7A (whole-platform check) on branch `wave-7a-verification`. Committed and pushed, not merged or deployed; no schema change. Waves 1 to 6C are merged and production has their schema.
+**State, 17 Dec 2026:** complete, no open critical or high fault. See [WAVE_7A_REPORT.md](../final-review/WAVE_7A_REPORT.md). Next is Wave 7B.
 **Where:** `lib/telemetry/`, `packages/ai-telemetry/`, `components/admin/production/`; start at [ARCHITECTURE](../production-intelligence/ARCHITECTURE.md).
 
 ## Exact next action
@@ -16,6 +16,7 @@
 
 | Document | For |
 | --- | --- |
+| [final-review/](../final-review/WAVE_7A_REPORT.md) | Wave 7A: faults, results, what needs a live check |
 | [WAVE_6_FINAL_REPORT.md](WAVE_6_FINAL_REPORT.md), [WAVE_6C_ISSUES.md](WAVE_6C_ISSUES.md) | Wave 6 as verified, limits, deployment and rollback |
 | [WAVE_6B_REPORT.md](WAVE_6B_REPORT.md), [WAVE_6A_REPORT.md](WAVE_6A_REPORT.md) | What Wave 6 built, what is proven, what is left |
 | [production-intelligence/](../production-intelligence/ARCHITECTURE.md) | Guides for AI monitoring |
@@ -90,4 +91,4 @@ Then: `npm run db:setup`, `npm run db:migrate`, `npx tsx scripts/dev-seed.ts`, `
 
 ## Continuation prompt
 
-> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7 (final verification) is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.
+> Read CLAUDE.md and docs/admin-upgrade/HANDOVER.md. Waves 1 to 6 are built; Wave 3 awaits its live test, Wave 5 its measurement with Claude, Wave 6 its first real application. Wave 7A (docs/final-review) is complete; Wave 7B is next. Use the isolated setup, confirm that types, lint, tests and build pass, then follow "Exact next action". Never use the production database.

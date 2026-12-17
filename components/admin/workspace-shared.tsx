@@ -10,7 +10,7 @@ import type { AiStatus, Complexity } from "@/lib/telemetry/classification";
 
 /** Types, data loading and small pieces shared by the workspace screens (dashboard, projects, project detail, finance). */
 
-export type Project = { folder_id?: number | null; id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; start_date?: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string }[] };
+export type Project = { folder_id?: number | null; id: number; title: string; slug: string; icon: string; client_name: string; description: string; status: string; priority: string; start_date?: string | null; due_date: string | null; staging_url: string | null; production_url: string | null; progress: number | null; task_count: number; done_count?: number; team: { id: string; name: string; can_edit?: boolean }[] };
 export type Detail = { project: Project; service_status: string; completed_at: string | null; ai: { uses_ai: boolean; complexity: Complexity | null; status: AiStatus } | null; manager: { id: string; name: string } | null; accepted_demo: { demo_id: number; title: string; url: string; commit: string | null; repository: string | null; accepted_at: string; converted_by: string | null } | null; demo_links: number; members: { id: string; name: string; email: string; can_view_finance: boolean; can_edit: boolean }[]; tasks: BoardTask[]; milestones: { id: number; title: string; description?: string; due_date?: string | null; task_count: number; done_count: number }[]; activity: { id: number; action: string; actor_name: string | null; created_at: string; metadata?: unknown }[] };
 export type Money = Record<string, string | number> & { currency: string };
 export type Finance = { rows: (Money & { project_id: number; title: string; client_name: string })[]; totalsByCurrency: Money[]; monthlyTrend: { currency: string; billing_month: string; collected_minor: string }[]; collectedInRangeByCurrency: { currency: string; collected_minor: string }[] };
@@ -19,8 +19,8 @@ export const STATUSES: readonly string[] = DELIVERY_STATUSES;
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { cache: "no-store", ...init });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Request failed.");
+  const data = await res.json().catch(() => null); // a proxy's error page is not JSON
+  if (!res.ok || data === null) throw new Error(res.status === 401 ? "You are signed out. Sign in again, then repeat this." : data?.error || "The server did not answer properly. Try again in a moment.");
   return data as T;
 }
 export const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

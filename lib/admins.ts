@@ -138,6 +138,8 @@ export async function changeRole(actor: { id: string; role: AppRole }, id: strin
     if (isAdminRole(from) && !isAdminRole(role) && admins.rows.length <= 1) throw new AdminError("You can't remove the last admin.", 400);
     if (from !== role) await client.query(`UPDATE app_user_role SET role = $2, updated_at = now() WHERE user_id = $1`, [id, role]);
     if (!MANAGER_ROLES.includes(role)) await client.query(`UPDATE project SET manager_id = NULL WHERE manager_id = $1`, [id]);
+    // edit and finance rights on single projects were given to a manager; they must not come back by themselves with a later promotion
+    if (!MANAGER_ROLES.includes(role) || !MANAGER_ROLES.includes(from)) await client.query(`UPDATE project_member SET can_edit = false, can_view_finance = false WHERE user_id = $1 AND (can_edit OR can_view_finance)`, [id]);
     await wakeAll(client, "visibility='PRIVATE'");
     await client.query("COMMIT");
     return { id, role, previous: from };
