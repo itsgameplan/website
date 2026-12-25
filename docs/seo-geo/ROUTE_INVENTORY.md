@@ -3,6 +3,9 @@
 Checked on the local production build of this branch (2026-12-12). "Prod today" is what production serves now.
 Each page has an Arabic twin at `/ar/...` with the same properties, `lang="ar" dir="rtl"`, and reciprocal hreflang.
 
+> Changed 2026-12-25: `/venture-program` and `/advisory` were removed (308 to contact). `/build-my-solution` was added.
+> `/marketing`, `/software` and `/operations` exist with placeholder text and are `noindex` until they have real copy.
+
 ## Public, indexable (in sitemap)
 
 | URL | Status | Canonical | hreflang | Title (en) | H1 | Structured data | Server-rendered | Prod today |

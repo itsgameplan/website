@@ -12,15 +12,10 @@ export const seoCopy: Record<Locale, Record<PublicPage, { title: string; descrip
       description: "Gameplan builds, backs and advises ambitious businesses across MENA through its Venture Program for founders and its Advisory practice for organisations.",
       crumb: "Home",
     },
-    venture: {
-      title: "Venture Program for Founders | Gameplan",
-      description: "Capital, services or both in exchange for equity. Gameplan's Venture Program backs founders with product, packaging, tech, manufacturing and brand support.",
-      crumb: "Venture Program",
-    },
-    advisory: {
-      title: "Advisory: Strategy, Product & Tech, Partnerships | Gameplan",
-      description: "Gameplan Advisory runs strategy, product and tech, brand, partnerships and events end to end for institutions, companies and sports federations.",
-      crumb: "Advisory",
+    solutions: {
+      title: "Build My Solution: Custom Apps, Data & Products | Gameplan",
+      description: "Tell Gameplan what you need and its own team builds it around you: apps and platforms, data dashboards, products and brand, from the first brief to launch.",
+      crumb: "Build My Solution",
     },
     verticals: {
       title: "Sport Verticals: Federations, Campaigns & Sponsorship | Gameplan",
@@ -39,15 +34,10 @@ export const seoCopy: Record<Locale, Record<PublicPage, { title: string; descrip
       description: "جيم بلان تبني الشركات الطموحة وتدعمها وتقدّم لها الاستشارات في الشرق الأوسط وشمال أفريقيا، عبر برنامج المشاريع للمؤسسين وخدمات الاستشارات للمؤسسات.",
       crumb: "الرئيسية",
     },
-    venture: {
-      title: "برنامج المشاريع للمؤسسين | جيم بلان",
-      description: "تمويل أو خدمات أو كلاهما مقابل حصة. برنامج المشاريع من جيم بلان يدعم المؤسسين في تطوير المنتج والتغليف والتقنية والتصنيع وبناء العلامة التجارية.",
-      crumb: "برنامج المشاريع",
-    },
-    advisory: {
-      title: "الاستشارات: الاستراتيجية والتقنية والشراكات | جيم بلان",
-      description: "استشارات جيم بلان تدير الاستراتيجية والمنتج والتقنية والعلامة والشراكات والفعاليات من البداية إلى النهاية للمؤسسات والشركات والاتحادات الرياضية.",
-      crumb: "الاستشارات",
+    solutions: {
+      title: "ابنِ حلّك: تطبيقات وبيانات ومنتجات مخصصة | جيم بلان",
+      description: "أخبر جيم بلان بما تحتاجه وفريقها يبنيه لك: تطبيقات ومنصات ولوحات بيانات ومنتجات وعلامة تجارية، من الموجز الأول حتى الإطلاق والتشغيل.",
+      crumb: "ابنِ حلّك",
     },
     verticals: {
       title: "قطاعاتنا الرياضية: الاتحادات والحملات والرعاية | جيم بلان",

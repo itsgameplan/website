@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { createMorphTargets, LOADER_PIVOT, VAULT_BARS, type FormName } from "@/lib/morph-shapes";
+import { LOADER_PIVOT, VAULT_BARS, type FormName } from "@/lib/morph-shapes";
+import { loadShapes, type SceneShapes } from "@/lib/scene-shapes";
 import { drawSurveyMap } from "@/lib/survey-map";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { createMomentumStage, sampleMomentumPoints } from "@/components/ui/momentum-stage";
+import { createMomentumStage } from "@/components/ui/momentum-stage";
 import { createSolidForms } from "@/components/ui/solid-forms";
-import { createAdviseIcon } from "@/lib/advise-icons";
-import { ADVISE_ICON_COUNT, adviseIconFrame, adviseTimeline } from "@/lib/advise-timeline";
+import { openWall } from "@/components/ui/page-split";
 
 const FORMS: FormName[] = ["origin", "sports", "loader", "vault"];
 /**
@@ -40,11 +40,6 @@ const BUCKET_MOUTH: [number, number] = [1.98, -0.2];
 /** English (copy on the left): the loader sits right of centre, between the copy and the survey drawing. */
 const LOADER_X_LTR = 0.16;
 const SPORTS_POSE = { rx: 0.1, ry: -0.28, x: 0.44, scale: 0.92 }; // balls, on the right
-/** "We advise" icons sit this far from centre (fraction of the half-width), opposite the pinned copy */
-const ICON_X = 0.5;
-/** texels per row of the icon textures (rows = particles / ICON_TEX_W, per icon) */
-const ICON_TEX_W = 512;
-
 /** Void palette per section (same order as SECTION_IDS): gradient top, gradient bottom, light-beam colour. */
 const PALETTES: [number, number, number][] = [
   [0x10263b, 0x05090f, 0x2f5fbf], // home — midnight, navy blue light
@@ -331,11 +326,9 @@ const vertexShader = /* glsl */ `
   attribute vec3 aGlass;     // target point on a Momentum object, in that object's space
   attribute float aGlassPart; // which object: 0 glass, 1 logo, 2-5 sachets
   attribute vec3 aGlassCol;  // colour of that spot on the object
-  attribute float aIndex;    // particle index (looks up its point in each "we advise" icon)
 
   uniform float uStage;
   uniform float uTime;
-  uniform float uIntro;
   uniform float uDisperse;
   uniform float uSpread;
   uniform float uDoor;
@@ -359,13 +352,6 @@ const vertexShader = /* glsl */ `
   uniform float uSolidS;      // 1 while the solid balls have replaced the particles
   uniform float uQuiet;       // 1 in the vault section: hide the dust shell so only the vault renders
   uniform float uGlassPoint;  // point-size factor so particles read at the stage's scale
-  uniform sampler2D uIconPos; // "we advise" icons: one RGBA texel per particle, uIconRows rows per icon
-  uniform sampler2D uIconCol;
-  uniform float uIconRows;
-  uniform float uIconMix;     // 0 strand → 1 icon
-  uniform float uIconA;       // icon being shown …
-  uniform float uIconB;       // … the next one …
-  uniform float uIconF;       // … and how far the morph between them has got
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -376,7 +362,6 @@ const vertexShader = /* glsl */ `
 
   vec3 gStreamPos;
   vec3 gStreamCol;
-  float gIconW = 0.0; // how much this particle is part of an icon right now
 
   // 01 — fiber stream: a twisting ribbon of strands, energised by scroll.
   void stream(float r) {
@@ -447,36 +432,10 @@ const vertexShader = /* glsl */ `
     return aCol3;
   }
 
-  vec4 iconTexel(sampler2D t, float k) {
-    int idx = int(aIndex + 0.5);
-    return texelFetch(t, ivec2(idx % 512, idx / 512 + int(k + 0.5) * int(uIconRows + 0.5)), 0);
-  }
-  float quintic(float e) { return e * e * e * (e * (e * 6.0 - 15.0) + 10.0); }
-
-  // 01b — "we advise": the strand re-forms into one icon per service, then flows icon to icon
-  void iconBlend(float r) {
-    if (uIconMix < 0.001) return;
-    vec3 dir = normalize(hash3(r * 57.3) - 0.5 + 1e-4);
-    vec3 a = iconTexel(uIconPos, uIconA).xyz;
-    vec3 b = iconTexel(uIconPos, uIconB).xyz;
-    // icon → icon: a staggered sweep, so the shape rebuilds from one side with a little lift
-    float sw = clamp(0.5 + a.x * 0.16 + (r - 0.5) * 0.45, 0.0, 1.0);
-    float g = quintic(clamp(uIconF * 1.8 - sw * 0.8, 0.0, 1.0));
-    vec3 ip = mix(a, b, g) + dir * sin(3.14159265 * g) * 0.42;
-    ip += vec3(sin(uTime * 1.1 + r * 37.0), cos(uTime * 0.9 + r * 23.0), sin(uTime * 0.7 + r * 11.0)) * 0.012 * uIdle;
-    vec3 ic = mix(iconTexel(uIconCol, uIconA).rgb, iconTexel(uIconCol, uIconB).rgb, g);
-    // strand → icon: particles leave the strand left to right
-    float sm = clamp(0.5 + position.x * 0.05 + (r - 0.5) * 0.5, 0.0, 1.0);
-    float m = quintic(clamp(uIconMix * 1.8 - sm * 0.8, 0.0, 1.0));
-    gStreamPos = mix(gStreamPos, ip, m) + dir * sin(3.14159265 * m) * 0.6;
-    gStreamCol = mix(gStreamCol, ic, m);
-    gIconW = m;
-  }
-
   void main() {
     float r = aMeta.x;
     bool dust = aMeta.y > 2.5;
-    if (dust) { gStreamPos = position * 1.4; gStreamCol = aCol0; } else { stream(r); iconBlend(r); }
+    if (dust) { gStreamPos = position * 1.4; gStreamCol = aCol0; } else stream(r);
 
     float st = clamp(uStage, 0.0, 2.0);
     float i = min(floor(st), 1.0);
@@ -494,10 +453,6 @@ const vertexShader = /* glsl */ `
     vec3 p = mix(A, B, e);
     p += (dir * 0.55 + normalize(p + 1e-4) * 0.3) * arc * uSpread;
     p += vec3(sin(uTime * 1.3 + r * 40.0), cos(uTime * 1.1 + r * 31.0), sin(uTime * 0.9 + r * 17.0)) * (0.07 * arc + 0.006 * uIdle);
-
-    float ie = clamp(uIntro * 1.5 - r * 0.5, 0.0, 1.0);
-    ie = 1.0 - pow(1.0 - ie, 3.0);
-    p = mix(dir * (3.2 + r * 2.4), p, ie);
 
     if (dust) p = rotY(p, uTime * 0.03 * uIdle);
 
@@ -521,8 +476,7 @@ const vertexShader = /* glsl */ `
 
     // smaller and fainter the further a particle is from the centre
     // (the hero stream is stretched to the screen width, so measure its fade before the stretch)
-    // (icons are not stretched, so they measure it unstretched)
-    float sx = mix(mix(uStreamScale, 1.0, clamp(uStage, 0.0, 1.0)), 1.0, gIconW);
+    float sx = mix(uStreamScale, 1.0, clamp(uStage, 0.0, 1.0));
     float fade = smoothstep(1.6, 4.6, length(vec3(p.x / sx, p.y, p.z)));
 
     vec4 world = modelMatrix * vec4(p, 1.0);
@@ -546,7 +500,7 @@ const vertexShader = /* glsl */ `
     vColor = mix(vColor, aCol1, ss);
     // dust bows out as the vault turns into Momentum; the rest hand over to (and back from) the solid objects
     float handover = dust ? (1.0 - uToGlass) * (1.0 - uQuiet) : (1.0 - uSolidM) * (1.0 - uSolidS);
-    vAlpha = (dust ? 0.35 : 1.0) * (1.0 - uDisperse) * ie * (1.0 - 0.92 * fade) * (1.0 - solid) * handover;
+    vAlpha = (dust ? 0.35 : 1.0) * (1.0 - uDisperse) * (1.0 - 0.92 * fade) * (1.0 - solid) * handover;
   }
 `;
 
@@ -565,12 +519,33 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+/** Device tier: phones, tablets and low-end machines get a lighter setup. */
+function deviceTier() {
+  const mobile = window.innerWidth < 700;
+  const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const lowEnd = (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  return { mobile, touch, lowEnd };
+}
+
 /**
  * Full-screen scene: a shader-drawn coloured void with light rays, an ambient
  * particle field, and one morphing particle object. Every motion is a pure
  * function of scroll position (smoothed), so it plays forwards and backwards.
+ *
+ * The particle shapes are worked out in the background first (lib/scene-shapes.ts), so the page
+ * answers taps and scrolling while that happens.
  */
 export function MorphingParticleScene() {
+  const [shapes, setShapes] = useState<SceneShapes | null>(null);
+  useEffect(() => {
+    const { mobile, touch, lowEnd } = deviceTier();
+    return loadShapes(mobile ? 15000 : lowEnd || touch ? 22000 : 30000, setShapes);
+  }, []);
+  return shapes && <Scene shapes={shapes} />;
+}
+
+function Scene({ shapes }: { shapes: SceneShapes }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -579,11 +554,7 @@ export function MorphingParticleScene() {
     if (!container || !track) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    /* ---- device tier: phones, tablets and low-end machines get a lighter setup ---- */
-    const mobile = window.innerWidth < 700;
-    const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    const lowEnd = (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+    const { mobile, touch, lowEnd } = deviceTier();
     const deviceRatio = window.devicePixelRatio || 1;
     // MSAA is expensive and adds little at high pixel ratios (the particles already antialias their own edges)
     const antialias = !mobile && !touch && !lowEnd && deviceRatio < 1.5;
@@ -592,11 +563,11 @@ export function MorphingParticleScene() {
     try {
       renderer = new THREE.WebGLRenderer({ antialias, powerPreference: "high-performance" });
     } catch {
+      openWall();
       return; // the CSS gradient on <body> remains as the fallback
     }
 
-    const count = mobile ? 15000 : lowEnd || touch ? 22000 : 30000;
-    const targets = createMorphTargets(count);
+    const { count, targets, momentum: momentumPoints } = shapes;
 
     /* ---- morphing object ---- */
     const geometry = new THREE.BufferGeometry();
@@ -617,54 +588,14 @@ export function MorphingParticleScene() {
     }
     geometry.setAttribute("aMeta", new THREE.BufferAttribute(meta, 2));
     geometry.setAttribute("aExtra", new THREE.BufferAttribute(extra, 4));
-    const momentumPoints = sampleMomentumPoints(count);
     geometry.setAttribute("aGlass", new THREE.BufferAttribute(momentumPoints.pos, 3));
     geometry.setAttribute("aGlassPart", new THREE.BufferAttribute(momentumPoints.part, 1));
     geometry.setAttribute("aGlassCol", new THREE.BufferAttribute(momentumPoints.col, 3));
-    // "we advise" icons: each particle's point (and colour) in every icon, read in the shader by index;
-    // the attribute budget is nearly spent, so they live in textures, filled once the page is idle
-    const index = new Float32Array(count);
-    for (let i = 0; i < count; i++) index[i] = i;
-    geometry.setAttribute("aIndex", new THREE.BufferAttribute(index, 1));
-    const iconRows = Math.ceil(count / ICON_TEX_W);
-    const iconPosTex = new THREE.DataTexture(new Float32Array(ICON_TEX_W * iconRows * ADVISE_ICON_COUNT * 4), ICON_TEX_W, iconRows * ADVISE_ICON_COUNT, THREE.RGBAFormat, THREE.FloatType);
-    const iconColTex = new THREE.DataTexture(new Uint8Array(ICON_TEX_W * iconRows * ADVISE_ICON_COUNT * 4), ICON_TEX_W, iconRows * ADVISE_ICON_COUNT, THREE.RGBAFormat, THREE.UnsignedByteType);
-    for (const tex of [iconPosTex, iconColTex]) { tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; }
-    // built one icon per idle slot (~40 ms each) so the page never stalls; shown once all are in
-    let iconsReady = false;
-    let iconsBuilt = 0;
-    // only the subject's particles form icons: the ambient dust (tag 3, at the end of the index range)
-    // keeps drifting, so the icons are sampled over exactly the non-dust particles — otherwise the
-    // last slice along the sort axis (the icons' upper-right corner) would be handed to dust and stay empty
-    let iconParticles = count;
-    while (iconParticles > 0 && targets.parts[iconParticles - 1] > 2.5) iconParticles--;
-    const hasIdle = typeof window.requestIdleCallback === "function";
-    let iconJob: number | ReturnType<typeof setTimeout> = 0;
-    const schedule = () => { iconJob = hasIdle ? window.requestIdleCallback(fillNextIcon, { timeout: 1500 }) : globalThis.setTimeout(fillNextIcon, 120); };
-    function fillNextIcon() {
-      const k = iconsBuilt;
-      const icon = createAdviseIcon(k, iconParticles);
-      const pos = iconPosTex.image.data as Float32Array;
-      const col = iconColTex.image.data as Uint8Array;
-      const base = k * iconRows * ICON_TEX_W;
-      for (let i = 0; i < iconParticles; i++) {
-        const o = (base + i) * 4;
-        pos[o] = icon.positions[i * 3]; pos[o + 1] = icon.positions[i * 3 + 1]; pos[o + 2] = icon.positions[i * 3 + 2]; pos[o + 3] = 1;
-        col[o] = icon.colors[i * 3] * 255; col[o + 1] = icon.colors[i * 3 + 1] * 255; col[o + 2] = icon.colors[i * 3 + 2] * 255; col[o + 3] = 255;
-      }
-      iconsBuilt++;
-      if (iconsBuilt < ADVISE_ICON_COUNT) { schedule(); return; }
-      iconPosTex.needsUpdate = true;
-      iconColTex.needsUpdate = true;
-      iconsReady = true;
-    }
-    schedule();
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 8);
 
     const uniforms = {
       uStage: { value: 0 },
       uTime: { value: 0 },
-      uIntro: { value: reducedMotion ? 1 : 0 },
       uDisperse: { value: 0 },
       uSpread: { value: 1 },
       uDoor: { value: 0 },
@@ -689,13 +620,6 @@ export function MorphingParticleScene() {
       uHub: { value: new THREE.Vector2(...targets.vaultHub) },
       uPivot: { value: new THREE.Vector2(...targets.loaderPivot) },
       uOpacity: { value: 1 },
-      uIconPos: { value: iconPosTex },
-      uIconCol: { value: iconColTex },
-      uIconRows: { value: iconRows },
-      uIconMix: { value: 0 },
-      uIconA: { value: 0 },
-      uIconB: { value: 1 },
-      uIconF: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: true, depthTest: true });
     const points = new THREE.Points(geometry, material);
@@ -763,7 +687,7 @@ export function MorphingParticleScene() {
     ambient.renderOrder = 1;
 
     const momentum = createMomentumStage(renderer, { mirror: !!document.querySelector(".gp-ar") });
-    const solids = createSolidForms(targets);
+    const solids = createSolidForms(targets, shapes.skins);
     model.add(solids.sports, solids.loader, solids.vault);
     const scene = new THREE.Scene();
     // the Momentum stage hangs off a camera-relative anchor (see frame())
@@ -828,7 +752,7 @@ export function MorphingParticleScene() {
     let mapDrawStart = -1;
     // the section's box in page coordinates, measured in resize() so the frame loop never forces a layout
     const mapBox = { left: 0, top: 0, width: 1, height: 1 };
-    const mapTimer = window.setTimeout(() => {
+    const startMap = () => {
       if (!mapSection) return;
       const build = () => {
         const r = mapSection.getBoundingClientRect();
@@ -842,7 +766,7 @@ export function MorphingParticleScene() {
       };
       // wait for the mono font so the elevation labels render in it
       document.fonts.load('600 14px "IBM Plex Mono"').then(build, build);
-    }, 400);
+    };
     function updateSurveyMap(t: number, scrollY: number) {
       if (!mapSection || !mapTexture) return;
       const top = mapBox.top - scrollY;
@@ -923,8 +847,6 @@ export function MorphingParticleScene() {
     let trackEnd = 1;
     let momentumEnd = 2;
     let sportsEnd = 3;
-    let adviseTop = -1e9;
-    let adviseHeight = 0;
     let viewH = window.innerHeight;
     let halfW = 6, halfH = 3.3, camDist = 10;
     let portrait = false;
@@ -1010,8 +932,6 @@ export function MorphingParticleScene() {
       momentumEnd = m ? m.getBoundingClientRect().bottom + window.scrollY : trackEnd + 1;
       const sp = document.getElementById(SECTION_IDS[SPORTS]);
       sportsEnd = sp ? sp.getBoundingClientRect().bottom + window.scrollY : momentumEnd + 1;
-      const adv = document.getElementById("advise");
-      if (adv) { const r = adv.getBoundingClientRect(); adviseTop = r.top + window.scrollY; adviseHeight = r.height; }
       if (mapSection) {
         const r = mapSection.getBoundingClientRect();
         Object.assign(mapBox, { left: r.left, top: r.top + window.scrollY, width: r.width, height: r.height });
@@ -1062,9 +982,7 @@ export function MorphingParticleScene() {
         * (1 - span(y, sE - vh * 1.3, sE - vh * 1.1));            // …and break back into particles at the end
       const local1 = span(y, sA + vh * 0.05, sE - vh * 1.32);     // balls drift apart
       const disperse = span(y, sE - vh * 1.15, sE - vh * 0.75);   // finale: the particles scatter and vanish
-      // "we advise": the strand becomes one icon per service while that section is pinned
-      const advise = adviseHeight ? adviseTimeline(y, adviseTop, adviseHeight, vh) : { mix: 0, q: 0 };
-      return { stage, cut, local0, local1, local3, tone, toGlass, mReveal, mProgress, toSports, sReveal, disperse, homeBack, iconMix: advise.mix, iconQ: advise.q, y };
+      return { stage, cut, local0, local1, local3, tone, toGlass, mReveal, mProgress, toSports, sReveal, disperse, homeBack, y };
     }
 
     /* ---- pointer ---- */
@@ -1165,12 +1083,9 @@ export function MorphingParticleScene() {
         state.homeBack = damp(state.homeBack, target.homeBack, 5, dt);
         state.toSports = damp(state.toSports, target.toSports, 5, dt);
         state.sReveal = damp(state.sReveal, target.sReveal, 5, dt);
-        state.iconMix = damp(state.iconMix, target.iconMix, 7, dt);
-        state.iconQ = damp(state.iconQ, target.iconQ, 8, dt);
         state.scroll = damp(state.scroll, target.y, 5, dt);
         state.hover = damp(state.hover, pointerInside ? 1 : 0, 5, dt);
         uniforms.uSpread.value = damp(uniforms.uSpread.value, 1 + Math.min(gap * 0.9, 0.9), 3, dt);
-        uniforms.uIntro.value = clamp(t / 2.6);
         parallaxX = damp(parallaxX, targetParX, 2.5, dt);
         parallaxY = damp(parallaxY, targetParY, 2.5, dt);
       }
@@ -1223,15 +1138,7 @@ export function MorphingParticleScene() {
       const ballsRy = SPORTS_POSE.ry * sideSign + state.local1 * 0.5;
       model.rotation.y = lerp(baseRy, ballsRy, sp) + (Math.sin(t * 0.22) * 0.14 * idle + parallaxX * 0.35) * calm;
       model.rotation.x = lerp(lerp(a.rx, b.rx, eased), SPORTS_POSE.rx, sp) + (Math.sin(t * 0.17) * 0.04 * idle + parallaxY * 0.18) * calm;
-      // "we advise" icons: shown opposite the pinned copy on wide screens, above it on phones
-      const iconMix = iconsReady ? clamp(state.iconMix) : 0;
-      const iconFrame = adviseIconFrame(clamp(state.iconQ, 0, ADVISE_ICON_COUNT - 1));
-      uniforms.uIconMix.value = iconMix;
-      uniforms.uIconA.value = iconFrame.a;
-      uniforms.uIconB.value = iconFrame.b;
-      uniforms.uIconF.value = iconFrame.f;
-      const iconShift = portrait ? 0 : smooth(iconMix) * w[0] * ICON_X * sideSign * halfW;
-      const x = (portrait ? 0 : lerp(lerp(a.x, b.x, eased), SPORTS_POSE.x * sideSign, sp) * halfW) + iconShift;
+      const x = portrait ? 0 : lerp(lerp(a.x, b.x, eased), SPORTS_POSE.x * sideSign, sp) * halfW;
       // phones: objects sit in the upper part of the screen, a touch smaller, leaving the lower half to the copy
       const y = portrait ? halfH * 0.36 : 0;
       model.position.set(x, y + Math.sin(t * 0.6) * 0.05 * idle, 0);
@@ -1374,7 +1281,7 @@ export function MorphingParticleScene() {
       window.addEventListener("scroll", onStaticScroll, { passive: true });
       frame(performance.now());
     } else {
-      raf = requestAnimationFrame(frame);
+      frame(performance.now());
     }
     container.classList.add("is-ready");
 
@@ -1382,11 +1289,37 @@ export function MorphingParticleScene() {
     // at first), so the first time each one appears mid-scroll doesn't stall on shader compilation;
     // (compile() only starts the GPU link, which runs in parallel where the browser supports it;
     // compileAsync() is avoided: it throws on a material it can't prepare ahead of time)
+    const hasIdle = typeof window.requestIdleCallback === "function";
     const warmup = () => { try { renderer.compile(scene, camera); } catch { /* compiles lazily instead */ } };
-    const warmJob = hasIdle ? window.requestIdleCallback(warmup, { timeout: 2000 }) : globalThis.setTimeout(warmup, 300);
+    let warmJob: number | ReturnType<typeof setTimeout> = 0;
+
+    // The page opens on the finished scene: once the graphics card has drawn the first frame and frames come
+    // at an even pace, the wall in front of it splits (page-split.tsx). The work for the sections further down
+    // waits until the wall is out of the way, so nothing competes with it.
+    let laterTimer = 0, settleRaf = 0;
+    const later = () => {
+      startMap();
+      warmJob = hasIdle ? window.requestIdleCallback(warmup, { timeout: 2000 }) : globalThis.setTimeout(warmup, 300);
+    };
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    const drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    let before = performance.now(), even = 0, drawnAt = 0;
+    const settle = (now: number) => {
+      if (!drawnAt && (!drawn || gl.getSyncParameter(drawn, gl.SYNC_STATUS) === gl.SIGNALED)) drawnAt = now;
+      even = drawnAt && now - before < 40 ? even + 1 : 0;
+      before = now;
+      if (even < 3 && !(drawnAt && now - drawnAt > 500)) { settleRaf = requestAnimationFrame(settle); return; }
+      gl.deleteSync(drawn);
+      openWall();
+      laterTimer = window.setTimeout(later, 1100);
+    };
+    if (reducedMotion) later(); else settleRaf = requestAnimationFrame(settle);
 
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(settleRaf);
+      window.clearTimeout(laterTimer);
       if (onStaticScroll) window.removeEventListener("scroll", onStaticScroll);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onPointerMove);
@@ -1396,17 +1329,13 @@ export function MorphingParticleScene() {
       material.dispose();
       background.geometry.dispose();
       (background.material as THREE.Material).dispose();
-      window.clearTimeout(mapTimer);
       (logoTexture as THREE.Texture | null)?.dispose();
       (mapTexture as THREE.CanvasTexture | null)?.dispose();
       ambientGeometry.dispose();
       (ambient.material as THREE.Material).dispose();
       momentum.dispose();
       solids.dispose();
-      if (hasIdle) window.cancelIdleCallback(iconJob as number); else globalThis.clearTimeout(iconJob as ReturnType<typeof setTimeout>);
       if (hasIdle) window.cancelIdleCallback(warmJob as number); else globalThis.clearTimeout(warmJob as ReturnType<typeof setTimeout>);
-      iconPosTex.dispose();
-      iconColTex.dispose();
       envMap.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -1414,7 +1343,7 @@ export function MorphingParticleScene() {
       veilEl.remove();
       document.documentElement.classList.remove("gp-loader-on");
     };
-  }, []);
+  }, [shapes]);
 
   return <div ref={containerRef} className="gp-morph-scene" aria-hidden="true" />;
 }

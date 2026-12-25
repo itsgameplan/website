@@ -8,7 +8,8 @@ Source of truth: `lib/seo/redirects.ts` (tested in `tests/seo/seo.test.ts`: perm
 | `itsgameplan.com/*` | `www.itsgameplan.com/*` | 301 | preferred host | verified on production |
 | `/` | `/en` or `/ar` | 307 | language choice by browser; temporary on purpose | `proxy.ts` |
 | `/en/demo`, `/ar/demo` | `/:lang/client` | 308 | demo sign-in became the client portal | existing rule |
-| `/venture-program`, `/advisory`, `/verticals`, `/contact`, `/client` | `/en/…` | 308 | current pages typed or linked without a language | new; were 404 |
+| `/venture-program`, `/advisory`, with or without `/en`, `/ar` | `/:lang/contact` (`/en` when none) | 308 | pages removed on 2026-12-25; both offers start on the contact page | were live and in the sitemap |
+| `/verticals`, `/build-my-solution`, `/contact`, `/client` | `/en/…` | 308 | current pages typed or linked without a language | new; were 404 |
 
 ## Deliberately not redirected
 

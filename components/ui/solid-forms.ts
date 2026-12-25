@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import {
   BALLS, BUCKET, DOOR_R, LOADER_PIVOT, VAULT_BARS, VAULT_HINGE,
-  basketColor, footballColor, soccerColor, tennisColor, type MorphSet,
+  type MorphSet,
 } from "@/lib/morph-shapes";
+import { SKIN_WIDTH, type Ball as BallName, type BallSkins } from "@/lib/ball-skins";
 
 /**
  * Solid versions of the sport balls, wheel loader and vault. They are built
@@ -72,25 +73,15 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
   return tex;
 }
 
-/** Equirectangular texture for THREE.SphereGeometry, evaluated from a direction → colour function. */
-function sphereTexture(fn: (d: V3) => V3, w: number, h: number) {
-  return canvasTexture(w, h, (ctx) => {
-    const img = ctx.createImageData(w, h);
-    for (let py = 0; py < h; py++) {
-      const theta = Math.PI * (py + 0.5) / h;
-      const st = Math.sin(theta), ct = Math.cos(theta);
-      for (let px = 0; px < w; px++) {
-        const phi = TAU * (px + 0.5) / w;
-        const c = fn([-Math.cos(phi) * st, ct, Math.sin(phi) * st]);
-        const o = (py * w + px) * 4;
-        img.data[o] = Math.min(255, c[0] * 255);
-        img.data[o + 1] = Math.min(255, c[1] * 255);
-        img.data[o + 2] = Math.min(255, c[2] * 255);
-        img.data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
+/** A ball's surface: plain until its pattern arrives from the worker (long before the balls are on screen). */
+function skinTexture(name: BallName, skins: Promise<BallSkins>, plain: number) {
+  const w = SKIN_WIDTH[name];
+  const tex = canvasTexture(w, w / 2, (ctx, cw, ch) => { ctx.fillStyle = new THREE.Color(plain).getStyle(); ctx.fillRect(0, 0, cw, ch); });
+  void skins.then((all) => {
+    tex.image.getContext("2d")!.putImageData(new ImageData(all[name], w, w / 2), 0, 0);
+    tex.needsUpdate = true;
   });
+  return tex;
 }
 
 const treadTexture = () => {
@@ -269,7 +260,7 @@ function framed(frame: { center: V3; scale: number }) {
 /* Builders                                                             */
 /* ------------------------------------------------------------------ */
 
-export function createSolidForms(targets: MorphSet) {
+export function createSolidForms(targets: MorphSet, skins: Promise<BallSkins>) {
   const reveal = { sports: { value: 0 }, loader: { value: 0 }, vault: { value: 0 } };
   const disposables: { dispose(): void }[] = [];
   const track = <T extends { dispose(): void }>(x: T) => { disposables.push(x); return x; };
@@ -286,10 +277,10 @@ export function createSolidForms(targets: MorphSet) {
   type Ball = { group: THREE.Group; home: THREE.Vector3; spin: number };
   const balls: Ball[] = [];
   const ballGeo = track(new THREE.SphereGeometry(1, 96, 64));
-  const addBall = (centre: V3, colour: (d: V3) => V3, texW: number, params: THREE.MeshStandardMaterialParameters, glow: number, shape: (m: THREE.Mesh) => THREE.Object3D) => {
-    const mesh = new THREE.Mesh(ballGeo, mat("sports", { map: track(sphereTexture(colour, texW, texW / 2)), ...params }, glow));
+  const addBall = (name: BallName, params: THREE.MeshStandardMaterialParameters, glow: number, shape: (m: THREE.Mesh) => THREE.Object3D) => {
+    const mesh = new THREE.Mesh(ballGeo, mat("sports", { map: track(skinTexture(name, skins, glow)), ...params }, glow));
     const group = new THREE.Group();
-    const home = toNorm(centre);
+    const home = toNorm(BALLS[name].center);
     group.scale.setScalar(sf.scale);
     group.add(shape(mesh));
     sports.add(group);
@@ -298,10 +289,10 @@ export function createSolidForms(targets: MorphSet) {
     balls.push({ group, home, spin: 1.6 + (l - Math.floor(l)) * 1.4 });
   };
   const sized = (r: number) => (m: THREE.Mesh) => { m.scale.setScalar(r); return m; };
-  addBall(BALLS.soccer.center, soccerColor, 1024, { roughness: 0.38 }, 0xfff1d6, sized(BALLS.soccer.radius));
-  addBall(BALLS.basket.center, basketColor, 1024, { roughness: 0.72 }, 0xffb070, sized(BALLS.basket.radius));
-  addBall(BALLS.tennis.center, tennisColor, 512, { roughness: 1.0 }, 0xf2ff9a, sized(BALLS.tennis.radius));
-  addBall(BALLS.football.center, footballColor, 1024, { roughness: 0.55 }, 0xffc58a, (m) => {
+  addBall("soccer", { roughness: 0.38 }, 0xfff1d6, sized(BALLS.soccer.radius));
+  addBall("basket", { roughness: 0.72 }, 0xffb070, sized(BALLS.basket.radius));
+  addBall("tennis", { roughness: 1.0 }, 0xf2ff9a, sized(BALLS.tennis.radius));
+  addBall("football", { roughness: 0.55 }, 0xffc58a, (m) => {
     m.scale.set(...BALLS.football.radii);
     const tilt = new THREE.Group();
     tilt.rotation.z = BALLS.football.tilt;

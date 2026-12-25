@@ -1,35 +1,26 @@
+import { useMemo } from "react";
+import { GlassLinks, type GlassLink } from "@/components/ui/glass-links";
+import { Reveal } from "@/components/ui/reveal";
+import { siteNav } from "@/i18n/site-nav";
 import type { Dictionary, Locale } from "@/i18n/translations";
 import { pagePath } from "@/lib/site-links";
-import { ArrowUpRight } from "lucide-react";
-import { Reveal } from "@/components/ui/reveal";
 
-/** "Your turn": two doors — join the venture program, or work with Gameplan advisory. */
+/** "Your turn": three glass windows, one for each page about what we do. */
 export function ProcessSection({ t, locale }: { t: Dictionary; locale: Locale }) {
-  const doors = [
-    { n: "01", title: t.doorOneTitle, desc: t.doorOneDesc, href: pagePath(locale, "venture"), tone: "gold" },
-    { n: "02", title: t.doorTwoTitle, desc: t.doorTwoDesc, href: pagePath(locale, "advisory"), tone: "glass" },
-  ];
+  const links = useMemo<GlassLink[]>(() => {
+    const { pages } = siteNav[locale];
+    return [
+      { shape: "square", title: pages.operations, href: pagePath(locale, "operations"), view: { src: "/services/operations.webp", width: 1024, height: 1536, unit: 1020, focus: [512, 838] } },
+      { shape: "triangle", title: t.aiTitle, href: pagePath(locale, "software"), view: { src: "/services/software.webp", width: 1200, height: 1200, unit: 960, focus: [600, 600] } },
+      { shape: "circle", title: pages.marketing, href: pagePath(locale, "marketing"), view: { src: "/services/marketing.webp", width: 736, height: 1040, unit: 700, focus: [358, 440] } },
+    ];
+  }, [locale, t]);
   return (
       <section id="process" className="gp-section gp-turn">
         <div className="gp-section-inner">
           <Reveal delay={80}><h2 className="gp-display gp-turn-title">{t.processTitle}</h2></Reveal>
           <Reveal delay={140}><p className="gp-turn-sub">{t.processDesc}</p></Reveal>
-          <div className="gp-doors">
-            {doors.map((d, i) => (
-              <Reveal key={d.n} delay={200 + i * 120}>
-                <a className={`gp-door gp-door-${d.tone}`} href={d.href}>
-                  <span className="gp-door-frame" aria-hidden="true" />
-                  <span className="gp-door-leaf">
-                    <span className="gp-door-label gp-mono">{t.doorLabel} {d.n}</span>
-                    <span className="gp-door-title gp-display">{d.title}</span>
-                    <span className="gp-door-desc">{d.desc}</span>
-                    <span className="gp-door-enter gp-mono">{t.doorEnter}<ArrowUpRight size={15}/></span>
-                    <span className="gp-door-knob" aria-hidden="true" />
-                  </span>
-                </a>
-              </Reveal>
-            ))}
-          </div>
+          <Reveal delay={200}><GlassLinks links={links} /></Reveal>
         </div>
       </section>
   );

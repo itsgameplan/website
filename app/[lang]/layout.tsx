@@ -6,13 +6,14 @@ import { COMPANY, SITE_URL } from "@/lib/seo/site";
 import "../globals.css";
 import "../gameplan.css";
 import "../pages.css";
-import "../demo.css";
+import "../nav.css";
+import "../wall.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 const FONTS_URL = "https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800;900&family=Anton&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Inter:wght@400;500;600;700;800&display=swap";
-const NO_JS_CSS = ".gp-reveal{opacity:1!important;transform:none!important;filter:none!important}.gp-pin-layer{position:static!important;--in:1}.gp-pin-item{opacity:1!important;transform:none!important;filter:none!important}.gp-advise-list li,.gp-momentum-words li{opacity:1!important;transform:none!important;filter:none!important}.gp-swap[hidden]{display:block!important}";
+const NO_JS_CSS = ".gp-home{--open-at:.85s!important}.gp-reveal{opacity:1!important;transform:none!important;filter:none!important}.gp-pin-layer{position:static!important;--in:1}.gp-pin-item{opacity:1!important;transform:none!important;filter:none!important}.gp-momentum-words li{opacity:1!important;transform:none!important;filter:none!important}.gp-swap[hidden]{display:block!important}";
 
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));

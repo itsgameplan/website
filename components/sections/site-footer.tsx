@@ -1,6 +1,7 @@
 import { ArrowUpRight, ArrowUp, LogIn } from "lucide-react";
 import { chapters, type Chapter, type Dictionary, type Locale } from "@/i18n/translations";
-import { CONTACT_EMAIL, pagePath } from "@/lib/site-links";
+import { siteNav } from "@/i18n/site-nav";
+import { CONTACT_EMAIL, SERVICE_PAGES, pagePath } from "@/lib/site-links";
 
 // Placeholder profiles — swap in the real ones.
 const SOCIALS = [
@@ -9,8 +10,8 @@ const SOCIALS = [
 ];
 
 /**
- * Site footer. Carries the last chapter id ("apply") so the chapter menu, the
- * progress meter and the background palette all end on it.
+ * Site footer. Carries the last chapter id ("apply") so the chapter
+ * links and the background palette end on it.
  */
 export function SiteFooter({ t, locale, onNavigate, onReplay, langHref }: {
   t: Dictionary; locale: Locale; onNavigate: (id: Chapter) => void; onReplay: () => void;
@@ -34,8 +35,7 @@ export function SiteFooter({ t, locale, onNavigate, onReplay, langHref }: {
         </nav>
         <div className="gp-footer-col">
           <span className="gp-mono">{t.footerWork}</span>
-          <a href={pagePath(locale, "venture")}>{t.doorOneTitle}</a>
-          <a href={pagePath(locale, "advisory")}>{t.doorTwoTitle}</a>
+          {SERVICE_PAGES.map((page) => <a key={page} href={pagePath(locale, page)}>{siteNav[locale].pages[page]}</a>)}
           <a href={pagePath(locale, "contact")}>{t.apply}</a>
         </div>
         <div className="gp-footer-col">

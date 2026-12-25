@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seoCopy } from "../../i18n/seo";
-import { programs } from "../../i18n/programs";
 import { locales } from "../../i18n/translations";
 import { robotsPolicy, SEARCH_CRAWLERS, TRAINING_CRAWLERS } from "../../lib/seo/crawlers";
 import { pageGraph, serializeJsonLd } from "../../lib/seo/jsonld";
@@ -49,9 +48,9 @@ test("hreflang is reciprocal and carries x-default", () => {
 });
 
 test("social cards: localized, with an absolute image", () => {
-  const m = pageMetadata("ar", "advisory");
+  const m = pageMetadata("ar", "contact");
   assert.equal(m.openGraph?.locale, "ar_AR");
-  assert.equal(m.openGraph?.url, pageUrl("ar", "advisory"));
+  assert.equal(m.openGraph?.url, pageUrl("ar", "contact"));
   const image = (m.openGraph?.images as { url: string }[])[0];
   assert.equal(image.url, "https://www.itsgameplan.com/og-image.png");
   assert.deepEqual(m.robots, { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 });
@@ -117,9 +116,6 @@ test("structured data: stable ids, every reference resolves, copy matches the pa
     const text = JSON.stringify(graph);
     for (const banned of ["aggregateRating", "Review", "award", "foundingDate", "parentOrganization", "subOrganization"]) assert.ok(!text.includes(`"${banned}"`), banned);
   }
-  const faq = (pageGraph("en", "venture")["@graph"] as Node[]).find((n) => n["@type"] === "FAQPage");
-  assert.deepEqual(faq?.mainEntity.map((q: Node) => q.name), programs.en.venture.faq.map((f) => f.q));
-  assert.deepEqual(faq?.mainEntity.map((q: Node) => q.acceptedAnswer.text), programs.en.venture.faq.map((f) => f.a));
 });
 
 test("JSON-LD serialization cannot close its script tag", () => {

@@ -25,6 +25,11 @@ export const COMPANY = {
     ar: "جيم بلان تبني الشركات الطموحة وتدعمها وتقدّم لها الاستشارات. برنامج المشاريع يدعم المؤسسين بالتمويل أو الخدمات أو كليهما مقابل حصة، واستشارات جيم بلان تدير الاستراتيجية والمنتج والتقنية والعلامة والشراكات والفعاليات للمؤسسات والشركات والاتحادات الرياضية.",
   },
   areaServed: { en: "Middle East and North Africa", ar: "الشرق الأوسط وشمال أفريقيا" },
+  /** what the company helps with, for search engines */
+  expertise: {
+    en: ["Strategy", "Governance & operations", "Marketing & content", "Partnerships & sponsorship", "Product launch", "Commercial & sales", "Events"],
+    ar: ["الاستراتيجية", "الحوكمة والعمليات", "التسويق والمحتوى", "الشراكات والرعاية", "إطلاق المنتجات", "المبيعات والتطوير التجاري", "الفعاليات"],
+  },
   /** companies shown on the site as built with Gameplan (no ownership claim is made) */
   ventures: [
     { name: "Momentum", url: "https://momentumhydrate.com/" },
@@ -36,15 +41,14 @@ export const COMPANY = {
 /** Every public page that has its own URL in both languages. */
 export const PUBLIC_PAGES = {
   home: { slug: "", lastModified: "2026-12-12", priority: 1 },
-  venture: { slug: "venture-program", lastModified: "2026-12-12", priority: 0.9 },
-  advisory: { slug: "advisory", lastModified: "2026-12-12", priority: 0.9 },
+  solutions: { slug: "build-my-solution", lastModified: "2026-12-25", priority: 0.8 },
   verticals: { slug: "verticals", lastModified: "2026-12-12", priority: 0.7 },
   contact: { slug: "contact", lastModified: "2026-12-12", priority: 0.6 },
 } as const;
 export type PublicPage = keyof typeof PUBLIC_PAGES;
 export const publicPages = Object.keys(PUBLIC_PAGES) as PublicPage[];
 
-/** /en, /ar/advisory … */
+/** /en, /ar/contact … */
 export const localePath = (locale: Locale, page: PublicPage) => `/${locale}${PUBLIC_PAGES[page].slug ? `/${PUBLIC_PAGES[page].slug}` : ""}`;
 export const absoluteUrl = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 export const pageUrl = (locale: Locale, page: PublicPage) => absoluteUrl(localePath(locale, page));

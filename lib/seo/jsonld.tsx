@@ -1,5 +1,4 @@
 import { seoCopy } from "@/i18n/seo";
-import { programs } from "@/i18n/programs";
 import { dictionaries, locales, type Locale } from "@/i18n/translations";
 import { COMPANY, SITE_URL, absoluteUrl, pageUrl, type PublicPage } from "@/lib/seo/site";
 
@@ -28,7 +27,7 @@ export function organizationNode(locale: Locale): Node {
     email: COMPANY.email,
     sameAs: [...COMPANY.sameAs],
     areaServed: { "@type": "Place", name: COMPANY.areaServed[locale] },
-    knowsAbout: dictionaries[locale].adviseItems,
+    knowsAbout: [...COMPANY.expertise[locale]],
     contactPoint: { "@type": "ContactPoint", contactType: "customer service", email: COMPANY.email, availableLanguage: ["en", "ar"] },
   };
 }
@@ -37,7 +36,7 @@ export function websiteNode(): Node {
   return { "@type": "WebSite", "@id": WEBSITE_ID, url: `${SITE_URL}/`, name: COMPANY.name, alternateName: COMPANY.nameAr, inLanguage: [...locales], publisher: { "@id": ORG_ID } };
 }
 
-const PAGE_TYPE: Record<PublicPage, string> = { home: "WebPage", venture: "WebPage", advisory: "WebPage", verticals: "AboutPage", contact: "ContactPage" };
+const PAGE_TYPE: Record<PublicPage, string> = { home: "WebPage", solutions: "WebPage", verticals: "AboutPage", contact: "ContactPage" };
 
 function webPageNode(locale: Locale, page: PublicPage): Node {
   const url = pageUrl(locale, page);
@@ -70,7 +69,6 @@ function breadcrumbNode(locale: Locale, page: PublicPage): Node {
 /** Page-specific entities. Everything here repeats copy that is visible on the page. */
 function extraNodes(locale: Locale, page: PublicPage): Node[] {
   const url = pageUrl(locale, page);
-  const p = programs[locale];
   if (page === "home") {
     return [{
       "@type": "ItemList",
@@ -80,31 +78,6 @@ function extraNodes(locale: Locale, page: PublicPage): Node[] {
         "@type": "ListItem", position: i + 1,
         item: { "@type": "Organization", name: v.name, ...("url" in v ? { url: v.url } : {}) },
       })),
-    }];
-  }
-  if (page === "venture") {
-    return [
-      {
-        "@type": "Service", "@id": `${url}#service`, name: seoCopy[locale].venture.crumb, description: p.venture.intro,
-        provider: { "@id": ORG_ID }, url, serviceType: p.venture.offer.map((o) => o.title),
-        areaServed: { "@type": "Place", name: COMPANY.areaServed[locale] },
-      },
-      {
-        "@type": "FAQPage", "@id": `${url}#faq`, inLanguage: locale,
-        mainEntity: p.venture.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
-      },
-    ];
-  }
-  if (page === "advisory") {
-    return [{
-      "@type": "Service", "@id": `${url}#service`, name: seoCopy[locale].advisory.crumb, description: p.advisory.intro,
-      provider: { "@id": ORG_ID }, url,
-      areaServed: { "@type": "Place", name: COMPANY.areaServed[locale] },
-      audience: p.advisory.audiences.map((a) => ({ "@type": "Audience", audienceType: a.label })),
-      hasOfferCatalog: {
-        "@type": "OfferCatalog", name: p.advisory.capTitle,
-        itemListElement: p.advisory.capabilities.map((c) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: c.title, description: c.desc } })),
-      },
     }];
   }
   return [];

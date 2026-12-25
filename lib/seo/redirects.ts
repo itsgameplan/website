@@ -7,9 +7,13 @@ export type RedirectRule = { source: string; destination: string; permanent: tru
 export const REDIRECTS: RedirectRule[] = [
   // the demo sign-in became the client portal: keep old links (and bookmarks) working
   { source: "/:lang(en|ar)/demo", destination: "/:lang/client", permanent: true },
+  // the Venture Program and Advisory pages were removed: people looking for them start on the contact page
+  { source: "/:lang(en|ar)/venture-program", destination: "/:lang/contact", permanent: true },
+  { source: "/:lang(en|ar)/advisory", destination: "/:lang/contact", permanent: true },
+  { source: "/venture-program", destination: "/en/contact", permanent: true },
+  { source: "/advisory", destination: "/en/contact", permanent: true },
   // current pages requested without a language
-  { source: "/venture-program", destination: "/en/venture-program", permanent: true },
-  { source: "/advisory", destination: "/en/advisory", permanent: true },
+  { source: "/build-my-solution", destination: "/en/build-my-solution", permanent: true },
   { source: "/verticals", destination: "/en/verticals", permanent: true },
   { source: "/client", destination: "/en/client", permanent: true },
   { source: "/contact", destination: "/en/contact", permanent: true },

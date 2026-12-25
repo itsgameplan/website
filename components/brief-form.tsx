@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, CircleCheck, Copy, RotateCcw, Send } from "lucide-react";
 import { briefForms, type BriefGroup, type BriefKind } from "@/i18n/brief-forms";
 import type { Locale } from "@/i18n/translations";
@@ -11,8 +11,6 @@ type Status = "idle" | "sending" | "sent" | "error";
 
 /** Subject lines as they land in the Gameplan inbox (always English, so the team can sort them). */
 const INBOX_SUBJECT: Record<BriefKind, (name: string) => string> = {
-  advisory: (name) => `New Advisory enquiry: ${name}`,
-  venture: (name) => `New Venture Program application: ${name}`,
   contact: (name) => `New contact message: ${name}`,
 };
 
@@ -30,11 +28,7 @@ function joinList(items: string[], and: string, sep: string) {
  * to CONTACT_EMAIL through Web3Forms, then shows a thank-you.
  * The message stays editable; once edited, picks no longer overwrite it (until "rewrite").
  */
-export function BriefForm({ locale, kind, preset }: {
-  locale: Locale; kind: BriefKind;
-  /** picks set from elsewhere on the page (e.g. the audience switcher); applied whenever they change */
-  preset?: Picks;
-}) {
+export function BriefForm({ locale, kind }: { locale: Locale; kind: BriefKind }) {
   const { ui, [kind]: copy } = briefForms[locale];
   const [picks, setPicks] = useState<Picks>({});
   const [name, setName] = useState("");
@@ -47,12 +41,6 @@ export function BriefForm({ locale, kind, preset }: {
   const [tried, setTried] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const [copied, setCopied] = useState(false);
-
-  const presetKey = JSON.stringify(preset ?? {});
-  useEffect(() => {
-    if (preset && Object.keys(preset).length) setPicks((prev) => ({ ...prev, ...preset }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [presetKey]);
 
   const pickedIds = Object.values(picks).flat();
   const wantsPhone = !!copy.phoneFor?.some((id) => pickedIds.includes(id));
