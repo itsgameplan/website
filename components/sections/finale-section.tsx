@@ -5,6 +5,7 @@ import { ArrowUpRight } from "lucide-react";
 import { IntegrateSection } from "@/components/sections/integrate-section";
 import { finaleCopy } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
+import { beforehand } from "@/lib/render-quality";
 import { pagePath } from "@/lib/site-links";
 
 /** In window heights, counted from when the section before it is fully read: the glitch, then the camera's way out of the screen. The rest is .gp-finale-run. */
@@ -52,9 +53,7 @@ export function FinaleSection({ locale }: { locale: Locale }) {
     measure.observe(first);
     window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("resize", follow);
-    const near = new IntersectionObserver(async (all) => {
-      if (!all.some((e) => e.isIntersecting)) return;
-      near.disconnect();
+    const callOff = beforehand(el, 1400, async () => {
       try {
         const { startFinale } = await import("@/lib/finale-scene");
         if (gone) return;
@@ -68,9 +67,8 @@ export function FinaleSection({ locale }: { locale: Locale }) {
         room.style.cssText = "";
         requestAnimationFrame(follow);
       }
-    }, { rootMargin: "1400px 0px" });
-    near.observe(el);
-    return () => { gone = true; clearTimeout(leaving); near.disconnect(); measure.disconnect(); scene?.stop(); window.removeEventListener("scroll", follow); window.removeEventListener("resize", follow); };
+    });
+    return () => { gone = true; clearTimeout(leaving); callOff(); measure.disconnect(); scene?.stop(); window.removeEventListener("scroll", follow); window.removeEventListener("resize", follow); };
   }, []);
 
   // the button is out of sight until the camera is back; reaching it with the keyboard brings the page there

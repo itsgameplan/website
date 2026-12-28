@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 import { COLS, crtProgram, STILL } from "./crt-program";
 
@@ -39,8 +40,10 @@ function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D)
   return { texture, redraw: () => { draw(c); texture.needsUpdate = true; } };
 }
 
-export function startCrtScene(canvas: HTMLCanvasElement, still: boolean, onLight: () => void) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+export function startCrtScene(canvas: HTMLCanvasElement, still: boolean, onLight: () => void, onFail?: () => void) {
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const level = renderLevel(), pace = keepPace(() => resize(), onFail);
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, antialias: level > 0, powerPreference: "high-performance" }));
   renderer.setClearColor(0x000000);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -251,10 +254,11 @@ export function startCrtScene(canvas: HTMLCanvasElement, still: boolean, onLight
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, w > 900 ? 1.75 : 2), aspect = w / h, wide = aspect >= WIDE;
+    const ratio = pace.ratio(w, h), aspect = w / h, wide = aspect >= WIDE;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
-    mirror.setSize(Math.round(w * ratio * .6), Math.round(h * ratio * .6));
+    const less = [.35, .5, .6][level];
+    mirror.setSize(Math.round(w * ratio * less), Math.round(h * ratio * less));
     const tallView = wide ? H / .52 : Math.max(H / .52, (W / .76) / aspect);
     distance = tallView / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 1.1;
     camera.aspect = aspect;
@@ -308,7 +312,9 @@ export function startCrtScene(canvas: HTMLCanvasElement, still: boolean, onLight
     tube.uniforms.uLamp.value = beamMat.uniforms.uLamp.value = dustMat.uniforms.uLamp.value = power;
   };
   const tick = (ms: number) => {
+    if (near >= 1) return; // out of sight behind what follows; zoom() starts it again
     frame = requestAnimationFrame(tick);
+    if (!pace.frame(ms)) return;
     const dt = Math.min(.05, Math.max(0, ms - last) / 1000); // the first frame can be stamped before `run`
     last = ms;
     const t = clock += dt; // a tab that was away picks up where it was

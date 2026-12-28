@@ -14,6 +14,7 @@
  * and from there looks up, through a bank of cloud, to a mountain in front of the sun (lib/summit-scene.ts).
  * Drawing back from that sun one finds it in a work on the wall of a room (lib/gallery-scene.ts).
  */
+import { canDraw, keepPace } from "./render-quality";
 import { panelsArt, panelsShader, TOPS } from "./panels-scene";
 import { GAP, paperArt, paperShader } from "./paper-scene";
 import { galleryArt, galleryShader, INTRO, SUNSET } from "./gallery-scene";
@@ -272,6 +273,8 @@ type Hooks = {
 };
 
 export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, onFade, onTold, onFail, title }: Hooks) {
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const pacer = keepPace(() => resize(), () => onFail?.());
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
   if (!gl) throw new Error("WebGL 2 is not available");
   const build = (source: string) => {
@@ -375,12 +378,11 @@ export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, on
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
   const aim = { x: 0, y: 0 }, now = { x: 0, y: 0 };
-  let sharp = 2, frame = 0, last = 0, clock = 0, seen = true, going = false, fading = false, told = false, pace = 0, intro = 0, slow = 0, ready = false, go = progress();
+  let frame = 0, last = 0, clock = 0, seen = true, going = false, fading = false, told = false, pace = 0, intro = 0, ready = false, go = progress();
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    // never more than about four million pixels
-    const ratio = Math.min(sharp, Math.max(1, devicePixelRatio), Math.sqrt(4e6 / (w * h)));
+    const ratio = pacer.ratio(w, h);
     const W = Math.round(w * ratio), H = Math.round(h * ratio);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   };
@@ -490,7 +492,8 @@ export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, on
   };
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick);
-    const gap = Math.max(0, ms - last), dt = Math.min(.05, gap / 1000); // the first frame can be stamped before `run`
+    if (!pacer.frame(ms)) return;
+    const dt = Math.min(.05, Math.max(0, ms - last) / 1000); // the first frame can be stamped before `run`
     last = ms;
     clock += dt;
     const there = progress();
@@ -502,16 +505,13 @@ export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, on
     const gone = Math.abs(to - go), before = go;
     if (gone < .0004 && Math.abs(pace) < .002) { go = to; pace = 0; }
     // a finger moves the page in jerks and lets it snap: the scene follows like something heavy
-    else if (touch) { pace += (4.4 * (to - go) - 4.2 * pace) * dt; go += pace * dt; }
+    else if (touch) { pace += (26 * (to - go) - 9.5 * pace) * dt; go += pace * dt; }
     // the page itself glides; when the scene has to catch up with it, nothing jumps
-    else go += Math.sign(to - go) * Math.min(gone * Math.min(1, dt * 8), Math.max(1.1, gone * .9) * dt);
+    else go += Math.sign(to - go) * Math.min(gone * Math.min(1, dt * 16), Math.max(2.4, gone * 2) * dt);
     if ((before - to) * (go - to) < 0) { go = to; pace = 0; }
     onProgress?.(go, pan(canvas.clientWidth, canvas.clientHeight).down);
     now.x += (aim.x - now.x) * Math.min(1, dt * 2.2);
     now.y += (aim.y - now.y) * Math.min(1, dt * 2.2);
-    // a machine that cannot keep up draws fewer pixels
-    slow = gap > 24 && gap < 400 ? slow + 1 : Math.max(0, slow - .25);
-    if (slow > 14 && sharp > .6) { sharp *= .8; slow = 0; resize(); }
     draw();
   };
   const run = () => {

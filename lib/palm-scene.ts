@@ -1,3 +1,4 @@
+import { renderLevel } from "./render-quality";
 import * as THREE from "three";
 import { BLADE, palmModel } from "./palm-model";
 import { DAWN, DETAIL, type Frame, LENS } from "./pitch-frame";
@@ -286,7 +287,7 @@ void main(){ vec2 p = fan(position.xy); vec4 l = texelFetch(uLie, ivec2(position
   const shapes = [[trunk, "void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }"], [leaves, `${BLADE} void main(){ vec3 at, n; bend(at, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(at, 1.); }`]] as const;
   const outlines = shapes.map(([, vertexShader]) => new THREE.ShaderMaterial({ uniforms: marble, side: THREE.DoubleSide, colorWrite: false, vertexShader, fragmentShader: "void main(){ gl_FragColor = vec4(1.); }" }));
   const watcher = (size: number) => ({ eye: new THREE.OrthographicCamera(-SPAN, SPAN, SPAN, -SPAN, 0, DEEP), cast: new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) }) });
-  const bySun = watcher(fine ? 4096 : 2048), bySky = watcher(1024);
+  const weak = renderLevel() === 0, bySun = watcher(fine ? 4096 : weak ? 1024 : 2048), bySky = watcher(1024);
   const watchFrom = ({ eye, cast }: typeof bySun, light: THREE.Vector3, at: THREE.Matrix4) => {
     eye.position.copy(middle).addScaledVector(light, 1.2); eye.lookAt(middle); eye.updateMatrixWorld();
     at.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
@@ -358,7 +359,7 @@ void main(){ vec2 p = fan(position.xy); vec4 l = texelFetch(uLie, ivec2(position
       uniforms.uCam.value.copy(camera.position); uniforms.uClear.value = Math.min(1, p * 2);
       // as many corners in a leaflet as one can see from here
       const away = camera.position.distanceTo(middle);
-      leaves.geometry = model.leaflets[away > 3.4 ? 2 : away > 1.9 || !fine ? 1 : 0];
+      leaves.geometry = model.leaflets[weak || away > 3.4 ? 2 : away > 1.9 || !fine ? 1 : 0];
       // it comes up while the camera arrives
       const risen = Math.min(1, Math.max(0, (p - .5) / .5));
       uniforms.uSun.value.set(sunAt, -.062 + .064 * risen * risen * (3 - 2 * risen), 1);

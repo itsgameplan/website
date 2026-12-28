@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 import { stand, type Stalk } from "./desert-models";
 import { DAWN, DETAIL, LENS, pitchFrame, tilt } from "./pitch-frame";
@@ -158,12 +159,14 @@ function field(count: number, blades: number) {
 }
 
 /** `progress` says how far along the flight the page stands, 0 to 1, from there to 2 how far it has looked up, and to 3 how far down again. `onWay` is told where the picture is, which follows a little behind. */
-export function startDesert(canvas: HTMLCanvasElement, progress: () => number, onWay: (way: number) => void) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+export function startDesert(canvas: HTMLCanvasElement, progress: () => number, onWay: (way: number) => void, onFail?: () => void) {
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const level = renderLevel(), pace = keepPace(() => size(), onFail);
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, antialias: level > 0, alpha: false, powerPreference: "high-performance" }));
   renderer.setClearColor(0x01040d);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shaders write screen colours themselves
   const touch = window.matchMedia("(pointer: coarse)").matches;
-  const small = Math.min(window.innerWidth, window.innerHeight) < 600;
+  const small = Math.min(window.innerWidth, window.innerHeight) < 600 || level === 0;
 
   const dunes = new THREE.Texture(), dune = new THREE.Texture(), rock = new THREE.Texture(), night = new THREE.Texture(), gates = new THREE.Texture(), stars = new THREE.Texture(), dawn = new THREE.Texture(), beyond = new THREE.Texture(), pitch = new THREE.Texture();
   const uTime = { value: 40 }, uWindow = { value: new THREE.Vector4() }, uShift = { value: new THREE.Vector2() }, uBare = { value: 1 }, uFloor = { value: 0 };
@@ -186,7 +189,7 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
 
   const size = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4.5e6 / (w * h))));
+    renderer.setPixelRatio(pace.ratio(w, h));
     renderer.setSize(w, h, false);
     // wide windows show the whole painting; the narrower the window, the more sky stands above the stones by the tree
     const narrow = Math.min(1, Math.max(0, (1.3 - w / h) / .75));
@@ -220,13 +223,13 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
     uTime.value += dt;
     const to = Math.min(palm ? 4 : 3, progress());
     if (at < 0) at = to;
-    at += (to - at) * (1 - Math.exp(-dt * (touch ? 4.5 : 9)));
+    at += (to - at) * (1 - Math.exp(-dt * (touch ? 10 : 18)));
     if (Math.abs(to - at) < .0002) at = to;
     // before the gates and over the pitch nothing moves any more, and nothing needs to be drawn again; by the palm only
     // the tips of the leaflets do, thirty times in a second, and not on phones
-    if (at === drawn && (at === 1 || at === 3 || (at === 4 && (touch || now - stirred < 32)))) return;
+    if (at === drawn && (at === 1 || at === 3 || (at === 4 && (touch || level === 0 || now - stirred < 32)))) return;
     drawn = at; onWay(at);
-    if (at > 3 && palm) { stirred = now; palm.render(at - 3, touch ? 0 : uTime.value); return; }
+    if (at > 3 && palm) { stirred = now; palm.render(at - 3, touch || level === 0 ? 0 : uTime.value); return; }
     const way = Math.min(1, at); uUp.value = LOOK_UP * (Math.min(2, at) - way);
     const down = Math.max(0, at - 2), { angle, risen } = tilt(down);
     uTilt.value.set(Math.sin(angle), Math.cos(angle), risen, down);
@@ -252,22 +255,23 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     renderer.render(scene, camera);
   };
-  const loop = (now: number) => { frame = 0; if (gone || !started) return; draw(now); if (seen) frame = requestAnimationFrame(loop); };
+  const loop = (now: number) => { frame = 0; if (gone || !started) return; if (pace.frame(now)) draw(now); if (seen) frame = requestAnimationFrame(loop); };
   const wake = () => { if (!frame && !gone) { last = performance.now(); frame = requestAnimationFrame(loop); } };
 
   const watch = new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) wake(); });
   const fit = new ResizeObserver(() => { size(); wake(); });
   watch.observe(canvas); fit.observe(canvas); size();
 
-  const load = (texture: THREE.Texture, name: string) => new Promise<void>((done, fail) => {
-    const image = new Image();
-    image.onload = () => image.decode().catch(() => {}).then(() => {
-      texture.image = image; texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.generateMipmaps = true;
-      texture.minFilter = THREE.LinearMipmapLinearFilter; texture.needsUpdate = true; done();
-    });
-    image.onerror = () => fail(new Error(`${name} did not load.`));
-    image.src = `/services/operations-${name}.webp`;
-  });
+  const load = async (texture: THREE.Texture, name: string) => {
+    const answer = await fetch(`/services/operations-${name}.webp`);
+    if (!answer.ok) throw new Error(`${name} did not load.`);
+    // unpacked in the background, in the form the graphics card takes it, so that handing it over does not halt the page
+    texture.image = await createImageBitmap(await answer.blob(), { premultiplyAlpha: texture.premultiplyAlpha ? "premultiply" : "none", colorSpaceConversion: "none" });
+    bitmaps.push(texture.image as ImageBitmap);
+    texture.colorSpace = THREE.NoColorSpace; texture.flipY = false; texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter; texture.needsUpdate = true;
+  };
+  const bitmaps: ImageBitmap[] = [];
   for (const cut of [rock, dunes, dune, gates]) cut.premultiplyAlpha = true;
   beyond.wrapS = beyond.wrapT = THREE.RepeatWrapping;
   dawn.anisotropy = beyond.anisotropy = pitch.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -293,7 +297,7 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
         // the last scene, before anyone gets there
         const { startPalm } = await import("./palm-scene");
         if (gone) return;
-        const last = startPalm(renderer, { dawn, beyond, pitch }, !touch, load), w = canvas.clientWidth, h = canvas.clientHeight, rtl = getComputedStyle(canvas).direction === "rtl";
+        const last = startPalm(renderer, { dawn, beyond, pitch }, !touch && level === 2, load), w = canvas.clientWidth, h = canvas.clientHeight, rtl = getComputedStyle(canvas).direction === "rtl";
         last.fit(w, h, pitchFrame(w, h, rtl), rtl);
         await last.ready(rest, () => gone);
         if (gone) { last.stop(); return; }
@@ -304,6 +308,7 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
       gone = true; cancelAnimationFrame(frame); palm?.stop(); watch.disconnect(); fit.disconnect();
       scene.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
       for (const texture of [dunes, dune, rock, night, gates, stars, dawn, beyond, pitch]) texture.dispose();
+      for (const bitmap of bitmaps) bitmap.close();
       renderer.dispose();
     },
   };

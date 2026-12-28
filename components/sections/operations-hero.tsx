@@ -1,20 +1,20 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Constellation } from "@/components/sections/constellation";
 import { SportPitch } from "@/components/sections/sport-pitch";
 import { gatesCopy, operationsEnd, operationsTitle } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
 import { tilt } from "@/lib/pitch-frame";
-import { stepScenes } from "@/lib/scene-steps";
+import { sceneWay } from "@/lib/scene-way";
 import { pagePath } from "@/lib/site-links";
 
 /**
- * How far the flight to the gates, the look up to the stars, the one down to the pitch and the dive to the palm reach on the page, in window heights, and how long each takes when one scroll
- * sets it off. The rest of the height (.gp-desert) is a pause at the end.
+ * The page's way through the scenes, in window heights: how long the flight to the gates, the look up to the stars, the one down to the
+ * pitch and the dive to the palm last, and how long the picture stands still at the start, at each of them and at the end.
  */
-const FLIGHT = 1.35, LOOK = 1.1, DOWN = 1.4, DIVE = 1.5, SECONDS = [4.6, 3.4, 4.4, 5.4];
+const WAY = sceneWay([2.2, 1.8, 2.1, 2.4], [.1, .8, 1.1, 1.1, .7]);
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -34,11 +34,7 @@ export function OperationsHero({ locale }: { locale: Locale }) {
   useEffect(() => {
     if (still() || failed) return;
     let scene: ReturnType<typeof import("@/lib/desert-scene").startDesert> | undefined, gone = false, lookUp = 1;
-    const top = () => root.current?.getBoundingClientRect().top ?? 0;
-    const progress = () => {
-      const y = Math.max(0, -top() / window.innerHeight);
-      return y < FLIGHT ? y / FLIGHT : y < FLIGHT + LOOK ? 1 + (y - FLIGHT) / LOOK : y < FLIGHT + LOOK + DOWN ? 2 + (y - FLIGHT - LOOK) / DOWN : 3 + Math.min(1, (y - FLIGHT - LOOK - DOWN) / DIVE);
-    };
+    const progress = () => WAY.at(root.current);
     const onWay = (way: number) => {
       setThere(way > .86);
       setUp(way > 1.84 && way < 2.1);
@@ -55,35 +51,34 @@ export function OperationsHero({ locale }: { locale: Locale }) {
       title.current.style.scale = String(1 + left * .35);
       title.current.style.visibility = left < 1 ? "" : "hidden";
     };
-    // one scroll, one scene
-    const unstep = stepScenes({ stops: () => { const y = Math.round(top() + window.scrollY); return [y, y + Math.ceil(window.innerHeight * FLIGHT), y + Math.ceil(window.innerHeight * (FLIGHT + LOOK)), y + Math.ceil(window.innerHeight * (FLIGHT + LOOK + DOWN)), y + Math.ceil(window.innerHeight * (FLIGHT + LOOK + DOWN + DIVE))]; }, seconds: SECONDS });
+    const fail = () => { // no WebGL, or a machine too weak for it: pictures of the same scenes
+      if (gone) return;
+      for (const moved of [title, gates, sky]) moved.current?.removeAttribute("style");
+      setFailed(true);
+    };
     (async () => {
       try {
         const { startDesert, LOOK_UP: far } = await import("@/lib/desert-scene");
         if (gone || !canvas.current) return;
         lookUp = far;
-        scene = startDesert(canvas.current, progress, onWay);
+        scene = startDesert(canvas.current, progress, onWay, fail);
         await scene.ready;
         if (!gone) { scene.begin(); setShown(true); }
-      } catch { // no WebGL: pictures of the same scenes
-        if (gone) return;
-        for (const moved of [title, gates, sky]) moved.current?.removeAttribute("style");
-        setFailed(true);
-      }
+      } catch { fail(); }
     })();
-    return () => { gone = true; unstep(); scene?.stop(); };
+    return () => { gone = true; scene?.stop(); };
   }, [failed]);
 
   /** Who comes to a star or a player with the keyboard is taken there. */
-  const reach = (here: boolean, far: number) => {
+  const reach = (here: boolean, scene: number) => {
     if (!root.current || here || failed || still()) return;
-    const y = root.current.getBoundingClientRect().top + window.scrollY + Math.ceil(window.innerHeight * far);
-    if (window.__gpLenis) window.__gpLenis.scrollTo(y, { immediate: true, force: true }); else window.scrollTo(0, y);
+    const y = WAY.place(root.current, scene);
+    if (window.__gpLenis) window.__gpLenis.scrollTo(y, { immediate: true, force: true }); else window.scrollTo({ top: y, behavior: "instant" });
   };
 
   const { title: sentence, points } = gatesCopy[locale];
   return (
-    <section ref={root} className="gp-desert" data-shown={shown || undefined} data-there={there || undefined} data-up={up || undefined} data-down={down || undefined} data-ended={ended || undefined} data-flat={failed || undefined}>
+    <section ref={root} className="gp-desert" style={{ "--way": WAY.length } as CSSProperties} data-shown={shown || undefined} data-there={there || undefined} data-up={up || undefined} data-down={down || undefined} data-ended={ended || undefined} data-flat={failed || undefined}>
       <canvas ref={canvas} aria-hidden="true" />
       <div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -96,8 +91,8 @@ export function OperationsHero({ locale }: { locale: Locale }) {
         <h2>{sentence}</h2>
         <ul>{points.map((point) => <li key={point}>{point}</li>)}</ul>
       </div>
-      <Constellation ref={sky} locale={locale} onReach={() => reach(up, FLIGHT + LOOK)} />
-      <SportPitch ref={pitch} locale={locale} onReach={() => reach(down, FLIGHT + LOOK + DOWN)} />
+      <Constellation ref={sky} locale={locale} onReach={() => reach(up, 2)} />
+      <SportPitch ref={pitch} locale={locale} onReach={() => reach(down, 3)} />
       <div className="gp-palm">
         <picture>
           <source media="(max-aspect-ratio: 9/10)" srcSet="/services/operations-palm-still-tall.webp" />
@@ -106,7 +101,7 @@ export function OperationsHero({ locale }: { locale: Locale }) {
         </picture>
         <div>
           <h2>{operationsEnd[locale].title}</h2>
-          <a href={pagePath(locale, "contact")} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) reach(ended, FLIGHT + LOOK + DOWN + DIVE); }}>{operationsEnd[locale].cta}<ArrowUpRight size={20} aria-hidden="true" /></a>
+          <a href={pagePath(locale, "contact")} onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) reach(ended, 4); }}>{operationsEnd[locale].cta}<ArrowUpRight size={20} aria-hidden="true" /></a>
         </div>
       </div>
     </section>

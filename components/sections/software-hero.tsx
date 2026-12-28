@@ -49,23 +49,25 @@ export function SoftwareHero({ locale }: { locale: Locale }) {
     window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("resize", follow);
     follow();
+    const fail = () => { // no WebGL, or a machine too weak for it: a picture of the same scene
+      if (gone) return;
+      flat = true;
+      scene?.stop(); scene = undefined;
+      setFailed(true); setLit(true);
+      if (stage.current && title.current) { stage.current.style.cssText = ""; title.current.style.cssText = ""; }
+      requestAnimationFrame(follow);
+    };
     (async () => {
       try {
         const { startCrtScene } = await import("@/lib/crt-scene");
         if (gone || !canvas.current) return;
-        scene = startCrtScene(canvas.current, still, () => setLit(true));
+        scene = startCrtScene(canvas.current, still, () => setLit(true), fail);
         await scene.ready;
         // the wall between pages opens on a dark room first; the light is struck a moment later
         await document.querySelector(".gp-split i")?.getAnimations()[0]?.finished.catch(() => {});
         if (!still) await new Promise((done) => setTimeout(done, 450));
-        if (!gone) { scene.begin(); follow(); }
-      } catch { // no WebGL: a picture of the same scene
-        if (gone) return;
-        flat = true;
-        setFailed(true); setLit(true);
-        if (stage.current && title.current) { stage.current.style.cssText = ""; title.current.style.cssText = ""; }
-        requestAnimationFrame(follow);
-      }
+        if (!gone) { scene?.begin(); follow(); }
+      } catch { fail(); }
     })();
     return () => { gone = true; scene?.stop(); window.removeEventListener("scroll", follow); window.removeEventListener("resize", follow); };
   }, []);

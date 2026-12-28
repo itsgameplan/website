@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 import { morph } from "./ai-orb";
 
@@ -142,13 +143,15 @@ function picture(keep: <T extends { dispose(): void }>(x: T) => T) {
 }
 
 export function startFinale(canvas: HTMLCanvasElement, still: boolean, place: (top: number, bottom: number) => void) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const level = renderLevel(), pace = keepPace(() => resize());
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, antialias: level > 0, powerPreference: "high-performance" }));
   renderer.setClearColor(0x000000);
   const trash: { dispose(): void }[] = [renderer];
   const keep = <T extends { dispose(): void }>(x: T) => { trash.push(x); return x; };
   const show = picture(keep);
   const mips = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } as const;
-  const film = keep(new THREE.WebGLRenderTarget(4, 4, { samples: 4, ...mips }));
+  const film = keep(new THREE.WebGLRenderTarget(4, 4, { samples: level === 2 ? 4 : level * 2, ...mips }));
   film.texture.anisotropy = 8;
 
   /* ---- the monitor ---- */
@@ -254,13 +257,14 @@ export function startFinale(canvas: HTMLCanvasElement, still: boolean, place: (t
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, w > 900 ? 1.75 : 2), aspect = w / h;
+    const ratio = pace.ratio(w, h), aspect = w / h;
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
-    const tall = Math.round(Math.min(1440, Math.max(h, w * H / W) * ratio));
+    const tall = Math.round(Math.min([720, 1080, 1440][level], Math.max(h, w * H / W) * ratio));
     film.setSize(Math.round(tall * W / H), tall);
     show.uniforms.uPixel.value = tall / 2 / VIEW * 2;
-    mirror.setSize(Math.round(w * ratio * .6), Math.round(h * ratio * .6));
+    const less = [.35, .5, .6][level];
+    mirror.setSize(Math.round(w * ratio * less), Math.round(h * ratio * less));
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     // so close that the picture covers the window whatever its shape; so far that the monitor leaves room for the words
@@ -300,6 +304,7 @@ export function startFinale(canvas: HTMLCanvasElement, still: boolean, place: (t
   let frame = 0, last = 0, seen = false, wanted = false, over = false, torn = 9, back = false;
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick);
+    if (!pace.frame(ms)) return;
     const dt = Math.min(.05, Math.max(0, ms - last) / 1000); // the first frame can be stamped before `run`
     last = ms;
     show.step(dt);
@@ -316,12 +321,13 @@ export function startFinale(canvas: HTMLCanvasElement, still: boolean, place: (t
   };
   const run = () => {
     cancelAnimationFrame(frame);
-    if (over || still || !seen || !wanted || document.hidden) return;
+    if (over || still || !prepared || !seen || !wanted || document.hidden) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   };
   const onMove = (e: PointerEvent) => { if (e.pointerType === "mouse") { aim.x = (e.clientX / innerWidth) * 2 - 1; aim.y = 1 - (e.clientY / innerHeight) * 2; } };
-  const size = new ResizeObserver(() => { resize(); draw(); });
+  let prepared = false; // drawing sooner would halt the page until every shader is built
+  const size = new ResizeObserver(() => { resize(); if (prepared) draw(); });
   const sight = new IntersectionObserver((all) => { seen = all[all.length - 1].isIntersecting; run(); });
   show.step(.001);
   resize();
@@ -331,7 +337,7 @@ export function startFinale(canvas: HTMLCanvasElement, still: boolean, place: (t
 
   return {
     /** Everything is on the graphics card, the room included, so that nothing stutters on the way. */
-    ready: Promise.all([renderer.compileAsync(show.scene, show.camera), renderer.compileAsync(scene, camera)]).then(() => { if (!over) { const p = near; near = 1; draw(); near = p; draw(); } }),
+    ready: Promise.all([renderer.compileAsync(show.scene, show.camera), renderer.compileAsync(scene, camera)]).then(() => { if (!over) { prepared = true; const p = near; near = 1; draw(); near = p; draw(); run(); } }),
     /** Whether the picture is on. It only costs anything while it is. */
     play(on: boolean) { if (on !== wanted) { wanted = on; run(); } },
     glitch(toOld: boolean) { torn = 0; back = toOld; },

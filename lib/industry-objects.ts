@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Industry } from "@/i18n/service-pages";
@@ -94,7 +95,9 @@ function build(shape: Industry, group: THREE.Group, body: THREE.Material, bright
 }
 
 export function startIndustryObjects(canvas: HTMLCanvasElement, slots: Slot[], still: boolean) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const pace = keepPace(() => resize());
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, alpha: true, antialias: renderLevel() > 0 }));
   renderer.setClearColor(0, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -162,7 +165,7 @@ export function startIndustryObjects(canvas: HTMLCanvasElement, slots: Slot[], s
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    ratio = Math.min(devicePixelRatio, 2);
+    ratio = pace.ratio(w, h);
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
   };
@@ -193,6 +196,7 @@ export function startIndustryObjects(canvas: HTMLCanvasElement, slots: Slot[], s
   };
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick);
+    if (!pace.frame(ms)) return;
     const dt = Math.min(.05, Math.max(0, ms - last) / 1000); // the first frame can be stamped before `run`
     last = ms;
     if (on >= 0) on += dt;

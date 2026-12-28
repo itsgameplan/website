@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { GlassShape } from "@/lib/glass-shapes";
+import { beforehand } from "@/lib/render-quality";
 
 export type GlassLink = { shape: GlassShape; title: string; href: string };
 
@@ -13,9 +14,7 @@ export function useGlassStage(kind: "services" | "sectors") {
     const el = row.current, canvas = el?.querySelector("canvas");
     if (!el || !canvas) return;
     let stop: (() => void) | undefined, gone = false;
-    const near = new IntersectionObserver(async ([entry]) => {
-      if (!entry.isIntersecting) return;
-      near.disconnect();
+    const callOff = beforehand(el, 800, async () => {
       try {
         const { startGlassShapes } = await import("@/lib/glass-shapes");
         if (gone) return;
@@ -27,9 +26,8 @@ export function useGlassStage(kind: "services" | "sectors") {
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         stop = startGlassShapes(kind, canvas, items, still, (ok) => el.toggleAttribute("data-drawn", ok));
       } catch { /* no WebGL: the reference artwork stays */ }
-    }, { rootMargin: "800px 0px" });
-    near.observe(el);
-    return () => { gone = true; near.disconnect(); stop?.(); };
+    });
+    return () => { gone = true; callOff(); stop?.(); };
   }, [kind]);
   return row;
 }

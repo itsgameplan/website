@@ -603,7 +603,7 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 /* the sand sinks into the page below */
 .gp-desert canvas, .gp-desert .gp-gates img { -webkit-mask-image: linear-gradient(#000 91%, transparent); mask-image: linear-gradient(#000 91%, transparent); }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .gp-desert:not([data-flat]) { height: 650svh; }
+  .gp-desert:not([data-flat]) { height: calc((var(--way) + 1) * 100svh); } /* WAY in operations-hero.tsx */
   .gp-desert:not([data-flat]) img { display: none; }
   .gp-desert:not([data-flat]) canvas { position: sticky; top: 0; display: block; width: 100%; height: 100vh; height: 100lvh; margin-bottom: -100lvh; opacity: 0; transition: opacity .5s; }
   .gp-desert[data-shown]:not([data-flat]) canvas { opacity: 1; }
@@ -1072,10 +1072,7 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 
 /* the opening of /marketing: a prism in a dark room (components/sections/marketing-hero.tsx, lib/prism-scene.ts) */
 .gp-prism { --go: 5.53; --down: 2; background: #020309; }
-.gp-prism-stage, .gp-prism-stop { display: none; }
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (hover: none) and (pointer: coarse) {
-  html:has(.gp-prism:not([data-flat])) { scroll-snap-type: y proximity; }
-}
+.gp-prism-stage { display: none; }
 .gp-prism canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .7s; }
 .gp-prism[data-live] canvas { opacity: 1; }
 .gp-page-marketing .gp-page-backdrop { background: radial-gradient(ellipse 80% 60% at 80% 100%, rgba(92,24,130,.34), transparent), radial-gradient(ellipse 70% 60% at 0% 40%, rgba(20,44,150,.26), transparent), #050409; }
@@ -1201,8 +1198,7 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
   .gp-chosen li { padding: 7px 0 4px; font-size: clamp(13px, 1.6svh, 16px); }
 }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .gp-prism:not([data-flat]) { position: relative; height: 662svh; } /* five times the way between two stops, the rest at the prism, and the window itself: see STOPS in marketing-hero.tsx */
-  .gp-prism:not([data-flat]) .gp-prism-stop { display: block; position: absolute; width: 1px; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
+  .gp-prism:not([data-flat]) { position: relative; height: calc((var(--way) + 1) * 100svh); } /* WAY in marketing-hero.tsx */
   .gp-prism:not([data-flat]) .gp-prism-stage { display: block; position: sticky; top: 0; height: 100lvh; overflow: hidden; background: #1f3a54 url(/services/marketing-mirrors.webp) center / 100% 100%; }
   .gp-ar .gp-prism:not([data-flat]) .gp-prism-stage { background-image: url(/services/marketing-mirrors-ar.webp); }
   .gp-prism[data-told]:not([data-flat]) .gp-prism-stage { background: #020309; }

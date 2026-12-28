@@ -4,13 +4,13 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { chosenCopy, contentCopy, growthCopy, mediaCopy, prismCopy } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
-import { stepScenes } from "@/lib/scene-steps";
+import { sceneWay } from "@/lib/scene-way";
 import { pagePath } from "@/lib/site-links";
 
-/** Where each scene stands complete, in the measure of lib/prism-scene.ts, and how many seconds it takes from one to the next. */
-const STOPS = [5.53, 3.82, 2.84, 1.86, .92, 0], SECONDS = [3.6, 3, 3, 3, 4];
-/** How far apart they lie on the page, and how long the prism stays at the end, in window heights. The section's height is made of the same. */
-const LEG = 1.1, REST = .12, LEGS = STOPS.length - 1;
+/** Where each scene stands complete, in the measure of lib/prism-scene.ts. */
+const STOPS = [5.53, 3.82, 2.84, 1.86, .92, 0];
+/** How long the flights between them last and how long the picture stands still at each, in window heights of scrolling. */
+const WAY = sceneWay([2.4, 2, 2, 2, 2.2], [.1, .7, .8, .8, .8, .6]);
 
 /** Where a line leaves, counted like the way itself: down to 0, which is the prism. */
 const at = (share: number) => ({ "--at": share }) as CSSProperties;
@@ -33,19 +33,9 @@ export function MarketingHero({ locale }: { locale: Locale }) {
     let scene: ReturnType<typeof import("@/lib/prism-scene").startPrism> | undefined, gone = false;
     const root = section.current;
     const progress = () => {
-      if (!root) return STOPS[0];
-      const box = root.getBoundingClientRect(), room = Math.max(1, box.height - window.innerHeight);
-      const way = Math.min(1, Math.max(0, -box.top / room)) * (LEGS + REST / LEG), i = Math.min(LEGS - 1, Math.floor(way));
-      return STOPS[i] + (STOPS[i + 1] - STOPS[i]) * Math.min(1, way - i);
+      const way = WAY.at(root), i = Math.min(STOPS.length - 2, Math.floor(way));
+      return STOPS[i] + (STOPS[i + 1] - STOPS[i]) * (way - i);
     };
-    // one scroll, one scene
-    const unstep = stepScenes({
-      stops: () => {
-        const box = root!.getBoundingClientRect(), room = Math.max(1, box.height - window.innerHeight), top = box.top + window.scrollY;
-        return STOPS.map((_, i) => Math.round(top + room * i / (LEGS + REST / LEG)));
-      },
-      seconds: SECONDS,
-    });
     let shown = "";
     const onProgress = (t: number, down: number) => {
       const next = t.toFixed(4);
@@ -55,7 +45,7 @@ export function MarketingHero({ locale }: { locale: Locale }) {
       root.style.setProperty("--down", down.toFixed(4));
       root.toggleAttribute("data-past", t > .1); // the words at the prism are not there yet: out of reach of the keyboard too
     };
-    const onFail = () => { if (!gone) { unstep(); scene?.stop(); scene = undefined; setFailed(true); } };
+    const onFail = () => { if (!gone) { scene?.stop(); scene = undefined; setFailed(true); } };
     const since = performance.now();
     (async () => {
       try {
@@ -76,13 +66,11 @@ export function MarketingHero({ locale }: { locale: Locale }) {
         onFail();
       }
     })();
-    return () => { gone = true; unstep(); scene?.stop(); };
+    return () => { gone = true; scene?.stop(); };
   }, []);
 
   return (
-    <section className="gp-prism" ref={section} data-past="" data-live={live || undefined} data-fading={fading || undefined} data-told={told || undefined} data-flat={failed || undefined}>
-      {/* where a finger's scroll comes to rest */}
-      {STOPS.map((stop, i) => <i key={stop} className="gp-prism-stop" style={{ top: `${i * LEG * 100}svh` }} aria-hidden="true" />)}
+    <section className="gp-prism" style={{ "--way": WAY.length } as CSSProperties} ref={section} data-past="" data-live={live || undefined} data-fading={fading || undefined} data-told={told || undefined} data-flat={failed || undefined}>
       <div className="gp-prism-stage"><canvas ref={canvas} aria-hidden="true" /></div>
       <div className="gp-people">
         {/* in the middle of the room while the mirrors move; it fades as the work comes together */}

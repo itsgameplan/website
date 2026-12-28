@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 import { glassStage, type GlassStage } from "@/lib/glass-stage";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
@@ -67,8 +68,9 @@ function crystal() {
  * Only draws while on screen. Returns the clean-up; throws if WebGL is unavailable.
  */
 export function startGlassShapes(kind: keyof typeof glassStage, canvas: HTMLCanvasElement, items: GlassItem[], still: boolean, onReady: (ok: boolean) => void) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-  renderer.setPixelRatio(kind === "sectors" ? 1.5 : Math.min(Math.max(window.devicePixelRatio, 1.5), 2));
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const level = renderLevel(), pace = keepPace(() => measure());
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }));
   const scene = new THREE.Scene();
   const key = new THREE.DirectionalLight(0xffffff, 2.2), rim = new THREE.DirectionalLight(0xffd9a0, 1.6);
   key.position.set(-0.6, 1, 0.9); rim.position.set(1, -0.5, 0.5);
@@ -133,6 +135,7 @@ export function startGlassShapes(kind: keyof typeof glassStage, canvas: HTMLCanv
   let empty = false;
   const draw = (now: number) => {
     raf = 0;
+    if (!still && !pace.frame(now)) { if (onScreen) ask(); return; }
     const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000;
     last = now;
     const box = still ? null : canvas.getBoundingClientRect();
@@ -172,6 +175,8 @@ export function startGlassShapes(kind: keyof typeof glassStage, canvas: HTMLCanv
   const measure = () => {
     const box = canvas.getBoundingClientRect();
     width = canvas.clientWidth; height = canvas.clientHeight;
+    // the thin edges of the glass need a little more than the page's own pixels where the machine allows it
+    renderer.setPixelRatio(level === 2 ? Math.max(1.5, pace.ratio(width, height)) : pace.ratio(width, height));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.fov = (2 * Math.atan(height / 2 / DISTANCE) * 180) / Math.PI;

@@ -9,6 +9,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createMomentumStage } from "@/components/ui/momentum-stage";
 import { createSolidForms } from "@/components/ui/solid-forms";
 import { glassStage, type GlassStage } from "@/lib/glass-stage";
+import { canDraw, renderLevel, tuned } from "@/lib/render-quality";
 import { openWall } from "@/components/ui/page-split";
 
 const FORMS: FormName[] = ["origin", "sports", "loader", "vault"];
@@ -567,9 +568,8 @@ const fragmentShader = /* glsl */ `
 function deviceTier() {
   const mobile = window.innerWidth < 700;
   const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const lowEnd = (nav.hardwareConcurrency || 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
-  return { mobile, touch, lowEnd };
+  const level = renderLevel();
+  return { mobile, touch, level, lowEnd: level === 0 };
 }
 
 /**
@@ -598,14 +598,15 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
     if (!container || !track) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const { mobile, touch, lowEnd } = deviceTier();
+    const { mobile, touch, level, lowEnd } = deviceTier();
     const deviceRatio = window.devicePixelRatio || 1;
     // MSAA is expensive and adds little at high pixel ratios (the particles already antialias their own edges)
     const antialias = !mobile && !touch && !lowEnd && deviceRatio < 1.5;
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias, powerPreference: "high-performance" });
+      if (!canDraw()) throw new Error("No graphics card to draw with");
+      renderer = tuned(new THREE.WebGLRenderer({ antialias, powerPreference: "high-performance" }));
     } catch {
       openWall();
       return; // the CSS gradient on <body> remains as the fallback
@@ -893,9 +894,9 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
 
     /* ---- adaptive resolution: the backdrop is soft, so it can drop resolution to hold the frame rate ---- */
     // start conservatively on phones / weak machines and let the quality governor (see frame()) adjust it
-    const maxRatio = Math.min(deviceRatio, mobile || touch ? 1.5 : lowEnd ? 1.25 : 1.75);
-    const minRatio = Math.min(maxRatio, mobile || touch ? 0.75 : 0.85);
-    let pixelRatio = Math.min(maxRatio, mobile || touch || lowEnd ? 1.15 : 1.5);
+    const maxRatio = Math.min(deviceRatio, lowEnd ? 1 : mobile || touch ? 1.5 : level === 1 ? 1.25 : 1.75);
+    const minRatio = Math.min(maxRatio, lowEnd ? 0.6 : mobile || touch ? 0.75 : 0.85);
+    let pixelRatio = Math.min(maxRatio, lowEnd ? 0.9 : mobile || touch || level === 1 ? 1.15 : 1.5);
     renderer.setPixelRatio(pixelRatio);
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.className = "gp-morph-canvas";
@@ -1175,22 +1176,22 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
         state.stage = Math.round(target.stage);
         state.scroll = target.y;
       } else {
-        const gap = Math.abs(target.stage - state.stage);
-        state.windows = state.windows.map((w, n) => ({ win: damp(w.win, target.windows[n].win, 5, dt), solid: damp(w.solid, target.windows[n].solid, 6, dt) }));
-        state.stage = damp(state.stage, target.stage, 4.2, dt);
-        state.local0 = damp(state.local0, target.local0, 5, dt);
-        state.local1 = damp(state.local1, target.local1, 5, dt);
-        state.local3 = damp(state.local3, target.local3, 5, dt);
-        state.cut = damp(state.cut, target.cut, 5, dt);
-        state.mReveal = damp(state.mReveal, target.mReveal, 5, dt);
-        state.disperse = damp(state.disperse, target.disperse, 5, dt);
-        state.mProgress = damp(state.mProgress, target.mProgress, 5, dt);
-        state.tone = damp(state.tone, target.tone, 3, dt);
-        state.toGlass = damp(state.toGlass, target.toGlass, 5, dt);
-        state.homeBack = damp(state.homeBack, target.homeBack, 5, dt);
-        state.toSports = damp(state.toSports, target.toSports, 5, dt);
-        state.sReveal = damp(state.sReveal, target.sReveal, 5, dt);
-        state.scroll = damp(state.scroll, target.y, 5, dt);
+        const gap = Math.abs(target.stage - state.stage), quick = dt * 1.7; // how closely the scene keeps to the scroll
+        state.windows = state.windows.map((w, n) => ({ win: damp(w.win, target.windows[n].win, 5, quick), solid: damp(w.solid, target.windows[n].solid, 6, quick) }));
+        state.stage = damp(state.stage, target.stage, 4.2, quick);
+        state.local0 = damp(state.local0, target.local0, 5, quick);
+        state.local1 = damp(state.local1, target.local1, 5, quick);
+        state.local3 = damp(state.local3, target.local3, 5, quick);
+        state.cut = damp(state.cut, target.cut, 5, quick);
+        state.mReveal = damp(state.mReveal, target.mReveal, 5, quick);
+        state.disperse = damp(state.disperse, target.disperse, 5, quick);
+        state.mProgress = damp(state.mProgress, target.mProgress, 5, quick);
+        state.tone = damp(state.tone, target.tone, 3, quick);
+        state.toGlass = damp(state.toGlass, target.toGlass, 5, quick);
+        state.homeBack = damp(state.homeBack, target.homeBack, 5, quick);
+        state.toSports = damp(state.toSports, target.toSports, 5, quick);
+        state.sReveal = damp(state.sReveal, target.sReveal, 5, quick);
+        state.scroll = damp(state.scroll, target.y, 5, quick);
         state.hover = damp(state.hover, pointerInside ? 1 : 0, 5, dt);
         uniforms.uSpread.value = damp(uniforms.uSpread.value, 1 + Math.min(gap * 0.9, 0.9), 3, dt);
         parallaxX = damp(parallaxX, targetParX, 2.5, dt);

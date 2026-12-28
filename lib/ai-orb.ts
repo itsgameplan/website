@@ -1,3 +1,4 @@
+import { canDraw, keepPace, renderLevel, tuned } from "./render-quality";
 import * as THREE from "three";
 
 /**
@@ -34,7 +35,9 @@ export const morph = /* glsl */ `
   }`;
 
 export function startOrb(canvas: HTMLCanvasElement, still: boolean) {
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  if (!canDraw()) throw new Error("No graphics card to draw with");
+  const pace = keepPace(() => resize());
+  const renderer = tuned(new THREE.WebGLRenderer({ canvas, alpha: true, antialias: renderLevel() > 0 }));
   renderer.setClearColor(0, 0);
   const camera = new THREE.PerspectiveCamera(THREE.MathUtils.radToDeg(2 * Math.atan(VIEW / 6)), 1, 1, 12);
   camera.position.z = 6;
@@ -97,6 +100,7 @@ export function startOrb(canvas: HTMLCanvasElement, still: boolean) {
   const draw = () => renderer.render(scene, camera);
   const tick = (ms: number) => {
     frame = requestAnimationFrame(tick);
+    if (!pace.frame(ms)) return;
     const dt = Math.min(.05, Math.max(0, ms - last) / 1000), ease = 1 - Math.exp(-dt * 2.6);
     last = ms;
     uniforms.uTime.value += dt * (1 + uniforms.uWork.value * .5);
@@ -110,19 +114,21 @@ export function startOrb(canvas: HTMLCanvasElement, still: boolean) {
   orb.rotation.set(.32, .5, 0);
   const run = () => {
     cancelAnimationFrame(frame);
-    if (over || still || held || !seen || document.hidden) return;
+    if (over || still || !prepared || held || !seen || document.hidden) return;
     last = performance.now();
     frame = requestAnimationFrame(tick);
   };
-  const size = new ResizeObserver(() => {
+  const resize = () => {
     const side = canvas.clientWidth;
     if (!side) return;
-    const ratio = Math.min(devicePixelRatio, 2);
+    const ratio = pace.ratio(side, side);
     renderer.setPixelRatio(ratio);
     renderer.setSize(side, side, false);
     uniforms.uPixel.value = Math.max(side, 330) * ratio;
-    draw();
-  });
+  };
+  let prepared = false;
+  const size = new ResizeObserver(() => { resize(); if (prepared) draw(); });
+  void renderer.compileAsync(scene, camera).then(() => { if (!over) { prepared = true; draw(); run(); } });
   const sight = new IntersectionObserver((all) => { seen = all[all.length - 1].isIntersecting; run(); });
   size.observe(canvas); sight.observe(canvas);
   document.addEventListener("visibilitychange", run);

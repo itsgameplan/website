@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Headphones, Megaphone, Share2, TrendingUp, Truck, Wallet } from "lucide-react";
 import { integrateCopy, type Department } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
+import { beforehand } from "@/lib/render-quality";
 
 /** Each department and the wire from the orb to it, on the wide stage (1200 x 560) and on the phone's (360 x 440). Their places are in gameplan.css. */
 const DEPARTMENTS: { id: Department; icon: typeof Megaphone; wide: string; tall: string }[] = [
@@ -32,24 +33,22 @@ export function IntegrateSection({ locale, covered }: { locale: Locale; covered:
     if (!el || !canvas) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let gone = false, begun = false;
-    const near = new IntersectionObserver(async (all) => {
-      if (!all.some((e) => e.isIntersecting)) return;
-      near.disconnect();
+    const callOff = beforehand(el, 800, async () => {
       try {
         const { startOrb } = await import("@/lib/ai-orb");
         if (gone) return;
         orb.current = startOrb(canvas, still);
         el.dataset.drawn = "";
       } catch { /* no WebGL: the glow drawn in CSS stands in */ }
-    }, { rootMargin: "800px 0px" });
+    });
     const sight = new IntersectionObserver((all) => {
       const here = all[all.length - 1].isIntersecting;
       if (here) el.dataset.on = "";
       if (here && !begun && !still) { begun = true; setAt(0); }
       setSighted(here && !still);
     }, { threshold: .25 });
-    near.observe(el); sight.observe(el);
-    return () => { gone = true; near.disconnect(); sight.disconnect(); orb.current?.stop(); orb.current = undefined; };
+    sight.observe(el);
+    return () => { gone = true; callOff(); sight.disconnect(); orb.current?.stop(); orb.current = undefined; };
   }, []);
 
   useEffect(() => { orb.current?.hold(covered); }, [covered]);
