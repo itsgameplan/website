@@ -52,7 +52,7 @@ export function Constellation({ locale, ref, onReach }: { locale: Locale; ref: R
     <div ref={ref} className="gp-point" onPointerMove={(e) => { if (e.pointerType === "mouse") reach(e, true); }} onPointerLeave={() => delete field.current?.dataset.pointing} onPointerUp={(e) => { if (e.pointerType !== "mouse") reach(e, false); }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/services/operations-sky.webp" alt="" loading="lazy" />
-      <h2>{t.title}</h2>
+      <h2><span className="gp-point-mouse">{t.title}</span><span className="gp-point-touch">{t.touchTitle}</span></h2>
       <div ref={field} className="gp-stars">
         {(["at", "upright"] as const).map((shape) => (
           <svg key={shape} aria-hidden="true">
@@ -70,12 +70,8 @@ export function Constellation({ locale, ref, onReach }: { locale: Locale; ref: R
           </button>
         ))}
       </div>
-      <div className="gp-point-more">
-        <div className="gp-point-star" aria-live="polite">
-          <div key={on}><small>{t.stars[on].name}</small><b>{t.stars[on].claim}</b><p>{t.stars[on].text}</p></div>
-        </div>
-        <strong>{t.label}</strong>
-        <ul>{t.points.map((point) => <li key={point.title}><b>{point.title}</b><p>{point.text}</p></li>)}</ul>
+      <div className="gp-point-star" aria-live="polite">
+        <div key={on}><small>{t.stars[on].name}</small><b>{t.stars[on].claim}</b><p>{t.stars[on].text}</p></div>
       </div>
     </div>
   );

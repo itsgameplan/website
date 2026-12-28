@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useRef, useState } from "react";
 import { AdoptionSection } from "@/components/sections/adoption-section";
+import { ScrollHint } from "@/components/ui/scroll-hint";
 import { softwareTitle } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
 
@@ -85,6 +86,7 @@ export function SoftwareHero({ locale }: { locale: Locale }) {
           </h1>
         </div>
       </section>
+      <ScrollHint locale={locale} on={lit} />
       <AdoptionSection locale={locale} on={on} />
       <div className="gp-crt-flight" aria-hidden="true" />
     </div>

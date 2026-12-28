@@ -38,8 +38,8 @@ export function pitchFrame(w: number, h: number, rtl: boolean): Frame {
     const wide = Math.max(long / .585, (short / .78) * (w / h)), unit = wide / w, aside = wide * .455;
     return { x: rtl ? PITCH.left + aside : PITCH.right - aside, y: midY - .015 * h * unit, unit, turned: false };
   }
-  const unit = Math.max(long / (.5 * h), short / (.86 * w));
-  return { x: (PITCH.left + PITCH.right) / 2 + .02 * h * unit, y: midY, unit, turned: true };
+  const unit = Math.max(long / (.475 * h), short / (.86 * w));
+  return { x: (PITCH.left + PITCH.right) / 2 + .026 * h * unit, y: midY, unit, turned: true };
 }
 
 /** Where a point of the ground is in the window, in pixels. */

@@ -3,7 +3,7 @@
 /* ---- the island: a black notch on the top edge ---- */
 .gp-island {
   /* --f opens the folds, --o and --v show what is in them, --st staggers the links */
-  --f: 0fr; --s: 0fr; --o: 0; --v: hidden; --st: 0ms; --lift: 8px;
+  --f: 0fr; --s: 0fr; --p: 0fr; --pv: hidden; --po: 0; --o: 0; --v: hidden; --st: 0ms; --lift: 8px;
   --spring: cubic-bezier(.22, 1, .36, 1); --line: rgba(245,242,233,.16);
   position: fixed; z-index: 80; top: 0; left: 0; right: 0; margin-inline: auto; width: fit-content; max-width: calc(100vw - 32px);
   background: #000; color: #fff; border-radius: 0 0 20px 20px; transform-origin: top;
@@ -14,13 +14,15 @@
 /* open: from the script, or from hover and focus alone while the script is not there yet */
 .gp-island:is([data-open], :not([data-ready]):is(:hover, :focus-within)) { --f: 1fr; --s: 0fr; --o: 1; --v: visible; --st: 28ms; --lift: 0px; }
 
+.gp-island:is([data-open][data-solutions], :not([data-ready]):is(:hover, :focus-within)) { --p: 1fr; --pv: visible; --po: 1; }
+
 /* the corners flare out into the screen edge; a hairline keeps the black shape readable on the dark pages */
 .gp-island::before, .gp-island::after { content: ""; position: absolute; top: 0; width: 14px; height: 14px; pointer-events: none; }
 .gp-island::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent 12.6px, var(--line) 13px 13.6px, #000 14px); }
 .gp-island::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 12.6px, var(--line) 13px 13.6px, #000 14px); }
 .gp-island-in::after { content: ""; position: absolute; inset: 14px 0 0; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 20px 20px; pointer-events: none; }
 
-.gp-island-in { display: grid; grid-template-columns: repeat(5, auto); align-items: center; padding: 8px 10px; }
+.gp-island-in { display: grid; grid-template-columns: repeat(5, auto); align-items: start; padding: 8px 10px; }
 .gp-island a, .gp-island button { color: inherit; }
 .gp-island button { border: 0; background: none; padding: 0; }
 .gp-island :is(a, button):focus-visible { outline: 2px solid var(--gp-amber); outline-offset: -2px; }
@@ -40,12 +42,28 @@
 /* a fold is a grid track that grows from 0fr to 1fr: the island takes the size of what it shows */
 .gp-fold { display: grid; grid-template-columns: var(--f); min-width: 0; transition: grid-template-columns .5s var(--spring), grid-template-rows .5s var(--spring); }
 .gp-fold > div { overflow: hidden; min-width: 0; min-height: 0; visibility: var(--v); transition: visibility .3s; }
-.gp-island-pages ul { --gw: 0px; position: relative; display: flex; align-items: center; margin: 0; padding: 0 2px; list-style: none; width: max-content; }
-.gp-island-pages li { opacity: var(--o); translate: 0 var(--lift); transition: opacity .3s, translate .5s var(--spring); transition-delay: calc(var(--i) * var(--st)); }
-.gp-island-pages li a { position: relative; z-index: 1; display: flex; align-items: center; height: 36px; padding-inline: 11px; border-radius: 9px; white-space: nowrap; }
-.gp-island-pages [aria-current] { color: var(--gp-amber); }
-.gp-island-pages ul::before { content: ""; position: absolute; left: 0; top: 0; width: var(--gw); height: var(--gh, 0); translate: var(--gx, 0) var(--gy, 0); border-radius: 9px; background: rgba(255,255,255,.13); opacity: 0; transition: opacity .2s, translate .35s var(--spring), width .35s var(--spring); }
-.gp-island-pages ul:is(:hover, :focus-within)::before { opacity: 1; }
+.gp-island-list { --gw: 0px; position: relative; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; align-items: center; width: 480px; margin: 0; padding: 0 2px; list-style: none; }
+.gp-island-more { display: contents; }
+.gp-island-list > li:not(.gp-island-more), .gp-island-more > button { opacity: var(--o); translate: 0 var(--lift); transition: opacity .3s, translate .5s var(--spring); transition-delay: calc(var(--i, 0) * var(--st)); }
+.gp-island-list > li > a, .gp-island-more > button { position: relative; z-index: 1; display: flex; align-items: center; height: 36px; padding-inline: 13px; border-radius: 9px; white-space: nowrap; }
+.gp-island .gp-island-more > button { gap: 5px; padding-inline: 13px; font: inherit; letter-spacing: inherit; cursor: pointer; --i: 1; }
+.gp-island-more > button svg { opacity: .7; transition: rotate .4s var(--spring); }
+.gp-island-more > button[aria-expanded="true"] svg { rotate: 180deg; }
+.gp-island .gp-island-list :is([aria-current], [data-here]) { color: var(--gp-amber); }
+.gp-island-list::before { content: ""; position: absolute; left: 0; top: 0; width: var(--gw); height: var(--gh, 0); translate: var(--gx, 0) var(--gy, 0); border-radius: 9px; background: rgba(255,255,255,.13); opacity: 0; transition: opacity .2s, translate .35s var(--spring), width .35s var(--spring), height .35s var(--spring); }
+.gp-island-list:is(:hover, :focus-within)::before { opacity: var(--glow, 1); }
+
+/* Solutions unfolds under the links: a picture from each page side by side, its name below it. The one under the pointer takes
+   a little room from the other two; there is no gap between the links, so that it never loses the pointer on the way */
+.gp-island-solutions { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-rows: var(--p); visibility: var(--pv); transition: grid-template-rows .55s var(--spring), visibility .3s; }
+.gp-island-solutions > ul { display: flex; min-height: 0; overflow: hidden; margin: 0; padding: 0; list-style: none; }
+.gp-island-solutions li { flex: 1 1 0; min-width: 0; opacity: var(--po); translate: 0 calc((1 - var(--po)) * 14px); --wait: calc(var(--po) * (60ms + var(--i) * 60ms)); transition: opacity .35s var(--wait), translate .6s var(--wait) var(--spring), flex-grow .5s var(--spring); }
+@media (hover: hover) { .gp-island-solutions li:hover { flex-grow: 1.3; } }
+.gp-island-solutions li:has(:focus-visible) { flex-grow: 1.3; }
+.gp-island-solutions a { display: block; padding: 10px 6px 8px; border-radius: 14px; font-size: 15px; line-height: 20px; text-align: center; }
+.gp-island-solutions span { display: block; margin-top: 9px; white-space: nowrap; transition: color .2s; }
+.gp-island .gp-island-solutions a:hover { color: var(--gp-amber); }
+.gp-island-solutions img { display: block; width: 100%; height: 156px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
 
 /* how far down the page: each stripe goes from a faint dot to its full length and colour (--l, 0 to 1; components/ui/scroll-stripes.tsx) */
 .gp-island-stripes { grid-template-columns: var(--s); }
@@ -59,6 +77,15 @@
 .gp-island-sound { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; opacity: .7; transition: opacity .2s; }
 .gp-island-sound:is(:hover, :focus-visible) { opacity: 1; }
 
+/* on wide windows the pictures span the whole bar, not only the links: they are placed in the bar itself, which makes room for them */
+@media (min-width: 981px) {
+  .gp-island { --tall: 0px; }
+  .gp-island:is([data-open][data-solutions], :not([data-ready]):is(:hover, :focus-within)) { --tall: 206px; }
+  .gp-island-in { padding-bottom: calc(8px + var(--tall)); transition: padding-bottom .55s var(--spring); }
+  .gp-island-list { position: static; }
+  .gp-island-solutions { position: absolute; top: 46px; left: calc(2.5% - 6px); right: calc(2.5% - 6px); }
+}
+
 /* with a mouse the pages open in one line, and the bars are only a hint that there is more */
 @media (hover: hover) and (min-width: 981px) {
   .gp-island-toggle { transition: width .5s var(--spring), opacity .2s, visibility .2s; }
@@ -67,14 +94,19 @@
 
 /* on phones and small tablets the pages open below the bar */
 @media (max-width: 980px) {
-  .gp-island-in { grid-template-columns: 1fr auto auto; max-height: 100svh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .gp-island-in { grid-template-columns: 1fr auto auto; align-items: center; max-height: 100svh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .gp-island-stripes { grid-column: 1 / -1; grid-row: 2; grid-template-columns: 1fr; grid-template-rows: var(--s); }
   .gp-island-stripes > div > div { width: auto; height: 26px; margin: 4px 6px 0; }
   .gp-island-stripes i { height: calc(20px * var(--h)); }
   .gp-island-pages { grid-column: 1 / -1; grid-row: 3; grid-template-rows: var(--f); }
-  .gp-island-pages ul { flex-direction: column; align-items: stretch; width: min(340px, calc(100vw - 52px)); padding: 8px 0 2px; }
-  .gp-island-pages li a { height: 46px; font-size: 17px; }
-  .gp-island-pages li + li a { box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+  .gp-island-list { display: block; width: min(340px, calc(100vw - 52px)); padding: 8px 0 2px; }
+  .gp-island-more { display: block; }
+  .gp-island-list > li > a, .gp-island-more > button { width: 100%; height: 46px; font-size: 17px; }
+  .gp-island .gp-island-more > button { justify-content: space-between; font-size: 17px; }
+  .gp-island-list > li + li > :is(a, button) { box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+  .gp-island-solutions a { padding: 2px 4px 12px; font-size: 13px; line-height: 1.3; }
+  .gp-island-solutions span { margin-top: 7px; white-space: normal; text-wrap: balance; }
+  .gp-island-solutions img { height: 92px; }
   .gp-island-sound { width: 46px; height: 46px; }
 }
 @media (max-width: 340px) { .gp-island-home span { display: none; } }

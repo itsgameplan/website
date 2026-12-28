@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight } from "lucide-react";
+import { ScrollHint } from "@/components/ui/scroll-hint";
 import { chosenCopy, contentCopy, growthCopy, mediaCopy, prismCopy } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
 import { sceneWay } from "@/lib/scene-way";
@@ -72,6 +73,7 @@ export function MarketingHero({ locale }: { locale: Locale }) {
   return (
     <section className="gp-prism" style={{ "--way": WAY.length } as CSSProperties} ref={section} data-past="" data-live={live || undefined} data-fading={fading || undefined} data-told={told || undefined} data-flat={failed || undefined}>
       <div className="gp-prism-stage"><canvas ref={canvas} aria-hidden="true" /></div>
+      <ScrollHint locale={locale} on={told || failed} />
       <div className="gp-people">
         {/* in the middle of the room while the mirrors move; it fades as the work comes together */}
         <h1 style={at(4.98)}><span>{prism.title}</span></h1>

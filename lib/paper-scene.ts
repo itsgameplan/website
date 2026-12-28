@@ -15,7 +15,7 @@ export const paperShader = (noise: string) => `#version 300 es
 precision highp float;
 out vec4 colour;
 uniform sampler2D uGrain, uBoat; uniform highp sampler2D uLines;
-uniform vec2 uSize, uMove, uEye; uniform float uTime, uDot, uGrit, uUnits, uZoom, uSweep, uAmp, uMid, uSide;
+uniform vec2 uSize, uMove, uEye; uniform float uTime, uDot, uGrit, uUnits, uZoom, uAmp, uMid, uSide;
 ${noise}
 const vec3 INK[17] = vec3[17](
   vec3(.90, .36, .07), vec3(.93, .39, .08), vec3(.95, .41, .09), vec3(.97, .44, .11),
@@ -55,12 +55,10 @@ void main(){
   // seen from afar the lines run on, there and back
   float along = mod((q.y + 600.) / 2800. + 1., 2.) - 1., way = along < 0. ? -1. : 1.;
   float u = clamp(abs(along), .001, .998) * 1023.; int k = int(u);
-  // on tall screens the shore swings away to the left below the boat, and leaves teal for the words
-  float bend = clamp((q.y - 1215.) / 330., 0., 1.), swing = uSweep * bend * bend * (3. - 2. * bend), swung = uSweep * 6. * bend * (1. - bend) / 330.;
   vec4 at[4], lean[4];
   for (int r = 0; r < 4; r++) {
     vec4 z = texelFetch(uLines, ivec2(k - 1, r), 0), a = texelFetch(uLines, ivec2(k, r), 0), b = texelFetch(uLines, ivec2(k + 1, r), 0), e = texelFetch(uLines, ivec2(k + 2, r), 0);
-    at[r] = mix(texelFetch(uLines, ivec2(0, r + 4), 0), mix(a, b, u - float(k)) - swing, uAmp); lean[r] = (mix(b - z, e - a, u - float(k)) * way * .5 * 1023. / 2800. - swung) * uAmp;
+    at[r] = mix(texelFetch(uLines, ivec2(0, r + 4), 0), mix(a, b, u - float(k)), uAmp); lean[r] = (mix(b - z, e - a, u - float(k)) * way * .5 * 1023. / 2800.) * uAmp;
   }
   float torn = ((noise(q * .045) - .5) * 13. + (noise(q * .16) - .5) * 4.) * uAmp;
   // the rough face of the mountain, and the grain of the card
@@ -127,7 +125,9 @@ function lines() {
   // a wave that leans over, like the teal layers of the picture
   const wave = (y: number, long: number, phase: number) => { const a = y / long * Math.PI * 2 + phase; return Math.sin(a + .85 * Math.sin(a)); };
   for (let s = 0; s < 1024; s++) {
-    const y = -600 + s / 1023 * 2800, hill = curve(MOUNTAIN, y), bank = curve(BANK, y), shore = curve(SHORE, y), water = curve(WATER, y);
+    // both ends run out upright, so that the lines go on without a break where they turn back
+    const t = s / 1023, end = Math.max(0, t - .92), start = Math.max(0, .08 - t);
+    const y = -600 + (t - end * end / .16 + start * start / .16) * 2800, hill = curve(MOUNTAIN, y), bank = curve(BANK, y), shore = curve(SHORE, y), water = curve(WATER, y);
     const x = [
       hill - 225 + 45 * wave(y, 610, 1), hill - 128 + 30 * wave(y, 470, 3.1), hill - 52 + 22 * wave(y, 390, .4), hill,
       ...[.24, .48, .74].map((t, i) => hill + (bank - hill) * (t + .08 * Math.sin(y * .013 + i * 2))), bank,

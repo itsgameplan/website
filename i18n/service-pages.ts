@@ -250,13 +250,9 @@ export const gatesCopy: Record<Locale, { title: string; points: string[] }> = {
  * It says what we set out to do; no figure or result belongs here unless it has been measured.
  */
 export type Star = "marketing" | "sales" | "operations" | "technology" | "finance" | "success" | "product" | "people";
-export const skyCopy: Record<Locale, { title: string; label: string; points: { title: string; text: string }[]; stars: Record<Star, { name: string; claim: string; text: string }> }> = {
+export const skyCopy: Record<Locale, { title: string; touchTitle: string; stars: Record<Star, { name: string; claim: string; text: string }> }> = {
   en: {
-    title: "Just point, we'll take care of the rest.", label: "Operation",
-    points: [
-      { title: "Departments and projects", text: "Hand us one department or a whole project. We bring the people and the AI systems, and run the work every day." },
-      { title: "Organisations we manage, such as ASL", text: "We run whole organisations too, so you can grow without building every team from scratch." },
-    ],
+    title: "Just point your mouse at a star, we’ll take care of the rest", touchTitle: "Just tap a star, we’ll take care of the rest",
     stars: {
       marketing: { name: "Marketing", claim: "More campaigns out the door, for less.", text: "We plan, make and publish with AI doing the heavy lifting. You launch sooner, spend less on production and put more behind what sells." },
       sales: { name: "Sales", claim: "Answer first. Close sooner.", text: "Every enquiry gets a quick reply, a clear proposal and a follow-up nobody forgets. Your team spends its hours with buyers, not spreadsheets." },
@@ -269,11 +265,7 @@ export const skyCopy: Record<Locale, { title: string; label: string; points: { t
     },
   },
   ar: {
-    title: "أشِر فقط، ونحن نتولّى الباقي.", label: "التشغيل",
-    points: [
-      { title: "الأقسام والمشاريع", text: "سلّمنا قسماً واحداً أو مشروعاً كاملاً. نوفّر الفريق وأنظمة الذكاء الاصطناعي، وندير العمل كل يوم." },
-      { title: "مؤسسات نديرها، مثل ASL", text: "ندير مؤسسات كاملة أيضاً، لتنمو شركتك من دون أن تبني كل فريق من الصفر." },
-    ],
+    title: "أشِر بالفأرة إلى نجمة، ونحن نتولّى الباقي", touchTitle: "المس نجمة، ونحن نتولّى الباقي",
     stars: {
       marketing: { name: "التسويق", claim: "حملات أكثر، بتكلفة أقل.", text: "نخطّط وننتج وننشر، والذكاء الاصطناعي يحمل العبء الأكبر. تنطلق أسرع، وتنفق أقل على الإنتاج، وتستثمر أكثر فيما يبيع." },
       sales: { name: "المبيعات", claim: "كن أول من يردّ، وأسرع من يُتمّ الصفقة.", text: "كل استفسار يلقى رداً سريعاً وعرضاً واضحاً ومتابعة لا تُنسى. يقضي فريقك وقته مع العملاء، لا مع الجداول." },
@@ -288,9 +280,9 @@ export const skyCopy: Record<Locale, { title: string; label: string; points: { t
 };
 
 /** Sport on /operations: the positions on the pitch, from the back to the front; the last one is the handover. */
-export const sportCopy: Record<Locale, { label: string; title: string; intro: string; us: string; them: string; pass: string; plays: { name: string; text: string }[] }> = {
+export const sportCopy: Record<Locale, { title: string; intro: string; us: string; them: string; pass: string; plays: { name: string; text: string }[] }> = {
   en: {
-    label: "Sport", title: "Gameplan began in sport.", intro: "We manage federations, clubs and events in full, with our people beside the client’s own.",
+    title: "Gameplan began in sport", intro: "We manage federations, clubs and events in full, with our people beside the client’s own.",
     us: "Our people", them: "The client’s own", pass: "Pass the ball",
     plays: [
       { name: "Federations", text: "Strategy, governance, finance and high performance." },
@@ -302,7 +294,7 @@ export const sportCopy: Record<Locale, { label: string; title: string; intro: st
     ],
   },
   ar: {
-    label: "الرياضة", title: "بدأت جيم بلان من الرياضة.", intro: "ندير الاتحادات والأندية والفعاليات بالكامل، ويعمل فريقنا جنباً إلى جنب مع فريق العميل.",
+    title: "بدأت جيم بلان من الرياضة", intro: "ندير الاتحادات والأندية والفعاليات بالكامل، ويعمل فريقنا جنباً إلى جنب مع فريق العميل.",
     us: "فريقنا", them: "فريق العميل", pass: "مرّر الكرة",
     plays: [
       { name: "الاتحادات", text: "الاستراتيجية والحوكمة والمالية والأداء الرياضي العالي." },
@@ -320,6 +312,9 @@ export const operationsEnd: Record<Locale, { title: string; cta: string }> = {
   en: { title: "Let’s start building together", cta: "Talk to us" },
   ar: { title: "لنبدأ البناء معاً", cta: "تواصل معنا" },
 };
+
+/** At the foot of the openings of /software, /marketing and /operations. */
+export const scrollHint: Record<Locale, string> = { en: "Scroll down to begin", ar: "مرّر إلى الأسفل لتبدأ" };
 
 /** The opening title of /software, line by line; the two halves stand on either side of the computer. */
 export const softwareTitle: Record<Locale, [string[], string[]]> = {

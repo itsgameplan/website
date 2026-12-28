@@ -194,13 +194,15 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
     // wide windows show the whole painting; the narrower the window, the more sky stands above the stones by the tree
     const narrow = Math.min(1, Math.max(0, (1.3 - w / h) / .75));
     const scale = Math.max(w / (WIDE - 50), (h * (1 - .42 * narrow)) / (TALL - 75));
+    // there the camera also looks further left, so that the gates on the horizon stand well inside the window
+    const left = 370 * narrow;
     const wide = w / scale, tall = h / scale, spare = TALL - 15 - tall;
     view.w = wide; view.h = tall;
-    view.x = Math.min(WIDE - 25 - wide, Math.max(25, 25 + (WIDE - 50 - wide) * .5 * (1 - narrow) + (1230 - wide / 2) * narrow));
+    view.x = Math.min(WIDE - 25 - wide, Math.max(25, 25 + (WIDE - 50 - wide) * .5 * (1 - narrow) + (1230 - wide / 2) * narrow) - left);
     // the desert stands a little lower than painted, which leaves sky for the title; the near stone keeps to the bottom of the window
     view.y = Math.min(spare, -72 + 50 * Math.min(1, Math.max(0, 5 - tall / 173)));
     // the near stone and its wheat step to the left, to leave the middle to the title
-    const shift = 235 * narrow - 85 * (1 - narrow), lift = view.y - spare;
+    const aside = 235 * narrow - 85 * (1 - narrow), shift = aside - left, lift = view.y - spare;
     // the window on the second painting, where the flight ends: all three gates, or the tall one alone on upright windows
     const a = w / h;
     end.w = a < .7 ? 1326 * a : Math.max(960 * a, 1180); end.h = end.w / a;
@@ -213,7 +215,7 @@ export function startDesert(canvas: HTMLCanvasElement, progress: () => number, o
     uWindow.value.set(view.x, view.y, wide, tall); uShift.value.set(shift, lift);
     // upright windows have no room for the near stone: the wheat stands alone there
     uBare.value = narrow < .62 ? 1 : 0;
-    plants.position.set(shift * (shift > 0 ? 1.25 : 1), -lift, 0);
+    plants.position.set(aside * (aside > 0 ? 1.25 : 1), -lift, 0); // the wheat stays with the ground, which leaves more of it in the window
     uFloor.value = -960 - lift;
     lamps[0].set(70 + shift, -850 - lift, 230); lamps[1].set(430 + shift, -960 - lift, 330);
   };

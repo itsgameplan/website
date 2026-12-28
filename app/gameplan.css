@@ -593,6 +593,13 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 30px; margin-top: 38px; }
 .gp-page-actions .gp-primary { margin: 0; gap: 22px; }
 
+/* "Scroll down to begin", at the foot of the first window of /software, /marketing and /operations (components/ui/scroll-hint.tsx) */
+.gp-begin { position: absolute; z-index: 3; top: calc(100svh - 24px); left: 0; right: 0; margin: 0; transform: translateY(-100%); font-family: Inter, sans-serif; font-size: clamp(14px, min(1.1vw, 2svh), 20px); font-weight: 500; line-height: 1.3; text-align: center; color: #fff; text-shadow: 0 0 3px rgba(2,8,26,.9), 0 0 12px rgba(2,8,26,.85); pointer-events: none; }
+.gp-ar .gp-begin { font-family: "IBM Plex Sans Arabic", sans-serif; }
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .gp-begin { opacity: 0; transition: opacity .3s; }
+  .gp-begin[data-on]:not([data-begun]) { opacity: 1; transition: opacity 1s .6s; }
+}
 /* ===== /operations opens in a desert at night (components/sections/operations-hero.tsx, lib/desert-scene.ts) ===== */
 /* one flight: the picture stays in the window while the page scrolls through it. Without scripts, WebGL or motion it is two pictures, one below the other */
 .gp-desert { position: relative; overflow: clip; }
@@ -613,29 +620,26 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
   .gp-desert[data-there]:not([data-flat]) .gp-gates ul { transition-delay: .25s; }
 }
 /* before the gates: the sentence in the open sky on the right, the four kinds of work on the dark sand below */
-.gp-gates h2 { position: absolute; top: 15svh; left: 66%; right: 5%; margin: 0; font-family: Inter, sans-serif; font-size: min(2.15vw, 4.1svh); font-weight: 200; line-height: 1.32; letter-spacing: -.012em; color: var(--gp-cream); text-wrap: pretty; }
+.gp-gates h2 { position: absolute; top: 0; bottom: 0; left: 5%; right: 5%; height: max-content; margin: auto 0; font-family: Inter, sans-serif; font-size: min(2.8vw, 5.6svh); font-weight: 400; line-height: 1.3; letter-spacing: 0; text-align: center; text-transform: uppercase; color: #fff; text-shadow: 0 0 .08em #02081a, 0 0 .2em #02081a, 0 0 .45em rgba(2,8,26,.9), 0 0 .9em rgba(2,8,26,.8); text-wrap: balance; }
 .gp-gates ul { position: absolute; left: 5%; right: 5%; bottom: 7.5svh; display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(16px, 2.4vw, 44px); margin: 0; padding: 0; list-style: none; }
-.gp-gates li { padding-top: 14px; border-top: 1px solid rgba(255,190,84,.55); font-family: Inter, sans-serif; font-size: clamp(15px, min(1.3vw, 2.5svh), 26px); font-weight: 400; line-height: 1.35; color: #ffe2ad; text-shadow: 0 0 12px rgba(2,8,26,.8); }
-.gp-ar .gp-gates h2 { left: 65%; right: 4%; font-family: Alexandria, sans-serif; font-size: min(2vw, 3.8svh); line-height: 1.6; letter-spacing: 0; }
+.gp-gates li { padding-top: 14px; border-top: 1px solid rgba(255,190,84,.55); font-family: Inter, sans-serif; font-size: clamp(13px, min(1.15vw, 2.2svh), 23px); font-weight: 400; line-height: 1.35; text-align: center; text-transform: uppercase; color: #ffe2ad; text-shadow: 0 0 12px rgba(2,8,26,.8); }
+.gp-ar .gp-gates h2 { font-family: Alexandria, sans-serif; font-size: min(2.8vw, 5.6svh); line-height: 1.6; letter-spacing: 0; }
 .gp-ar .gp-gates li { font-family: "IBM Plex Sans Arabic", sans-serif; }
 /* upright windows: the sentence above the tall gate, the work in two columns under it */
 @media (max-aspect-ratio: 9/10) {
-  .gp-gates h2, .gp-ar .gp-gates h2 { top: clamp(98px, 12.5svh, 170px); left: 7%; right: 7%; font-size: min(5.7vw, 2.9svh); text-align: center; }
+  .gp-gates h2, .gp-ar .gp-gates h2 { top: clamp(91px, 12.5svh, 170px); bottom: auto; margin: 0; font-weight: 200; left: 4%; right: 4%; font-size: min(4.4vw, 2.6svh); }
   .gp-gates ul { left: 7%; right: 7%; bottom: 6svh; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
-  .gp-gates li { padding-top: 10px; font-size: min(3.9vw, 20px); }
+  .gp-gates li { padding-top: 10px; font-size: min(3.5vw, 19px); }
 }
 /* the sky: the sentence on one side, the constellation on the other. Pointing anywhere in it reaches for the nearest star */
 .gp-desert .gp-point img { object-position: 50% 50%; }
-.gp-point h2 { position: absolute; top: 13svh; inset-inline-start: 5%; width: 29%; margin: 0; font-family: Inter, sans-serif; font-size: min(3.1vw, 5.6svh); font-weight: 200; line-height: 1.18; letter-spacing: -.018em; color: var(--gp-cream); text-wrap: balance; }
-.gp-point-more { position: absolute; top: 31svh; inset-inline-start: 5%; width: 27%; display: flex; flex-direction: column; font-family: Inter, sans-serif; color: var(--gp-cream); }
-.gp-point-more > strong { display: block; margin-bottom: 12px; font-size: clamp(13px, min(1vw, 1.9svh), 18px); font-weight: 500; color: #ffc873; }
-.gp-point-more ul { margin: 0; padding: 0; list-style: none; }
-.gp-point-more li { padding: 1.5svh 0; border-top: 1px solid rgba(255,190,84,.45); font-size: clamp(14px, min(1.12vw, 1.95svh), 22px); line-height: 1.45; }
-.gp-point-more b { display: block; font-weight: 500; }
-.gp-point-more p { margin: 3px 0 0; color: rgba(245,242,233,.78); text-wrap: pretty; }
-.gp-point-star { min-height: 13.4em; margin: 0 0 2.5svh; font-size: clamp(14px, min(1.2vw, 2.05svh), 24px); line-height: 1.5; }
+.gp-point h2 { position: absolute; bottom: 54svh; inset-inline-start: 5%; width: 32%; margin: 0; font-family: Inter, sans-serif; font-size: min(2.75vw, 5.2svh); font-weight: 200; line-height: 1.16; letter-spacing: -.012em; text-transform: uppercase; color: var(--gp-cream); text-wrap: balance; }
+.gp-point-touch { display: none; }
+@media (hover: none) and (pointer: coarse) { .gp-point-touch { display: inline; } .gp-point-mouse { display: none; } }
+.gp-point-star { position: absolute; top: 51svh; inset-inline-start: 5%; width: 29%; font-family: Inter, sans-serif; font-size: clamp(14px, min(1.3vw, 2.4svh), 27px); line-height: 1.5; color: var(--gp-cream); }
 .gp-point-star small { display: block; font-size: .92em; font-weight: 500; color: #ffc873; }
-.gp-point-star b { margin: 4px 0 8px; font-size: 1.75em; font-weight: 300; line-height: 1.2; letter-spacing: -.012em; color: #ffe2ad; text-wrap: balance; }
+.gp-point-star b { display: block; margin: 4px 0 8px; font-size: 1.75em; font-weight: 300; line-height: 1.2; letter-spacing: -.012em; color: #ffe2ad; text-wrap: balance; }
+.gp-point-star p { margin: 0; color: rgba(245,242,233,.82); text-wrap: pretty; }
 .gp-stars { position: absolute; top: 17svh; bottom: 17svh; inset-inline-end: 11%; width: 48%; }
 .gp-stars svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .gp-stars svg + svg { display: none; }
@@ -656,12 +660,12 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-star:focus-visible { outline: 1.5px solid #ffc873; outline-offset: 2px; border-radius: 50%; }
 .gp-ar .gp-point h2 { font-family: Alexandria, sans-serif; font-size: min(2.8vw, 5.2svh); line-height: 1.45; letter-spacing: 0; }
 .gp-ar .gp-point-star b { letter-spacing: 0; line-height: 1.4; }
-.gp-ar .gp-point-more, .gp-ar .gp-star span { font-family: "IBM Plex Sans Arabic", sans-serif; }
+.gp-ar .gp-point-star, .gp-ar .gp-star span { font-family: "IBM Plex Sans Arabic", sans-serif; }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .gp-desert:not([data-flat]) .gp-point { transform: translateY(-130%); }
-  .gp-desert:not([data-flat]) :is(.gp-point h2, .gp-point-more, .gp-star span) { opacity: 0; transition: opacity .35s, color .3s; }
-  .gp-desert[data-up]:not([data-flat]) :is(.gp-point h2, .gp-point-more, .gp-star span) { opacity: 1; transition: opacity 1s, color .3s; }
-  .gp-desert[data-up]:not([data-flat]) .gp-point-more { transition-delay: .25s; }
+  .gp-desert:not([data-flat]) :is(.gp-point h2, .gp-point-star, .gp-star span) { opacity: 0; transition: opacity .35s, color .3s; }
+  .gp-desert[data-up]:not([data-flat]) :is(.gp-point h2, .gp-point-star, .gp-star span) { opacity: 1; transition: opacity 1s, color .3s; }
+  .gp-desert[data-up]:not([data-flat]) .gp-point-star { transition-delay: .25s; }
   .gp-desert:not([data-flat]) .gp-stars line:not(.gp-stars-reach) { stroke-dashoffset: 1; transition: stroke-dashoffset .3s, stroke .3s; }
   .gp-desert[data-up]:not([data-flat]) .gp-stars line:not(.gp-stars-reach) { stroke-dashoffset: 0; transition: stroke-dashoffset .5s calc(var(--i) * .16s) ease-in-out, stroke .3s; }
   .gp-point-star > div { animation: gp-star-tell .5s cubic-bezier(.16, 1, .3, 1); }
@@ -671,8 +675,8 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 @keyframes gp-star-twinkle { 50% { opacity: .68; } }
 /* upright windows: the sentence, the constellation in its own upright shape, and the words under it */
 @media (max-aspect-ratio: 9/10) {
-  .gp-point h2, .gp-ar .gp-point h2 { top: clamp(98px, 12.5svh, 170px); left: 7%; right: 7%; width: auto; font-size: min(5.1vw, 3svh); text-align: center; }
-  .gp-stars { top: 21svh; bottom: 53svh; left: 9%; right: 9%; width: auto; }
+  .gp-point h2, .gp-ar .gp-point h2 { top: clamp(91px, 12.5svh, 170px); bottom: auto; left: 7%; right: 7%; width: auto; font-size: min(5.6vw, 3svh); text-align: center; }
+  .gp-stars { top: 30svh; bottom: 37svh; left: 9%; right: 9%; width: auto; }
   .gp-stars svg { display: none; }
   .gp-stars svg + svg { display: block; }
   .gp-star { left: var(--ux); top: var(--uy); }
@@ -680,11 +684,9 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
   .gp-star span { font-size: min(3.7vw, 20px); }
   .gp-star[data-side="below"] span { top: calc(100% - 8px); }
   .gp-star[data-side="right"] span { left: calc(100% - 3px); }
-  .gp-point-more { top: 53svh; left: 7%; right: 7%; width: auto; }
-  .gp-point-star { min-height: 9.6em; margin: 0 0 1.4svh; font-size: min(3.7vw, 1.75svh); line-height: 1.42; }
-  .gp-point-star b { margin: 2px 0 4px; font-size: 1.5em; }
-  .gp-point-more > strong { margin-bottom: 7px; }
-  .gp-point-more li { padding: .8svh 0; font-size: min(3.5vw, 1.65svh); line-height: 1.38; }
+  .gp-point-star { top: 69svh; left: 7%; right: 7%; width: auto; font-size: min(4vw, 1.95svh); line-height: 1.45; text-align: center; }
+  .gp-point-star b { margin: 2px 0 5px; font-size: 1.5em; }
+  .gp-point-star p { text-wrap: balance; }
 }
 /* the pitch: the text on one side, six positions on the grass on the other. Pixel positions come from lib/pitch-frame.ts */
 .gp-sport { --fall: 7px 6px; }
@@ -717,10 +719,9 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-ball canvas { display: block !important; position: static !important; width: 100% !important; height: 100% !important; margin: 0 !important; opacity: 1 !important; -webkit-mask: none !important; mask: none !important; }
 .gp-sport-text, .gp-sport-now { position: absolute; z-index: 1; inset-inline-start: 5%; width: 26%; font-family: Inter, sans-serif; color: var(--gp-cream); }
 .gp-sport-text { top: 17svh; }
-.gp-sport-text small { font-size: clamp(13px, min(1.05vw, 1.9svh), 19px); font-weight: 500; color: #ffc873; }
-.gp-sport-text h2 { margin: 6px 0 2svh; font-family: Inter, sans-serif; font-size: min(3.1vw, 5.6svh); font-weight: 200; line-height: 1.15; letter-spacing: -.018em; text-wrap: balance; }
+.gp-sport-text h2 { margin: 0 0 2svh; font-family: Inter, sans-serif; font-size: min(2.9vw, 5.4svh); font-weight: 200; line-height: 1.15; letter-spacing: -.012em; text-transform: uppercase; text-wrap: balance; }
 .gp-sport-text p, .gp-sport-now p { margin: 0; font-size: clamp(15px, min(1.25vw, 2.25svh), 24px); line-height: 1.5; color: rgba(245,242,233,.86); text-wrap: pretty; }
-.gp-sport-text .gp-sport-who { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 2svh; font-size: clamp(13px, min(1vw, 1.8svh), 18px); --man: 13px; --fall: 0 0; }
+.gp-sport-who { position: absolute; translate: -50% calc(-100% - 1.6svh); display: flex; gap: 22px; margin: 0; padding: 7px 18px; border-radius: 99px; background: rgba(5,10,24,.62); font-family: Inter, sans-serif; font-size: clamp(13px, min(1.05vw, 1.9svh), 19px); font-weight: 500; line-height: 1.3; white-space: nowrap; color: var(--gp-cream); pointer-events: none; --man: 13px; --fall: 0 0; }
 .gp-sport-who span { display: inline-flex; align-items: center; gap: 8px; }
 .gp-sport-now { top: 60svh; }
 .gp-sport-now > div { min-height: 13svh; }
@@ -729,16 +730,16 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-sport-now button:hover { background: #ffc873; color: #1b1204; }
 .gp-sport-now button:focus-visible { outline: 2px solid #ffc873; outline-offset: 3px; }
 .gp-ar .gp-sport-now button svg { scale: -1 1; }
-.gp-ar :is(.gp-sport-text, .gp-sport-now), .gp-ar .gp-spot span, .gp-ar .gp-sport-now button { font-family: "IBM Plex Sans Arabic", sans-serif; }
+.gp-ar :is(.gp-sport-text, .gp-sport-now, .gp-sport-who), .gp-ar .gp-spot span, .gp-ar .gp-sport-now button { font-family: "IBM Plex Sans Arabic", sans-serif; }
 .gp-ar .gp-sport-text h2 { font-family: Alexandria, sans-serif; font-size: min(2.7vw, 5svh); line-height: 1.45; letter-spacing: 0; }
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .gp-desert:not([data-flat]) .gp-sport { pointer-events: none; }
   .gp-desert[data-down]:not([data-flat]) .gp-sport { pointer-events: auto; }
   .gp-desert:not([data-flat]) .gp-sport-ground { display: none; }
-  .gp-desert:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-play svg, .gp-ball, .gp-sport-field)::after { transition: opacity .6s; }
-  .gp-desert:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-play svg, .gp-ball) { opacity: 0; transition: opacity .3s; }
+  .gp-desert:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-who, .gp-sport-play svg, .gp-ball, .gp-sport-field)::after { transition: opacity .6s; }
+  .gp-desert:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-who, .gp-sport-play svg, .gp-ball) { opacity: 0; transition: opacity .3s; }
   .gp-desert:not([data-flat]):not([data-down]) .gp-sport-field::after { opacity: 0; }
-  .gp-desert[data-down]:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-play svg, .gp-ball) { opacity: 1; transition: opacity .9s .2s; }
+  .gp-desert[data-down]:not([data-flat]) :is(.gp-sport-text, .gp-sport-now, .gp-sport-who, .gp-sport-play svg, .gp-ball) { opacity: 1; transition: opacity .9s .2s; }
   .gp-desert:not([data-flat]) .gp-spot { scale: 0; transition: scale .25s; }
   .gp-desert[data-down]:not([data-flat]) .gp-spot { scale: 1; transition: scale .6s calc(var(--i) * .08s) cubic-bezier(.2, 1.4, .4, 1); }
   .gp-sport-pass { animation: gp-sport-pass .55s ease-out; }
@@ -748,12 +749,11 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 /* upright windows: the pitch stands on end between the text and the position that has the ball */
 @media (max-aspect-ratio: 9/10) {
   .gp-sport-field::after, .gp-ar .gp-sport-field::after { background: linear-gradient(rgba(5,10,24,.88) 18%, transparent 32%, transparent 72%, rgba(5,10,24,.88) 82%); }
-  .gp-sport-text, .gp-sport-now { left: 7%; right: 7%; width: auto; }
+  .gp-sport-text, .gp-sport-now { left: 7%; right: 7%; width: auto; text-align: center; }
   .gp-sport-text { top: clamp(88px, 11svh, 150px); }
-  .gp-sport-text small { display: none; }
-  .gp-sport-text h2, .gp-ar .gp-sport-text h2 { margin: 0 0 .6svh; font-size: min(6.4vw, 3.3svh); }
+  .gp-sport-text h2, .gp-ar .gp-sport-text h2 { margin: 0 0 .6svh; font-size: min(5.7vw, 3svh); }
   .gp-sport-text p, .gp-sport-now p { font-size: min(3.8vw, 1.8svh); line-height: 1.42; }
-  .gp-sport-text .gp-sport-who { margin-top: .7svh; font-size: min(3.4vw, 1.6svh); --man: 11px; }
+  .gp-sport-who { translate: -50% calc(-100% - .9svh); gap: 16px; padding: 4px 13px; font-size: min(3.4vw, 1.6svh); --man: 11px; }
   .gp-sport-now { top: 80svh; }
   .gp-sport-now > div { min-height: 9svh; }
   .gp-sport-now b { margin-bottom: 2px; font-size: min(5.4vw, 2.6svh); }
@@ -1123,7 +1123,8 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-content dd { margin: 4px 0 0; font-size: clamp(14px, 1.02vw, 16px); line-height: 1.45; }
 @media (max-width: 860px), (max-aspect-ratio: 1/1) {
   .gp-content, .gp-ar .gp-content { align-items: end; justify-items: stretch; padding: 0 22px 26px; background-image: url(/services/marketing-paper-tall.webp); }
-  .gp-content > div { width: auto; }
+  .gp-content::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 34%, rgba(2,38,46,.9) 56%); }
+  .gp-content > div { position: relative; width: auto; }
   .gp-content h2 { font-size: min(14vw, 6svh); }
   .gp-ar .gp-content h2 { font-size: min(11vw, 4.8svh); }
   .gp-content p { margin-top: 1.2svh; font-size: clamp(14px, 1.7svh, 19px); line-height: 1.45; }
@@ -1152,7 +1153,7 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .gp-people p { margin: 0; font-size: min(17cqw, 18svh); line-height: 1; text-wrap: balance; }
 .gp-ar .gp-people p { font-size: min(14cqw, 14svh); line-height: 1.42; }
 @media (max-width: 860px), (max-aspect-ratio: 1/1) {
-  .gp-people, .gp-ar .gp-people { justify-content: end; padding: 0 22px 22px; background: #5d7489 url(/services/marketing-influencers-tall.webp) center top / cover; }
+  .gp-people, .gp-ar .gp-people { justify-content: end; padding: 0 22px 60px; background: #5d7489 url(/services/marketing-influencers-tall.webp) center top / cover; }
   .gp-people::before, .gp-ar .gp-people::before { transform: none; background: linear-gradient(transparent 52%, rgba(9,22,34,.86) 84%); }
   .gp-people > div { width: 100%; }
   .gp-people h1 { margin-bottom: 1.4svh; }
@@ -1229,6 +1230,7 @@ html.lenis, .lenis.lenis-smooth { scroll-behavior: auto !important; }
   .gp-prism[data-fading]:not([data-flat]) .gp-people h1 span { animation: gp-fade 2.8s ease-in-out forwards; }
   .gp-prism[data-told]:not([data-flat]) .gp-people h1 span { animation-duration: .5s; }
   .gp-prism:not([data-flat]) .gp-people :is(h1, p) { --in: clamp(0, (var(--go) - var(--at)) * 14, 1); opacity: var(--in); transform: translateY(calc((1 - var(--in)) * 34px)); }
+  .gp-prism:not([data-flat]) .gp-content::before { opacity: clamp(0, (var(--go) - 2.5) * 10, 1); }
   .gp-prism:not([data-flat]) .gp-content :is(h2, p, dl > div) { --in: clamp(0, (var(--go) - var(--at)) * 14, 1); opacity: var(--in); transform: translateY(calc((1 - var(--in)) * 34px)); }
   .gp-prism:not([data-flat]) .gp-chosen :is(h2, p, li) { --in: clamp(0, (var(--go) - var(--at)) * 14, 1); opacity: var(--in); transform: translateY(calc((1 - var(--in)) * 34px)); }
 }

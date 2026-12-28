@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Constellation } from "@/components/sections/constellation";
 import { SportPitch } from "@/components/sections/sport-pitch";
+import { ScrollHint } from "@/components/ui/scroll-hint";
 import { gatesCopy, operationsEnd, operationsTitle } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
 import { tilt } from "@/lib/pitch-frame";
@@ -80,6 +81,7 @@ export function OperationsHero({ locale }: { locale: Locale }) {
   return (
     <section ref={root} className="gp-desert" style={{ "--way": WAY.length } as CSSProperties} data-shown={shown || undefined} data-there={there || undefined} data-up={up || undefined} data-down={down || undefined} data-ended={ended || undefined} data-flat={failed || undefined}>
       <canvas ref={canvas} aria-hidden="true" />
+      <ScrollHint locale={locale} on={shown || failed} />
       <div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/services/operations-still.webp" alt="" loading="lazy" />

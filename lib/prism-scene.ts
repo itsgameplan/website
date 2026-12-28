@@ -403,7 +403,7 @@ export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, on
     const view = pan(w, h);
     const into = smooth(INTO[0], INTO[1], go), flat = w > h && w > 860;
     // how much larger the gap has to become for the river to fill it; `near` is the river's own scale, 1 when one has arrived
-    const units = flat ? 1000 : 1400, eye = { x: flat ? -.21 * w / h : .02, y: flat ? .52 : .27 };
+    const units = flat ? 1000 : 1400, eye = { x: flat ? -.21 * w / h : -.05, y: flat ? .52 : .27 };
     const most = (GAP.right - GAP.left) / units / (.0106 * view.block), zoom = Math.pow(most, into), near = zoom / most;
     const between = (a: number, b: number) => smooth(Math.log(a), Math.log(b), Math.log(zoom));
     // the panels turn to paper once the golden and the blue one fill the window, in the shares the mountain and the teal will have
@@ -450,7 +450,7 @@ export function startPrism(canvas: HTMLCanvasElement, { progress, onProgress, on
       paper.set("uSize", canvas.width, canvas.height); paper.set("uDot", dot); paper.set("uGrit", 0); paper.set("uTime", t);
       // the boat ends up left of the words, or above them
       paper.set("uEye", middle.x - axis, middle.y + rise * 2.2);
-      paper.set("uUnits", units); paper.set("uSweep", flat ? 0 : 480 + 770 * w / h);
+      paper.set("uUnits", units);
       paper.set("uZoom", near * (1 + .05 * smooth(INTO[1], 2.95, go))); paper.set("uAmp", between(3, 17));
       paper.set("uMid", between(1.3, 4)); paper.set("uSide", side);
       paper.set("uMove", now.x * 13, now.y * 9 + Math.max(0, go - INTO[1]) * 40);

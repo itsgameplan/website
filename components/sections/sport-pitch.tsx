@@ -5,7 +5,7 @@ import { type CSSProperties, type Ref, useCallback, useEffect, useRef, useState 
 import { sportCopy } from "@/i18n/service-pages";
 import type { Locale } from "@/i18n/translations";
 import { drawBall, roll, START_TURN } from "@/lib/football";
-import { DAWN, DETAIL, type Frame, onScreen, pitchFrame } from "@/lib/pitch-frame";
+import { DAWN, DETAIL, type Frame, onScreen, PITCH, pitchFrame } from "@/lib/pitch-frame";
 
 /** Where the ball is played, from the back to the front, on the ground of lib/pitch-frame.ts. */
 const SPOTS: [number, number][] = [[425, 473], [628, 306], [684, 640], [850, 473], [1040, 306], [1236, 473]];
@@ -70,6 +70,8 @@ export function SportPitch({ locale, ref, onReach }: { locale: Locale; ref: Ref<
 
   const pass = (i: number) => setPlay((now) => (now.on === i ? now : { on: i, from: now.on }));
   const at = SPOTS.map((spot) => (view ? onScreen(view.frame, view.w, view.h, ...spot) : [0, 0]));
+  // the legend stands over the middle of the pitch's upper edge
+  const legend = view ? onScreen(view.frame, view.w, view.h, ...(view.frame.turned ? [PITCH.right, (PITCH.top + PITCH.bottom) / 2] : [(PITCH.left + PITCH.right) / 2, PITCH.top]) as [number, number]) : [0, 0];
   const ground = view && (({ frame: f, w, h }) => ({
     width: DAWN.wide / f.unit, height: DAWN.tall / f.unit,
     transform: f.turned ? `matrix(0, -1, 1, 0, ${(-DAWN.top - f.y) / f.unit + w / 2}, ${(DAWN.left + f.x) / f.unit + h / 2})` : `translate(${(-DAWN.left - f.x) / f.unit + w / 2}px, ${(-DAWN.top - f.y) / f.unit + h / 2}px)`,
@@ -97,14 +99,13 @@ export function SportPitch({ locale, ref, onReach }: { locale: Locale; ref: Ref<
               <i className="gp-us" /><i className="gp-them" /><span>{play.name}</span>
             </button>
           ))}
+          <p className="gp-sport-who" style={{ left: legend[0], top: legend[1] }} aria-hidden="true"><span><i className="gp-us" />{t.us}</span><span><i className="gp-them" />{t.them}</span></p>
           <div ref={ball} className="gp-ball" aria-hidden="true"><canvas /></div>
         </div>
       </div>
       <div className="gp-sport-text">
-        <small>{t.label}</small>
         <h2>{t.title}</h2>
         <p>{t.intro}</p>
-        <p className="gp-sport-who" aria-hidden="true"><span><i className="gp-us" />{t.us}</span><span><i className="gp-them" />{t.them}</span></p>
       </div>
       <div className="gp-sport-now">
         <div aria-live="polite"><div key={on}><b>{t.plays[on].name}</b><p>{t.plays[on].text}</p></div></div>
