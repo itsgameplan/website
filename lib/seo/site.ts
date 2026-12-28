@@ -2,7 +2,7 @@ import { locales, type Locale } from "@/i18n/translations";
 
 /**
  * Single source of truth for the public site: its origin, the company profile used by metadata and
- * structured data, and the list of public pages. Only verified facts live here (see docs/seo-geo/ENTITY_GRAPH.md).
+ * structured data, and the list of public pages. Positioning follows the owner's current direction.
  */
 export const PRODUCTION_ORIGIN = "https://www.itsgameplan.com";
 
@@ -21,17 +21,17 @@ export const COMPANY = {
   /** official profiles, as linked from the site footer */
   sameAs: ["https://www.instagram.com/gameeplan/", "https://www.linkedin.com/company/gameeplan/"],
   description: {
-    en: "Gameplan builds, backs and advises ambitious businesses. Its Venture Program backs founders with capital, services or both in exchange for equity, and its Advisory practice runs strategy, product and tech, brand, partnerships and events for institutions, companies and sports federations.",
-    ar: "جيم بلان تبني الشركات الطموحة وتدعمها وتقدّم لها الاستشارات. برنامج المشاريع يدعم المؤسسين بالتمويل أو الخدمات أو كليهما مقابل حصة، واستشارات جيم بلان تدير الاستراتيجية والمنتج والتقنية والعلامة والشراكات والفعاليات للمؤسسات والشركات والاتحادات الرياضية.",
+    en: "Gameplan builds custom AI software and AI-powered marketing engines for companies across industries. It advises established businesses on modernising operations and technology, with the goal of reducing costs and increasing output.",
+    ar: "تبني جيم بلان برمجيات مخصصة مدعومة بالذكاء الاصطناعي وأنظمة تسويق للشركات في قطاعات مختلفة. وتقدّم استشارات للشركات القائمة لتحديث العمليات والتقنية بهدف خفض التكاليف وزيادة الإنتاج.",
   },
   areaServed: { en: "Middle East and North Africa", ar: "الشرق الأوسط وشمال أفريقيا" },
   /** what the company helps with, for search engines */
   expertise: {
-    en: ["Strategy", "Governance & operations", "Marketing & content", "Partnerships & sponsorship", "Product launch", "Commercial & sales", "Events"],
-    ar: ["الاستراتيجية", "الحوكمة والعمليات", "التسويق والمحتوى", "الشراكات والرعاية", "إطلاق المنتجات", "المبيعات والتطوير التجاري", "الفعاليات"],
+    en: ["Custom AI software", "AI-powered marketing", "Business modernisation", "Operations advisory", "Technology advisory", "Data & dashboards"],
+    ar: ["برمجيات ذكاء اصطناعي مخصصة", "التسويق المدعوم بالذكاء الاصطناعي", "تحديث الشركات", "استشارات العمليات", "استشارات التقنية", "البيانات ولوحات المتابعة"],
   },
-  /** companies shown on the site as built with Gameplan (no ownership claim is made) */
-  ventures: [
+  /** companies shown as examples of Gameplan's work; no ownership claim is made */
+  workExamples: [
     { name: "Momentum", url: "https://momentumhydrate.com/" },
     { name: "ASL", url: "https://aslbullion.com/" },
     { name: "Cairo Tech" },
@@ -41,7 +41,6 @@ export const COMPANY = {
 /** Every public page that has its own URL in both languages. */
 export const PUBLIC_PAGES = {
   home: { slug: "", lastModified: "2026-12-12", priority: 1 },
-  solutions: { slug: "build-my-solution", lastModified: "2026-12-25", priority: 0.8 },
   verticals: { slug: "verticals", lastModified: "2026-12-12", priority: 0.7 },
   contact: { slug: "contact", lastModified: "2026-12-12", priority: 0.6 },
 } as const;

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ServicePage } from "@/components/service-page";
+import { SoftwarePage } from "@/components/software-page";
 import { siteNav } from "@/i18n/site-nav";
 import { dictionaries, hasLocale } from "@/i18n/translations";
 import { NOINDEX } from "@/lib/seo/metadata";
 
-/** Kept out of search results while the text is a placeholder (see i18n/service-pages.ts). */
+/** This route currently remains excluded from search results. */
 export async function generateMetadata({ params }: PageProps<"/[lang]/software">): Promise<Metadata> {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
@@ -16,5 +16,5 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/software">
 export default async function Page({ params }: PageProps<"/[lang]/software">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
-  return <ServicePage locale={lang} t={dictionaries[lang]} page="software" />;
+  return <SoftwarePage locale={lang} t={dictionaries[lang]} />;
 }

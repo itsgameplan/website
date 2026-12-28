@@ -13,7 +13,6 @@ export const REDIRECTS: RedirectRule[] = [
   { source: "/venture-program", destination: "/en/contact", permanent: true },
   { source: "/advisory", destination: "/en/contact", permanent: true },
   // current pages requested without a language
-  { source: "/build-my-solution", destination: "/en/build-my-solution", permanent: true },
   { source: "/verticals", destination: "/en/verticals", permanent: true },
   { source: "/client", destination: "/en/client", permanent: true },
   { source: "/contact", destination: "/en/contact", permanent: true },

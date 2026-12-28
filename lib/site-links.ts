@@ -14,8 +14,8 @@ export const WEB3FORMS_KEY = process.env.NEXT_PUBLIC_WEB3FORMS_KEY ?? "";
 export const SERVICE_PAGES = ["marketing", "software", "operations"] as const;
 export type ServicePage = (typeof SERVICE_PAGES)[number];
 
-export type SitePage = ServicePage | "contact" | "verticals" | "solutions" | "client";
-const PAGE_SLUGS: Record<SitePage, string> = { marketing: "marketing", software: "software", operations: "operations", contact: "contact", verticals: "verticals", solutions: "build-my-solution", client: "client" };
+export type SitePage = ServicePage | "contact" | "verticals" | "client";
+const PAGE_SLUGS: Record<SitePage, string> = { marketing: "marketing", software: "software", operations: "operations", contact: "contact", verticals: "verticals", client: "client" };
 
 /** The standalone pages, e.g. /en/marketing, /ar/contact. */
 export const pagePath = (locale: Locale, page: SitePage) => `/${locale}/${PAGE_SLUGS[page]}`;

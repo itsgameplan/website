@@ -28,3 +28,7 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+## Website copy
+
+Use `docs/brand/Gameplan-Voice-Guide.md` when writing or editing public website copy in English or Arabic. Its current positioning section supersedes the older draft examples. The user's current positioning is authoritative: Gameplan builds custom AI software and AI-powered marketing engines, advises companies on modernising operations and technology, and uses the company lineup as examples of work.

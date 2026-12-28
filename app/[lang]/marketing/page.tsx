@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ServicePage } from "@/components/service-page";
+import { PageShell } from "@/components/page-shell";
+import { MarketingHero } from "@/components/sections/marketing-hero";
 import { siteNav } from "@/i18n/site-nav";
 import { dictionaries, hasLocale } from "@/i18n/translations";
 import { NOINDEX } from "@/lib/seo/metadata";
 
-/** Kept out of search results while the text is a placeholder (see i18n/service-pages.ts). */
+/** This route currently remains excluded from search results. */
 export async function generateMetadata({ params }: PageProps<"/[lang]/marketing">): Promise<Metadata> {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
@@ -16,5 +17,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/marketing"
 export default async function Page({ params }: PageProps<"/[lang]/marketing">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
-  return <ServicePage locale={lang} t={dictionaries[lang]} page="marketing" />;
+  return (
+    <PageShell locale={lang} t={dictionaries[lang]} page="marketing">
+      <MarketingHero locale={lang} />
+    </PageShell>
+  );
 }

@@ -46,9 +46,10 @@ export function ScrollStripes({ bar }: { bar: RefObject<HTMLElement | null> }) {
       }
     };
     const ask = () => { frame ||= requestAnimationFrame(draw); };
-    // full once the reader is in the last section: when it fills the window, or the footer is next to come in
+    // full once the reader is in the last section: when it fills the window, or the footer is next to come in.
+    // a page that ends in a scene held in place while it plays (/software) has no such section: there, the footer alone decides
     const measure = () => {
-      const footer = document.querySelector(".gp-site-footer"), last = [...document.querySelectorAll("main > section")].at(-1);
+      const footer = document.querySelector(".gp-site-footer"), last = document.querySelector("main > section:last-child");
       const topOf = (el: Element) => el.getBoundingClientRect().top + window.scrollY;
       end = (footer ? topOf(footer) : document.documentElement.scrollHeight) - window.innerHeight;
       const start = last ? topOf(last) : 0;

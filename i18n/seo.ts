@@ -8,45 +8,35 @@ import type { PublicPage } from "@/lib/seo/site";
 export const seoCopy: Record<Locale, Record<PublicPage, { title: string; description: string; crumb: string }>> = {
   en: {
     home: {
-      title: "Gameplan | Venture Building, Technology & Advisory",
-      description: "Gameplan builds, backs and advises ambitious businesses across MENA through its Venture Program for founders and its Advisory practice for organisations.",
+      title: "Gameplan | Custom AI Software, Marketing & Advisory",
+      description: "Gameplan builds custom AI software and marketing engines for companies across industries, and advises established businesses on modernising operations and technology.",
       crumb: "Home",
     },
-    solutions: {
-      title: "Build My Solution: Custom Apps, Data & Products | Gameplan",
-      description: "Tell Gameplan what you need and its own team builds it around you: apps and platforms, data dashboards, products and brand, from the first brief to launch.",
-      crumb: "Build My Solution",
-    },
     verticals: {
-      title: "Sport Verticals: Federations, Campaigns & Sponsorship | Gameplan",
-      description: "Gameplan's heritage in sport: managing federations and institutions across MENA, sports election campaigns, specialist projects and athlete sponsorship.",
-      crumb: "Our Verticals",
+      title: "Sport Programmes, Campaigns & Sponsorship | Gameplan",
+      description: "Explore Gameplan's work with sports federations and institutions across MENA, election campaigns, specialist projects and athlete sponsorship.",
+      crumb: "Our Work in Sport",
     },
     contact: {
       title: "Contact Gameplan | Start a Conversation",
-      description: "Tell Gameplan about your idea, challenge or project. Reach the Venture Program and Advisory teams through the form or by email.",
+      description: "Tell Gameplan what you want to build, what you've tried and where you need help. Choose a topic in the contact form or send your brief by email.",
       crumb: "Contact",
     },
   },
   ar: {
     home: {
-      title: "جيم بلان | بناء المشاريع والتقنية والاستشارات",
-      description: "جيم بلان تبني الشركات الطموحة وتدعمها وتقدّم لها الاستشارات في الشرق الأوسط وشمال أفريقيا، عبر برنامج المشاريع للمؤسسين وخدمات الاستشارات للمؤسسات.",
+      title: "جيم بلان | برمجيات ذكاء اصطناعي وتسويق واستشارات",
+      description: "تبني جيم بلان برمجيات ذكاء اصطناعي وأنظمة تسويق مخصصة لشركات في قطاعات مختلفة، وتساعد الشركات القائمة على تحديث عملياتها وتقنياتها.",
       crumb: "الرئيسية",
     },
-    solutions: {
-      title: "ابنِ حلّك: تطبيقات وبيانات ومنتجات مخصصة | جيم بلان",
-      description: "أخبر جيم بلان بما تحتاجه وفريقها يبنيه لك: تطبيقات ومنصات ولوحات بيانات ومنتجات وعلامة تجارية، من الموجز الأول حتى الإطلاق والتشغيل.",
-      crumb: "ابنِ حلّك",
-    },
     verticals: {
-      title: "قطاعاتنا الرياضية: الاتحادات والحملات والرعاية | جيم بلان",
-      description: "إرث جيم بلان في الرياضة: إدارة الاتحادات والمؤسسات في الشرق الأوسط وشمال أفريقيا، والحملات الانتخابية الرياضية، والمشاريع المتخصصة ورعاية الرياضيين.",
-      crumb: "قطاعات عملنا",
+      title: "البرامج والحملات والرعاية الرياضية | جيم بلان",
+      description: "تعرّف على عمل جيم بلان مع الاتحادات والمؤسسات الرياضية في المنطقة، والحملات الانتخابية والمشاريع المتخصصة ورعاية الرياضيين.",
+      crumb: "عملنا في الرياضة",
     },
     contact: {
       title: "تواصل مع جيم بلان | ابدأ المحادثة",
-      description: "أخبرنا عن فكرتك أو تحديك أو مشروعك. تواصل مع فريقي برنامج المشاريع والاستشارات في جيم بلان عبر النموذج أو البريد الإلكتروني.",
+      description: "أخبر جيم بلان بما تريد بناءه، وما جرّبته، وأين تحتاج إلى المساعدة. اختر موضوعاً في نموذج التواصل أو أرسل موجزك بالبريد الإلكتروني.",
       crumb: "تواصل معنا",
     },
   },

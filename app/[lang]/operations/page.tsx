@@ -5,7 +5,7 @@ import { siteNav } from "@/i18n/site-nav";
 import { dictionaries, hasLocale } from "@/i18n/translations";
 import { NOINDEX } from "@/lib/seo/metadata";
 
-/** Kept out of search results while the text is a placeholder (see i18n/service-pages.ts). */
+/** This route currently remains excluded from search results. */
 export async function generateMetadata({ params }: PageProps<"/[lang]/operations">): Promise<Metadata> {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();

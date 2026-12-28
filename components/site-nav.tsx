@@ -11,7 +11,7 @@ import type { Dictionary, Locale } from "@/i18n/translations";
 import { SERVICE_PAGES, pagePath, type SitePage } from "@/lib/site-links";
 
 type NavPage = "home" | SitePage;
-const PAGES: Exclude<NavPage, "client" | "verticals">[] = ["home", "solutions", ...SERVICE_PAGES, "contact"];
+const PAGES: Exclude<NavPage, "client" | "verticals">[] = ["home", ...SERVICE_PAGES, "contact"];
 const hrefOf = (locale: Locale, page: NavPage) => (page === "home" ? `/${locale}` : pagePath(locale, page));
 
 /** What only the home page adds to the bar: the logo glides to the top, and the click sound. */

@@ -114,17 +114,17 @@ export const briefForms: Record<Locale, { ui: BriefUi } & Record<BriefKind, Brie
       stepPick: "PICK WHAT FITS",
     },
     contact: {
-      title: "LET'S",
-      accent: "TALK.",
-      intro: "Pick a topic, add your details, and we'll write the message for you.",
+      title: "WHAT ARE YOU",
+      accent: "WORKING ON?",
+      intro: "Tell us what needs to work better in your software, marketing or operations. Pick a topic and add a note below.",
       subject: "Hello from the Gameplan website",
       phoneFor: ["call", "whatsapp"],
       groups: [
         {
           id: "topic", label: "What's it about?", template: "I'm getting in touch about {x}.",
           choices: [
-            { id: "venture", label: "Venture Program", say: "the Venture Program" }, { id: "advisory", label: "Advisory", say: "Gameplan Advisory" },
-            { id: "partner", label: "Partnership", say: "a partnership" }, { id: "press", label: "Press", say: "a press enquiry" },
+            { id: "software", label: "Custom AI software", say: "custom AI software" }, { id: "marketing", label: "AI marketing engine", say: "an AI-powered marketing engine" },
+            { id: "advisory", label: "Operations & tech advisory", say: "operations and technology advisory" }, { id: "partner", label: "Partnership", say: "a partnership" }, { id: "press", label: "Press", say: "a press enquiry" },
             { id: "careers", label: "Careers", say: "working at Gameplan" }, { id: "other", label: "Something else", say: "something else" },
           ],
         },
@@ -178,17 +178,17 @@ export const briefForms: Record<Locale, { ui: BriefUi } & Record<BriefKind, Brie
       stepPick: "اختر ما يناسبك",
     },
     contact: {
-      title: "لنتحدث",
-      accent: "معاً.",
-      intro: "اختر الموضوع وأضف بياناتك، وسنكتب الرسالة نيابة عنك.",
+      title: "على ماذا",
+      accent: "تعمل؟",
+      intro: "أخبرنا بما يحتاج إلى تطوير في برمجياتك أو تسويقك أو عملياتك. اختر موضوعاً وأضف ملاحظة أدناه.",
       subject: "مرحباً من موقع جيم بلان",
       phoneFor: ["call", "whatsapp"],
       groups: [
         {
           id: "topic", label: "ما الموضوع؟", template: "أتواصل معكم بخصوص {x}.",
           choices: [
-            { id: "venture", label: "برنامج المشاريع", say: "برنامج المشاريع" }, { id: "advisory", label: "الاستشارات", say: "استشارات جيم بلان" },
-            { id: "partner", label: "شراكة", say: "شراكة" }, { id: "press", label: "الصحافة", say: "استفسار صحفي" },
+            { id: "software", label: "برمجيات ذكاء اصطناعي مخصصة", say: "برمجيات ذكاء اصطناعي مخصصة" }, { id: "marketing", label: "نظام تسويق مدعوم بالذكاء الاصطناعي", say: "نظام تسويق مدعوم بالذكاء الاصطناعي" },
+            { id: "advisory", label: "استشارات العمليات والتقنية", say: "استشارات العمليات والتقنية" }, { id: "partner", label: "شراكة", say: "شراكة" }, { id: "press", label: "الصحافة", say: "استفسار صحفي" },
             { id: "careers", label: "الوظائف", say: "العمل في جيم بلان" }, { id: "other", label: "أمر آخر", say: "أمر آخر" },
           ],
         },

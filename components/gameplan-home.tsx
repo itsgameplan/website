@@ -10,6 +10,7 @@ import { AboutSection } from "@/components/sections/about-section";
 import { VenturesSection } from "@/components/sections/ventures-section";
 import { AdvisorySection } from "@/components/sections/advisory-section";
 import { MomentumSection } from "@/components/sections/momentum-section";
+import { SectorsSection } from "@/components/sections/sectors-section";
 import { ProcessSection } from "@/components/sections/process-section";
 import { SiteFooter } from "@/components/sections/site-footer";
 import { type Chapter, type Dictionary, type Locale } from "@/i18n/translations";
@@ -62,13 +63,14 @@ export function GameplanHome({ locale, t }: { locale: Locale; t: Dictionary }) {
     <main>
       <div id="gp-morph-track" className="gp-morph-track">
         <HeroSection t={t} onNavigate={navClick} replayKey={replayKey} />
-        <BuiltSection t={t} onNavigate={navClick} />
+        <BuiltSection t={t} />
+        <SectorsSection locale={locale} />
+        <ProcessSection t={t} locale={locale} />
         <VenturesSection t={t} />
         <AdvisorySection t={t} />
       </div>
       <MomentumSection t={t} />
       <AboutSection t={t} locale={locale} />
-      <ProcessSection t={t} locale={locale} />
     </main>
     <SiteFooter t={t} locale={locale} onNavigate={navClick} onReplay={() => { jump("home"); setReplayKey((k) => k + 1); }} />
     {reducedMotion && <button className="gp-replay-floating" onClick={() => setReplayKey((k) => k + 1)}>{t.replay}</button>}

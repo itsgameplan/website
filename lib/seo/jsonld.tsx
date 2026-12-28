@@ -36,7 +36,7 @@ export function websiteNode(): Node {
   return { "@type": "WebSite", "@id": WEBSITE_ID, url: `${SITE_URL}/`, name: COMPANY.name, alternateName: COMPANY.nameAr, inLanguage: [...locales], publisher: { "@id": ORG_ID } };
 }
 
-const PAGE_TYPE: Record<PublicPage, string> = { home: "WebPage", solutions: "WebPage", verticals: "AboutPage", contact: "ContactPage" };
+const PAGE_TYPE: Record<PublicPage, string> = { home: "WebPage", verticals: "AboutPage", contact: "ContactPage" };
 
 function webPageNode(locale: Locale, page: PublicPage): Node {
   const url = pageUrl(locale, page);
@@ -72,9 +72,9 @@ function extraNodes(locale: Locale, page: PublicPage): Node[] {
   if (page === "home") {
     return [{
       "@type": "ItemList",
-      "@id": `${url}#ventures`,
+      "@id": `${url}#work-examples`,
       name: dictionaries[locale].builtLabel,
-      itemListElement: COMPANY.ventures.map((v, i) => ({
+      itemListElement: COMPANY.workExamples.map((v, i) => ({
         "@type": "ListItem", position: i + 1,
         item: { "@type": "Organization", name: v.name, ...("url" in v ? { url: v.url } : {}) },
       })),
