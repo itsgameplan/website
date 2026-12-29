@@ -8,21 +8,19 @@ import { drawSurveyMap } from "@/lib/survey-map";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createMomentumStage } from "@/components/ui/momentum-stage";
 import { createSolidForms } from "@/components/ui/solid-forms";
-import { glassStage, type GlassStage } from "@/lib/glass-stage";
 import { canDraw, renderLevel, tuned } from "@/lib/render-quality";
 import { openWall } from "@/components/ui/page-split";
 
 const FORMS: FormName[] = ["origin", "sports", "loader", "vault"];
 /**
- * Scroll story: fiber stream (home) → glass windows (process, drawn by lib/glass-shapes.ts) → loader (ventures / Cairo Tech) → vault (advisory)
+ * The 3D scene of the portfolio page. Scroll story: fiber stream (home) → loader (ventures / Cairo Tech) → vault (advisory)
  * → Momentum → sport balls (about). All sections also drive the background palette.
  */
-const SECTION_IDS = ["home", "process", "ventures", "advisory", "momentum", "about", "apply"];
-const WINDOWS = 1;
-const LOADER = 2;
-const VAULT = 3;
-const MOMENTUM = 4;
-const SPORTS = 5;
+const SECTION_IDS = ["home", "ventures", "advisory", "momentum", "about", "apply"];
+const LOADER = 1;
+const VAULT = 2;
+const MOMENTUM = 3;
+const SPORTS = 4;
 
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const smooth = (v: number) => v * v * (3 - 2 * v);
@@ -46,7 +44,6 @@ const SPORTS_POSE = { rx: 0.1, ry: -0.28, x: 0.44, scale: 0.92 }; // balls, on t
 /** Void palette per section (same order as SECTION_IDS): gradient top, gradient bottom, light-beam colour. */
 const PALETTES: [number, number, number][] = [
   [0x10263b, 0x05090f, 0x2f5fbf], // home — midnight, navy blue light
-  [0x22163a, 0x08060f, 0xc4a2ff], // process — violet void
   [0x1f1d19, 0x0c0b09, 0xf2b632], // ventures (Cairo Tech) — charcoal survey map, site-yellow light
   [0x17130c, 0x050403, 0xe8b45a], // advisory (vault, ASL) — black lacquer, art deco gold
   [0x1b2a4c, 0x070a16, 0xa9c2f0], // momentum — periwinkle void, soft blue light
@@ -67,9 +64,6 @@ const RAY_RANDOM: number[][] = [
   // home
   [0.70702, 0.13073, 0.71093, 0.19531, 0.55859, 0.01172], [0.74999, 0.39453, 0.03125, 0.53515, 0.33984, 0.3789],
   [0.94824, 0.30468, 0.51952, 0.37109, 0.93163, 0.71093], [0.00391, 0.94824, 0.62499, 0.63532, 0.66405, 0.03417],
-  // process
-  [0.98436, 0.48437, 0.7578, 0.25487, 0.49218, 0.31737], [0.23437, 0.69725, 0.84764, 0.791, 0.78124, 0.76952],
-  [0.79882, 0.30468, 0.78954, 0.02734, 0.06151, 0.125], [0.4121, 0.35351, 0.85155, 0.86131, 0.98045, 0.44286],
   // ventures (Cairo Tech)
   [0.78124, 0.53466, 0.15234, 0.40429, 0.62108, 0.94725], [0.08984, 0.88671, 0.89256, 0.26953, 0.01953, 0.17187],
   [0.15136, 0.77343, 0.66699, 0.65624, 0.44921, 0.91991], [0.71874, 0.38867, 0.44921, 0.9558, 0.66405, 0.53075],
@@ -316,6 +310,33 @@ const ambientFragment = /* glsl */ `
 /* Morphing object                                                      */
 /* ------------------------------------------------------------------ */
 
+/** Places a point of the hero's stream. */
+const streamGlsl = /* glsl */ `
+  vec3 gStreamPos;
+  vec3 gStreamCol;
+
+  // 01 — fiber stream: a twisting ribbon of strands, energised by scroll.
+  void stream() {
+    float x = position.x;
+    float v = position.y;
+    float E = uLocal.x;
+    float t = uTime;
+    float yc = 0.45 * sin(x * 0.62 + t * 0.32) + 0.14 * sin(x * 1.7 - t * 0.55);
+    float h = (0.55 + 0.22 * sin(x * 0.5 + 1.3 + t * 0.12)) * (1.0 + E * 1.2);
+    float tw = x * 0.8 + t * 0.35 + E * 2.2;
+    float c = cos(tw), s = sin(tw);
+    vec3 p = vec3(x * (1.0 + E * 0.3) * uStreamScale, yc * (1.0 + E * 0.8) + v * h * c, v * h * s * 1.15 + position.z);
+    // scroll makes the strands ripple faster and harder. The ripple's phase is integrated on the CPU
+    // (uStreamPhase), so a change in E speeds the wave up instead of jumping it: with t * E here, any
+    // scroll change shifted the phase by up to 6 * t radians and the strand shook while the page moved.
+    p.y += sin(x * 3.2 - uStreamPhase + v * 1.5) * 0.06 * (0.3 + E * 1.6);
+    gStreamPos = p;
+    float crossing = pow(1.0 - abs(c), 3.0);
+    vec3 base = mix(vec3(0.42, 0.5, 0.6), vec3(0.85, 0.85, 0.8), 0.5 + 0.5 * v * s);
+    gStreamCol = mix(base, vec3(0.98, 0.78, 0.46), clamp(crossing * 0.95 + E * 0.25, 0.0, 1.0));
+  }
+`;
+
 const vertexShader = /* glsl */ `
   attribute vec3 aPos1;
   attribute vec3 aPos2;
@@ -328,8 +349,6 @@ const vertexShader = /* glsl */ `
   attribute vec4 aExtra; // xyz: ball centre (sports), w: lift-arm flag (loader)
   attribute vec4 aGlass; // Momentum target xyz and object index in w, sharing a vertex attribute
   attribute vec3 aGlassCol;  // colour of that spot on the object
-  attribute vec4 aSector;
-  attribute vec4 aWin;       // xyz: target point on a glass window, in that window's space, w: which window and its colour there (packed, see GlassStage)
 
   uniform float uStage;
   uniform float uTime;
@@ -350,12 +369,6 @@ const vertexShader = /* glsl */ `
   uniform vec2 uHub;
   uniform vec2 uPivot;
   uniform mat4 uMT[6];        // each Momentum object's space → this object's space
-  uniform mat4 uSectorM[8];
-  uniform vec3 uSectorProgress[8]; // arrival, glass opacity, departure
-  uniform float uSectorQuiet;
-  uniform mat4 uWinM[3];      // each glass window's space → this object's space
-  uniform vec3 uWin;          // stream → window morph progress, per window
-  uniform vec3 uWinSolid;     // 1 while the real window has replaced its particles
   uniform float uToGlass;     // vault → Momentum morph progress
   uniform float uSolidM;      // 1 while the solid Momentum objects have replaced the particles
   uniform float uToSports;    // Momentum → sport balls morph progress
@@ -370,29 +383,7 @@ const vertexShader = /* glsl */ `
   vec2 rot2(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
   vec3 hash3(float n) { return fract(sin(vec3(n, n + 1.7, n + 3.1) * vec3(43758.5453, 22578.1459, 19642.349))); }
 
-  vec3 gStreamPos;
-  vec3 gStreamCol;
-
-  // 01 — fiber stream: a twisting ribbon of strands, energised by scroll.
-  void stream(float r) {
-    float x = position.x;
-    float v = position.y;
-    float E = uLocal.x;
-    float t = uTime;
-    float yc = 0.45 * sin(x * 0.62 + t * 0.32) + 0.14 * sin(x * 1.7 - t * 0.55);
-    float h = (0.55 + 0.22 * sin(x * 0.5 + 1.3 + t * 0.12)) * (1.0 + E * 1.2);
-    float tw = x * 0.8 + t * 0.35 + E * 2.2;
-    float c = cos(tw), s = sin(tw);
-    vec3 p = vec3(x * (1.0 + E * 0.3) * uStreamScale, yc * (1.0 + E * 0.8) + v * h * c, v * h * s * 1.15 + position.z);
-    // scroll makes the strands ripple faster and harder. The ripple's phase is integrated on the CPU
-    // (uStreamPhase), so a change in E speeds the wave up instead of jumping it: with t * E here, any
-    // scroll change shifted the phase by up to 6 * t radians and the strand shook while the page moved.
-    p.y += sin(x * 3.2 - uStreamPhase + v * 1.5) * 0.06 * (0.3 + E * 1.6);
-    gStreamPos = p;
-    float crossing = pow(1.0 - abs(c), 3.0);
-    vec3 base = mix(vec3(0.42, 0.5, 0.6), vec3(0.85, 0.85, 0.8), 0.5 + 0.5 * v * s);
-    gStreamCol = mix(base, vec3(0.98, 0.78, 0.46), clamp(crossing * 0.95 + E * 0.25, 0.0, 1.0));
-  }
+  ${streamGlsl}
 
   // 02 — balls drift apart and spin on their own axes.
   vec3 sportsPos() {
@@ -445,7 +436,7 @@ const vertexShader = /* glsl */ `
   void main() {
     float r = aMeta.x;
     bool dust = aMeta.y > 2.5;
-    if (dust) { gStreamPos = position * 1.4; gStreamCol = aCol0; } else stream(r);
+    if (dust) { gStreamPos = position * 1.4; gStreamCol = aCol0; } else stream();
 
     float st = clamp(uStage, 0.0, 2.0);
     float i = min(floor(st), 1.0);
@@ -454,38 +445,12 @@ const vertexShader = /* glsl */ `
     vec3 B = posAt(i + 1.0);
     vec3 dir = normalize(hash3(r * 91.7) - 0.5 + 1e-4);
 
-    // Each row draws its share of the DNA stream onto the sector models.
-    int sector = int(floor(aSector.w / 2097152.0));
-    vec3 progress = uSectorProgress[sector];
-    float landed = 0.0;
-    if (!dust && i < 0.5 && progress.x > 0.0) {
-      landed = smoothstep(0., 1., progress.x * 1.55 - r * .55);
-      vec3 destination = (uSectorM[sector] * vec4(aSector.xyz, 1.)).xyz;
-      // Scatter from the sampled surface. The service morph starts from this cloud.
-      float release = smoothstep(0., 1., progress.z * 1.35 - r * .35);
-      vec3 cloud = (hash3(r * 173.2) - .5) * vec3(8. * uStreamScale, 4.6, 2.);
-      cloud += .24 * sin(dir * 5. + uTime * .85);
-      A = mix(A, mix(destination, cloud, release), landed);
-    }
-
-    // Gather the released particles into the three service models.
-    float code = aWin.w, wn = floor(code / 2097152.0);
-    vec3 which = vec3(wn < 0.5, wn > 0.5 && wn < 1.5, wn > 1.5);
-    vec3 winCol = mod(floor(code / vec3(16384.0, 128.0, 1.0)), 128.0) / 127.0;
-    float ws = 0.0, go = dot(uWin, which);
-    if (!dust && i < 0.5 && go > 0.0) {
-      ws = clamp(go * 1.7 - r * 0.7, 0.0, 1.0);
-      ws = ws * ws * ws * (ws * (ws * 6.0 - 15.0) + 10.0);
-      A = mix(A, ((wn < 0.5 ? uWinM[0] : wn < 1.5 ? uWinM[1] : uWinM[2]) * vec4(aWin.xyz, 1.0)).xyz, ws) + dir * sin(3.14159265 * ws) * 0.35;
-    }
-
     // staggered wave: particles on the left leave first, with a little randomness
     float sweep = clamp(0.5 + A.x * 0.12 + (r - 0.5) * 0.45, 0.0, 1.0);
     float e = clamp(f * 1.8 - sweep * 0.8, 0.0, 1.0);
     e = e * e * e * (e * (e * 6.0 - 15.0) + 10.0);
     float arc = sin(3.14159265 * e);
 
-    float inWin = ws * (1.0 - e);
     vec3 p = mix(A, B, e);
     p += (dir * 0.55 + normalize(p + 1e-4) * 0.3) * arc * uSpread;
     p += vec3(sin(uTime * 1.3 + r * 40.0), cos(uTime * 1.1 + r * 31.0), sin(uTime * 0.9 + r * 17.0)) * (0.07 * arc + 0.006 * uIdle);
@@ -513,11 +478,11 @@ const vertexShader = /* glsl */ `
     // smaller and fainter the further a particle is from the centre
     // (the hero stream is stretched to the screen width, so measure its fade before the stretch)
     float sx = mix(uStreamScale, 1.0, clamp(uStage, 0.0, 1.0));
-    float fade = smoothstep(1.6, 4.6, length(vec3(p.x / sx, p.y, p.z))) * (1.0 - inWin);
+    float fade = smoothstep(1.6, 4.6, length(vec3(p.x / sx, p.y, p.z)));
 
     vec4 world = modelMatrix * vec4(p, 1.0);
     vec2 d = world.xy - uPointer;
-    float infl = uHover * exp(-dot(d, d) / 0.5) * (1.0 - 0.8 * inWin);
+    float infl = uHover * exp(-dot(d, d) / 0.5);
     world.xy += normalize(d + 1e-4) * infl * 0.5;
     world.z += infl * 0.45;
 
@@ -531,21 +496,12 @@ const vertexShader = /* glsl */ `
     size *= mix(1.0, uGlassPoint, max(gs, clamp(uToGlass * 3.0, 0.0, 1.0)) * (1.0 - ss));
     gl_PointSize = clamp(size * uScale / -mv.z, 0.8, 12.0);
 
-    vColor = mix(mix(colAt(i), winCol, ws), colAt(i + 1.0), e) * (1.0 + infl * 0.35);
-    vec3 sectorColor = mod(floor(aSector.w / vec3(16384., 128., 1.)), 128.) / 127.;
-    vColor = mix(vColor, sectorColor, landed * (1. - ws) * (1. - e));
+    vColor = mix(colAt(i), colAt(i + 1.0), e) * (1.0 + infl * 0.35);
     vColor = mix(vColor, aGlassCol, gs);
     vColor = mix(vColor, aCol1, ss);
     // dust bows out as the vault turns into Momentum; the rest hand over to (and back from) the solid objects
     float handover = dust ? (1.0 - uToGlass) * (1.0 - uQuiet) : (1.0 - uSolidM) * (1.0 - uSolidS);
-    vAlpha = (dust ? 0.35 : 1.0) * (1.0 - uDisperse) * (1.0 - 0.92 * fade) * (1.0 - solid) * handover * (1.0 - dot(uWinSolid, which) * inWin);
-    // Keep particles for later rows out of the copy until they approach their targets.
-    float arriving = smoothstep(.35, .96, landed);
-    vAlpha *= mix(1., arriving, uSectorQuiet);
-    vAlpha *= 1. - progress.y * landed * (1. - ws);
-    // Thin out the free particles between rows so the headings stay readable.
-    float drifting = smoothstep(.18, .85, progress.z) * (1. - ws) * landed * (1. - e);
-    vAlpha *= 1. - mix(.86, .97, uSectorQuiet) * drifting;
+    vAlpha = (dust ? 0.35 : 1.0) * (1.0 - uDisperse) * (1.0 - 0.92 * fade) * (1.0 - solid) * handover;
   }
 `;
 
@@ -640,11 +596,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
     }
     geometry.setAttribute("aGlass", momentumTarget);
     geometry.setAttribute("aGlassCol", new THREE.BufferAttribute(momentumPoints.col, 3));
-    // filled in once the glass windows are ready (see attachWindows)
-    const winAt = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
-    geometry.setAttribute("aWin", winAt);
-    const sectorAt = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
-    geometry.setAttribute("aSector", sectorAt);
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 8);
 
     const uniforms = {
@@ -662,12 +613,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       uStreamPhase: { value: 0 },
       uSolid: { value: 0 },
       uMT: { value: Array.from({ length: 6 }, () => new THREE.Matrix4()) },
-      uSectorM: { value: Array.from({ length: 8 }, () => new THREE.Matrix4()) },
-      uSectorProgress: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
-      uSectorQuiet: { value: 0 },
-      uWinM: { value: Array.from({ length: 3 }, () => new THREE.Matrix4()) },
-      uWin: { value: new THREE.Vector3() },
-      uWinSolid: { value: new THREE.Vector3() },
       uToGlass: { value: 0 },
       uSolidM: { value: 0 },
       uToSports: { value: 0 },
@@ -957,41 +902,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       }
     }
 
-    /* ---- glass windows: the page's own canvas draws them, the particles fly to wherever they are ---- */
-    const sectorSection = document.getElementById("sectors");
-    const sectorInner = sectorSection?.firstElementChild;
-    let sectorTop = 0;
-    let sectors: GlassStage | null = null;
-    const turnPin = document.getElementById("gp-turn-pin");
-    let glass: GlassStage | null = null;
-    // the section's place in the page, how far it stays pinned, and where the windows' canvas sits in it
-    const pinned = { top: 0, hold: 0, left: 0, down: 0, width: 1 };
-    function measureWindows() {
-      sectorTop = (sectorSection?.getBoundingClientRect().top ?? 0) + window.scrollY;
-      const section = turnPin?.parentElement;
-      if (!glass || !turnPin || !section) return;
-      const box = section.getBoundingClientRect(), pin = turnPin.getBoundingClientRect(), canvas = glass.canvas.getBoundingClientRect();
-      Object.assign(pinned, { top: box.top + window.scrollY, hold: box.height - pin.height, left: canvas.left, down: canvas.top - pin.top, width: container!.clientWidth });
-    }
-    function attachWindows() {
-      if (!reducedMotion && sectors !== glassStage.sectors) {
-        sectors = glassStage.sectors;
-        if (sectors) {
-          sectorAt.set(sectors.scatter(targets.origin.positions));
-          sectorAt.needsUpdate = true;
-        } else {
-          uniforms.uSectorProgress.value.forEach(p => p.set(0, 0, 0));
-          uniforms.uSectorQuiet.value = 0;
-        }
-      }
-      if (reducedMotion || glass === glassStage.services) return;
-      glass = glassStage.services;
-      if (!glass) return;
-      winAt.set(glass.scatter(targets.origin.positions));
-      winAt.needsUpdate = true;
-      measureWindows();
-    }
-
     /** Page layout changed (fonts, content streaming in, …): re-measure the scroll anchors. */
     function resize() {
       const width = Math.max(1, window.innerWidth);
@@ -1031,7 +941,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
         const r = mapSection.getBoundingClientRect();
         Object.assign(mapBox, { left: r.left, top: r.top + window.scrollY, width: r.width, height: r.height });
       }
-      measureWindows();
       // a real window resize did wipe the canvas: repaint now so no empty frame reaches the screen
       if (sizeChanged && !firstRun) renderer.render(scene, camera);
     }
@@ -1051,16 +960,7 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       // (the loader → vault hand-over is not a particle morph any more: see `cut`)
       const stage = span(y, A[LOADER] - vh * 0.75, A[LOADER] - vh * 0.25);
       // per-form motion, active for the whole time each form is on screen
-      const local0 = span(y, 0, sectorTop);                               // stream energises
-      // stream → glass windows: together while their section is pinned, or one by one as each scrolls in (phones)
-      const parting = 1 - (pinned.hold > 1 ? span(y, A[LOADER] - vh, A[LOADER] - vh * 0.8) : span(y, A[LOADER] - vh * 0.85, A[LOADER] - vh * 0.65));
-      const windows = [0, 1, 2].map((n) => {
-        if (!glass) return { win: 0, solid: 0 };
-        const at = pinned.top + pinned.down + glass.windows[n].y;
-        return pinned.hold > 1
-          ? { win: span(y, pinned.top - vh * 0.65, pinned.top + vh * 0.2), solid: span(y, pinned.top + vh * 0.1, pinned.top + vh * 0.28) * parting }
-          : { win: span(y, at - vh * 1.2, at - vh * 0.8), solid: span(y, at - vh * 0.9, at - vh * 0.72) * parting };
-      });
+      const local0 = span(y, 0, A[LOADER]);                               // stream energises
       // the loader lifts its arm, turns and drives at the screen until it fills it; the gold bar follows
       const cut = span(y, A[VAULT] - vh * 0.85, A[VAULT] - vh * 0.1);
       // the vault plays backwards: from the top-down gold bar out of the vault, door shuts and locks
@@ -1087,7 +987,7 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
         * (1 - span(y, sE - vh * 1.3, sE - vh * 1.1));            // …and break back into particles at the end
       const local1 = span(y, sA + vh * 0.05, sE - vh * 1.32);     // balls drift apart
       const disperse = span(y, sE - vh * 1.15, sE - vh * 0.75);   // finale: the particles scatter and vanish
-      return { stage, cut, local0, local1, local3, tone, toGlass, mReveal, mProgress, toSports, sReveal, disperse, homeBack, windows, y };
+      return { stage, cut, local0, local1, local3, tone, toGlass, mReveal, mProgress, toSports, sReveal, disperse, homeBack, y };
     }
 
     /* ---- pointer ---- */
@@ -1136,7 +1036,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
     const dollyEuler = new THREE.Euler();
     const dollyScale = new THREE.Vector3();
     const homeCamInverse = new THREE.Matrix4();
-    const windowAt = new THREE.Vector3(), windowSize = new THREE.Vector3(), windowEuler = new THREE.Euler(), windowTurn = new THREE.Quaternion();
 
     /** The two ray sets on screen: the section being left and the one being entered. */
     let raySet = -1;
@@ -1168,7 +1067,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       last = now;
       const t = (now - start) / 1000;
       if (!reducedMotion) govern(now, rawMs, t);
-      attachWindows();
       const target = readScroll();
 
       if (reducedMotion) {
@@ -1177,7 +1075,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
         state.scroll = target.y;
       } else {
         const gap = Math.abs(target.stage - state.stage), quick = dt * 1.7; // how closely the scene keeps to the scroll
-        state.windows = state.windows.map((w, n) => ({ win: damp(w.win, target.windows[n].win, 5, quick), solid: damp(w.solid, target.windows[n].solid, 6, quick) }));
         state.stage = damp(state.stage, target.stage, 4.2, quick);
         state.local0 = damp(state.local0, target.local0, 5, quick);
         state.local1 = damp(state.local1, target.local1, 5, quick);
@@ -1322,50 +1219,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       // particle targets follow each Momentum object (sachets bob and pour, the logo floats)
       modelInverse.copy(model.matrixWorld).invert();
       momentum.targets.forEach((obj, n) => uniforms.uMT.value[n].copy(modelInverse).multiply(obj.matrixWorld));
-      if (sectors && sectorInner && sectorSection) {
-        const serviceTop = anchors[WINDOWS];
-        uniforms.uSectorQuiet.value = span(target.y, sectorTop - viewH * .54, sectorTop - viewH * .12)
-          * (1 - span(target.y, serviceTop - viewH * .6, serviceTop));
-        if (target.y < serviceTop) {
-          const bounds = sectors.canvas.getBoundingClientRect();
-          const pixel = 2 * halfH / viewH;
-          const pinnedGrid = sectorSection.offsetHeight > sectorInner.clientHeight + 1;
-          const { windows, shown } = sectors;
-          windows.forEach((w, n) => {
-            const center = bounds.top + w.y;
-            const travel = pinnedGrid
-              ? span(target.y, sectorTop - viewH * .65, sectorTop + viewH * .03)
-              : span(-center, -viewH * 1.23, -viewH * .76);
-            const progress = uniforms.uSectorProgress.value[n];
-            // Pinned grids release together. In a long grid each row releases as it scrolls up.
-            const departure = pinnedGrid
-              ? span(target.y, serviceTop - viewH * 1.13, serviceTop - viewH * .48)
-              : span(-center, -viewH * .31, viewH * .12);
-            progress.x = damp(progress.x, travel, 8, dt);
-            progress.z = damp(progress.z, departure, 10, dt);
-            progress.y = smooth(clamp((progress.x - .78) / .22)) * (1 - smooth(clamp(progress.z / .29)));
-            shown[n] = progress.y;
-            windowAt.set((bounds.left + w.x) * pixel - halfW, halfH - (center - w.bob) * pixel, 0);
-            windowTurn.setFromEuler(windowEuler.set(w.rx, w.ry, 0));
-            uniforms.uSectorM.value[n].compose(windowAt, windowTurn, windowSize.setScalar(w.size * pixel)).premultiply(modelInverse);
-          });
-        } else if (uniforms.uSectorProgress.value.some(p => p.z !== 1)) {
-          sectors.shown.fill(0);
-          uniforms.uSectorProgress.value.forEach(p => p.set(1, 0, 1));
-        }
-      }
-      if (glass) {
-        const pixel = (2 * halfH) / viewH, down = pinned.top + pinned.down + clamp(target.y - pinned.top, 0, pinned.hold) - target.y;
-        glass.windows.forEach((w, n) => {
-          windowAt.set(((2 * (pinned.left + w.x)) / pinned.width - 1) * halfW, halfH - (down + w.y - w.bob) * pixel, 0);
-          windowTurn.setFromEuler(windowEuler.set(w.rx, w.ry, 0));
-          uniforms.uWinM.value[n].compose(windowAt, windowTurn, windowSize.setScalar(w.size * pixel)).premultiply(modelInverse);
-          uniforms.uWin.value.setComponent(n, state.windows[n].win);
-          const solid = smooth(clamp(state.windows[n].solid));
-          glass!.shown[n] = solid;
-          uniforms.uWinSolid.value.setComponent(n, solid);
-        });
-      } else uniforms.uWin.value.setScalar(0);
       uniforms.uToGlass.value = state.toGlass;
       uniforms.uSolidM.value = mP;
       uniforms.uGlassPoint.value = k;
@@ -1386,8 +1239,7 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       // (it comes back once the particles head out to the balls and the camera is home)
       uniforms.uHover.value = state.hover * (1 - smooth(clamp(state.toGlass / 0.25)) * (1 - sp));
       uniforms.uDisperse.value = smooth(clamp(state.disperse));
-      // (with reduced motion nothing forms the windows, so the stream leaves instead of lying behind them)
-      points.visible = uniforms.uDisperse.value < 0.999 && !(reducedMotion && state.stage < 0.5 && target.y > sectorTop - viewH * 0.5);
+      points.visible = uniforms.uDisperse.value < 0.999;
 
       // once particles settle into a form, the solid model dissolves in and takes over;
       // it dissolves back out as soon as the next morph (or the vault → glass morph) begins
@@ -1415,7 +1267,7 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
       // the art deco line-work belongs to the vault section and moves with the scroll position
       bgUniforms.uDeco.value = smooth(clamp(1 - Math.abs(state.tone - VAULT) * 1.3));
       // vault section: no floating specks or dust — only the vault itself
-      ambientUniforms.uAmount.value = 1 - bgUniforms.uDeco.value;
+      ambientUniforms.uAmount.value = (1 - bgUniforms.uDeco.value);
       uniforms.uQuiet.value = bgUniforms.uDeco.value;
       bgUniforms.uDecoT.value = state.scroll / viewH;
       // the ASL mark shows with the vault section and is gone once the camera is inside the vault
@@ -1470,8 +1322,6 @@ function Scene({ shapes }: { shapes: SceneShapes }) {
     if (reducedMotion) later(); else settleRaf = requestAnimationFrame(settle);
 
     return () => {
-      sectors?.shown.fill(1);
-      glass?.shown.fill(1); // nobody forms the windows any more: show them
       cancelAnimationFrame(raf);
       cancelAnimationFrame(settleRaf);
       window.clearTimeout(laterTimer);

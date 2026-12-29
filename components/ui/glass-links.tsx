@@ -25,23 +25,23 @@ export function useGlassStage(kind: "services" | "sectors") {
         }));
         const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         stop = startGlassShapes(kind, canvas, items, still, (ok) => el.toggleAttribute("data-drawn", ok));
-      } catch { /* no WebGL: the reference artwork stays */ }
+      } catch { /* no WebGL: the pictures stay */ }
     });
     return () => { gone = true; callOff(); stop?.(); };
   }, [kind]);
   return row;
 }
 
-export function GlassLinks({ links }: { links: GlassLink[] }) {
+export function GlassLinks({ links, onFocus }: { links: GlassLink[]; onFocus?: () => void }) {
   const row = useGlassStage("services");
 
   return (
-    <div ref={row} className="gp-glass">
+    <div ref={row} className="gp-glass" onFocus={onFocus}>
       <canvas aria-hidden="true" />
       {links.map((l) => (
         <a key={l.shape} href={l.href} data-shape={l.shape}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <span className="gp-glass-slot" data-glass-slot><span><img src={"/services/glass-" + l.shape + ".webp"} alt="" loading="lazy" decoding="async" width={440} height={440} /></span></span>
+          <span className="gp-glass-slot" data-glass-slot><span><img src={"/services/room-" + l.shape + ".webp"} alt="" loading="lazy" decoding="async" width={440} height={484} /></span></span>
           <span className="gp-glass-title gp-display">{l.title}<ArrowUpRight aria-hidden="true" /></span>
         </a>
       ))}

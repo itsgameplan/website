@@ -13,12 +13,12 @@ import { SERVICE_PAGES, pagePath, type SitePage } from "@/lib/site-links";
 type NavPage = "home" | SitePage;
 const hrefOf = (locale: Locale, page: NavPage) => (page === "home" ? `/${locale}` : pagePath(locale, page));
 
-/** What only the home page adds to the bar: the logo glides to the top, and the click sound. */
-export type HomeControls = { onTop: () => void; soundOn: boolean; onSound: () => void };
+/** What the home page and the portfolio add to the bar: the click sound, and on the home page the logo glides to the top. */
+export type HomeControls = { onTop?: () => void; soundOn: boolean; onSound: () => void };
 
 /**
  * The public site's navigation: a black island on the top edge. At rest it shows the logo and the client portal
- * button; on hover (or near it), focus or a tap it opens to Home, Solutions and Contact. Solutions unfolds to what we do,
+ * button; on hover (or near it), focus or a tap it opens to Home, Solutions, Our Portfolio and Contact. Solutions unfolds to what we do,
  * a picture from each page above its name (public/services/nav-*.webp); it is unfolded from the start, and a press on it folds it.
  * While the page is scrolled, it widens to show how far down the reader is. Styles: app/nav.css.
  */
@@ -54,9 +54,9 @@ export function SiteNav({ locale, t, page, home }: { locale: Locale; t: Dictiona
   return <>
     <header ref={bar} className="gp-island" data-open={open || undefined} data-solutions={unfolded || undefined}>
       <div className="gp-island-in">
-        <a className="gp-island-home" data-island-home href={`/${locale}`} aria-label={c.toHome} onClick={home && ((e) => {
+        <a className="gp-island-home" data-island-home href={`/${locale}`} aria-label={c.toHome} onClick={home?.onTop && ((e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-          e.preventDefault(); hide(); home.onTop();
+          e.preventDefault(); hide(); home.onTop?.();
         })}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon-192.png" alt="" width={28} height={28} /><span>{c.name}</span>
@@ -70,7 +70,7 @@ export function SiteNav({ locale, t, page, home }: { locale: Locale; t: Dictiona
 
         <nav id="gp-island-pages" className="gp-fold gp-island-pages" aria-label={t.primaryNavigation}>
           <div>
-            <ul className="gp-island-list" onPointerOver={glide} onFocus={glide}>
+            <ul className="gp-island-list" onPointerOver={glide} onPointerMove={glide} onFocus={glide}>
               <li><a href={hrefOf(locale, "home")} aria-current={page === "home" ? "page" : undefined}>{c.pages.home}</a></li>
               <li className="gp-island-more">
                 <button type="button" aria-expanded={unfolded} aria-controls="gp-island-solutions" data-here={SERVICE_PAGES.some((k) => k === page) || undefined}
@@ -90,8 +90,9 @@ export function SiteNav({ locale, t, page, home }: { locale: Locale; t: Dictiona
                   </ul>
                 </div>
               </li>
-              <li style={{ "--i": 2 } as CSSProperties}><a href={hrefOf(locale, "contact")} aria-current={page === "contact" ? "page" : undefined}>{c.pages.contact}</a></li>
-              <li className="gp-island-lang" style={{ "--i": 3 } as CSSProperties}>
+              <li style={{ "--i": 2 } as CSSProperties}><a href={hrefOf(locale, "portfolio")} aria-current={page === "portfolio" ? "page" : undefined}>{c.pages.portfolio}</a></li>
+              <li style={{ "--i": 3 } as CSSProperties}><a href={hrefOf(locale, "contact")} aria-current={page === "contact" ? "page" : undefined}>{c.pages.contact}</a></li>
+              <li className="gp-island-lang" style={{ "--i": 4 } as CSSProperties}>
                 <a href={hrefOf(other, page)} hrefLang={other} aria-label={t.switchLanguage}><LangLabel locale={locale} /></a>
                 {home && <button type="button" className="gp-island-sound" onClick={home.onSound} aria-label={home.soundOn ? t.muteSounds : t.enableSounds} aria-pressed={home.soundOn}>
                   {home.soundOn ? <Volume2 size={16} /> : <VolumeX size={16} />}

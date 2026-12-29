@@ -42,7 +42,7 @@
 /* a fold is a grid track that grows from 0fr to 1fr: the island takes the size of what it shows */
 .gp-fold { display: grid; grid-template-columns: var(--f); min-width: 0; transition: grid-template-columns .5s var(--spring), grid-template-rows .5s var(--spring); }
 .gp-fold > div { overflow: hidden; min-width: 0; min-height: 0; visibility: var(--v); transition: visibility .3s; }
-.gp-island-list { --gw: 0px; position: relative; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; align-items: center; width: 480px; margin: 0; padding: 0 2px; list-style: none; }
+.gp-island-list { --gw: 0px; position: relative; display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; align-items: center; width: 600px; margin: 0; padding: 0 2px; list-style: none; }
 .gp-island-more { display: contents; }
 .gp-island-list > li:not(.gp-island-more), .gp-island-more > button { opacity: var(--o); translate: 0 var(--lift); transition: opacity .3s, translate .5s var(--spring); transition-delay: calc(var(--i, 0) * var(--st)); }
 .gp-island-list > li > a, .gp-island-more > button { position: relative; z-index: 1; display: flex; align-items: center; height: 36px; padding-inline: 13px; border-radius: 9px; white-space: nowrap; }

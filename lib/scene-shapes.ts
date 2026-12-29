@@ -3,7 +3,7 @@ import { sampleMomentumPoints } from "@/lib/momentum-points";
 import { createMorphTargets, type MorphSet } from "@/lib/morph-shapes";
 
 /**
- * Everything the home page's 3D scene has to calculate before it can draw. It is seconds of work on a slow
+ * Everything the portfolio's 3D scene has to calculate before it can draw. It is seconds of work on a slow
  * phone, so it runs in a worker (lib/scene-shapes.worker.ts) and the page stays responsive. The ball
  * patterns are only needed far down the page, so they follow separately and the scene never waits for them.
  */
